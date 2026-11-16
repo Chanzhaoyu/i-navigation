@@ -133,7 +133,19 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 | `ADMIN_PASSWORD` | `admin123` | 初始密码，仅首次 |
 | `CORS_ORIGINS` | Vite 的两个本地源 | 逗号分隔。生产环境同源，可以不改 |
 
-没有公开注册接口。
+`ADMIN_USERNAME` 对应的账号始终是超级管理员。注册开关存在数据库里，默认打开，可在管理页关掉。
+
+## 多用户、标签、一言、应用和日历
+
+分类、链接、快捷标签、日程都有可空的 `owner_id`。`NULL` 是公开数据，只有超级管理员能改。有值就是这个用户的私人数据，别人看不见。游客只看公开的。登录后看到公开的加上自己的。普通用户可以在「我的」里隐藏某个公开分类或标签，以后再恢复。这只改他自己的偏好，后端会拒绝他修改公开记录（403）。
+
+角色字段现在只用 `admin` 和 `user`。想以后加编辑，就在 `service` 里集中判断，不要在每个 handler 写死。
+
+顶栏的短标签来自 `GET /api/tags`。每日一句是 `GET /api/quote/today`：先查当天缓存，没有就请求 [hitokoto](https://v1.hitokoto.cn)，失败就用本地句子。
+
+应用按钮打开的工具全是前端组件，登记表在 `web/src/tools/registry.tsx`。每个工具有 `id`、`name`、`icon`、`description` 和一个 `lazy()` 组件。现在有 JSON 转 TypeScript、二维码、URL 编解码、Base64、随机密码、常用正则、计算器。要给某个工具加后端时：在 `internal/router` 加 `/api/tools/<id>`，在 `web/src/lib/api.ts` 加方法，组件里调用它。
+
+日历在 `/calendar`。格子里的农历用前端的 `lunar-javascript`（6tail）。生日可以按公历或农历每年重复。节假日订阅默认是 [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn)，地址 `https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master`，同步时再拼 `/2026.json`。`isOffDay: true` 显示「休」，`false` 显示「班」。也可以再加 ICS。`main` 里用 goroutine 每 6 小时拉一次，进程退出时通过 `context` 停掉。这就是 Go 里的 `setInterval`。
 
 ## API
 
@@ -147,15 +159,15 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 
 | 方法 | 路径 | 谁能调 |
 | --- | --- | --- |
-| POST | `/api/auth/login` | 公开。body：`{username, password}`，返回 `{token, user}` |
+| POST | `/api/auth/login` | 公开。返回 `{token, user}`，user 带 `role` |
+| POST | `/api/auth/register` | 公开，但注册开关关掉时是 403 |
 | GET | `/api/auth/me` | 登录 |
-| GET | `/api/navigation` | 公开。只含启用的分类和其中启用的链接，按 `sort` 升序 |
-| GET/POST | `/api/admin/categories` | 登录 |
-| PUT/DELETE | `/api/admin/categories/:id` | 登录。PUT 是局部更新，可以只传 `{"enabled": false}` |
-| GET/POST | `/api/admin/links` | 登录。列表可用 `?categoryId=` |
-| PUT/DELETE | `/api/admin/links/:id` | 登录 |
-| PUT | `/api/admin/reorder/categories` | 登录。body：`{"ids":[3,1,2]}` |
-| PUT | `/api/admin/reorder/links` | 登录。同分类内的新顺序 |
+| GET | `/api/navigation` | 游客只看公开。带 token 则加上自己的，并去掉隐藏项 |
+| GET | `/api/tags` | 顶栏短标签，规则同上 |
+| GET | `/api/quote/today` | 当天一句 |
+| GET | `/api/calendar?year=` | 日程规则加该年的订阅缓存 |
+| `/api/me/...` | 登录 | 自己的分类、链接、标签、日程，以及隐藏/恢复公开项 |
+| `/api/admin/...` | 超级管理员 | 公开数据、用户、注册开关、订阅。普通用户是 403 |
 
 排序没有放在 `/categories/reorder`。Gin 用的 httprouter 不允许同一层同时有 `/categories/:id` 和 `/categories/reorder`，进程会在启动时 panic。
 
@@ -212,13 +224,13 @@ docker run --rm -p 8080:8080 \
    `AutoMigrate` 接近 `prisma db push`：缺表缺列就补上，不删除旧列，也没有迁移历史。连接池设成 1，因为 SQLite 写锁和 `better-sqlite3` 的单连接习惯更接近。
 
 6. `internal/seed/seed.go`  
-   用户表空才创建管理员，分类表空才写示例。重启不会覆盖你改过的数据，也不会把密码重置回环境变量。
+   用户表空才创建管理员，分类表空才写示例。重启不会覆盖你改过的数据，也不会把密码重置回环境变量。`owner_id` 留空就是公开数据。
 
-7. `internal/service/errors.go`，然后 `auth.go`、`category.go`、`link.go`  
-   业务失败用 `return err`，不用 throw。`errors.Is` 判断是哪一种。GORM 的 `Updates(struct)` 会跳过零值，所以 `enabled: false` 必须用 map 写，这是从 Prisma 过来最容易踩的坑。注释里写了。
+7. `internal/service/errors.go`，然后 `auth.go`、`account.go`、`owned.go`、`category.go`、`link.go`  
+   业务失败用 `return err`，不用 throw。`errors.Is` 判断是哪一种。公开数据被普通用户修改时返回 `ErrForbidden`。GORM 的 `Updates(struct)` 会跳过零值，所以 `enabled: false` 必须用 map 写。`*uint` 用来表示可空外键。
 
-8. `internal/middleware/jwt.go`  
-   对照 Express 中间件看。`c.Next()` 是 `next()`，`c.Abort()` 之后还要 `return`，否则函数会继续跑。这是 Gin 新手最常见的 bug。
+8. `internal/middleware/jwt.go` 和 `internal/service/feed.go`  
+   中间件对照 Express。`c.Next()` 是 `next()`，`c.Abort()` 之后还要 `return`。管理员检查必须发生在 `c.Next()` 之前，否则 handler 已经执行完了。`FeedService.Run` 是一个 goroutine 加 `time.Ticker`，用 `ctx.Done()` 收尾。
 
 9. `internal/handler`  
    只做 HTTP：绑定 JSON、调 service、写成统一响应。`binding` 标签接近 zod。
