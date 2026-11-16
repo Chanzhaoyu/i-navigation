@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -21,10 +21,7 @@ export function ParamDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const [values, setValues] = useState<Record<string, string>>({})
-  useEffect(() => {
-    if (open) setValues(mergedValues(link))
-  }, [open, link])
+  const [values, setValues] = useState<Record<string, string>>(() => mergedValues(link))
   const preview = useMemo(() => (env ? fillTemplate(env.url, values) : ''), [env, values])
 
   async function openNow() {
@@ -34,15 +31,16 @@ export function ParamDialog({
       toast.error(`请填写${missing.map((item) => item.label || item.key).join('、')}`)
       return
     }
-    writeLocalValues(link.id, values)
     if (getToken()) {
       try {
         await api.saveParamValues(link.id, values)
       } catch {
-        /* 本地已经记住，下次还能用。 */
+        /* 服务端记忆失败时仍允许这次打开。 */
       }
+    } else {
+      writeLocalValues(link.id, values)
     }
-    window.open(preview, '_blank', 'noopener')
+    window.open(preview, '_blank', 'noopener,noreferrer')
     onOpenChange(false)
   }
 

@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { Check } from 'lucide-react'
+import { toast } from 'sonner'
 
 import { useTheme } from '@/components/theme-provider'
 import { ColorPicker } from '@/components/color-picker'
@@ -6,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
 import {
   accentSwatches,
+  accentForeground,
   presets,
   type Appearance,
   type BackgroundKind,
@@ -61,24 +64,39 @@ export function AppearanceFields({
         </div>
       </Block>
       <Block label="强调色">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-2.5">
           <button
             type="button"
             onClick={() => update({ accent: '' })}
-            className={cn('rounded-full border px-2 py-0.5 text-xs', !look.accent && 'border-primary')}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs',
+              !look.accent ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-muted',
+            )}
           >
+            {!look.accent && <Check className="size-3" aria-hidden />}
             皮肤自带
           </button>
-          {accentSwatches.map((color) => (
-            <button
-              key={color}
-              type="button"
-              aria-label={color}
-              onClick={() => update({ accent: color })}
-              className={cn('size-6 rounded-full ring-offset-2', look.accent === color && 'ring-2 ring-foreground')}
-              style={{ background: color }}
-            />
-          ))}
+          <div className="grid grid-cols-8 gap-2">
+            {accentSwatches.map((color) => {
+              const selected = look.accent === color
+              return (
+                <button
+                  key={color}
+                  type="button"
+                  aria-label={`强调色 ${color}`}
+                  aria-pressed={selected}
+                  onClick={() => update({ accent: color })}
+                  className={cn(
+                    'grid size-7 place-items-center rounded-full border-2 border-background shadow-sm ring-offset-1 ring-offset-background',
+                    selected && 'ring-2 ring-foreground',
+                  )}
+                  style={{ background: color }}
+                >
+                  {selected && <Check className="size-3.5" style={{ color: accentForeground(color) }} aria-hidden />}
+                </button>
+              )
+            })}
+          </div>
           <ColorPicker value={look.accent || '#2563eb'} onChange={(accent) => update({ accent })} />
         </div>
       </Block>
@@ -133,6 +151,25 @@ export function AppearanceFields({
               aria-label="背景图片地址"
               onChange={(event) => update({ backgroundImage: event.target.value })}
             />
+            <div className="flex items-center gap-2">
+              <label className="inline-flex h-8 cursor-pointer items-center rounded-lg border px-3 text-xs hover:bg-muted">
+                上传本地图片
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    if (!file) return
+                    void wallpaperDataURL(file)
+                      .then((backgroundImage) => update({ backgroundImage }))
+                      .catch((error: Error) => toast.error(error.message))
+                  }}
+                />
+              </label>
+              <span className="text-[11px] text-muted-foreground">外链失效时，上传最稳。</span>
+            </div>
             <label className="grid gap-2 text-xs text-muted-foreground">
               模糊 {look.backgroundBlur}
               <Slider
@@ -158,6 +195,27 @@ export function AppearanceFields({
       </Block>
     </div>
   )
+}
+
+async function wallpaperDataURL(file: File) {
+  if (!file.type.startsWith('image/')) throw new Error('请选择图片文件')
+  if (file.size > 8 * 1024 * 1024) throw new Error('图片需小于 8 MB')
+  const bitmap = await createImageBitmap(file)
+  const maxWidth = 2200
+  const scale = Math.min(1, maxWidth / bitmap.width)
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * scale)
+  canvas.height = Math.round(bitmap.height * scale)
+  const context = canvas.getContext('2d')
+  if (!context) {
+    bitmap.close()
+    throw new Error('当前浏览器无法处理这张图片')
+  }
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  const data = canvas.toDataURL('image/jpeg', 0.84)
+  if (data.length > 3_400_000) throw new Error('压缩后仍然太大，请换一张尺寸更小的图片')
+  return data
 }
 
 function Block({ label, children }: { label: string; children: ReactNode }) {

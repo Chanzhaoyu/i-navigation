@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -26,7 +26,6 @@ export function LinkDrawer({
   onEdit: () => void
 }) {
   const [note, setNote] = useState(link.privateNote || '')
-  useEffect(() => setNote(link.privateNote || ''), [link])
   const loggedIn = !!getToken()
 
   async function saveNote() {

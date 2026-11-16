@@ -8,8 +8,8 @@ import { CSS } from '@dnd-kit/utilities'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useMemo, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
@@ -62,22 +62,30 @@ type FormValues = z.infer<typeof schema>
 export function CategoriesPage() {
   const sensors = useSortableSensors()
   const categories = useQuery({ queryKey: queryKeys.categories, queryFn: api.categories })
-  const [rows, setRows] = useState<Category[]>([])
+  const [order, setOrder] = useState<number[] | null>(null)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Category | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Category | null>(null)
 
-  useEffect(() => {
-    if (categories.data) setRows(categories.data)
-  }, [categories.data])
+  const rows = useMemo(() => {
+    const source = categories.data ?? []
+    if (!order) return source
+    const byID = new Map(source.map((category) => [category.id, category]))
+    return [
+      ...order.map((id) => byID.get(id)).filter((category): category is Category => category != null),
+      ...source.filter((category) => !order.includes(category.id)),
+    ]
+  }, [categories.data, order])
 
   const saveOrder = useMutation({
     mutationFn: api.reorderCategories,
     onError: (error: Error) => {
+      setOrder(null)
       toast.error(error.message)
       void queryClient.invalidateQueries({ queryKey: queryKeys.categories })
     },
     onSuccess: async () => {
+      setOrder(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
       await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
     },
@@ -87,6 +95,7 @@ export function CategoriesPage() {
     mutationFn: (values: FormValues) =>
       editing ? api.updateCategory(editing.id, values) : api.createCategory(values),
     onSuccess: async () => {
+      setOrder(null)
       toast.success(editing ? '分类已保存' : '分类已创建')
       setOpen(false)
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
@@ -98,6 +107,7 @@ export function CategoriesPage() {
   const remove = useMutation({
     mutationFn: api.deleteCategory,
     onSuccess: async () => {
+      setOrder(null)
       toast.success('分类已删除')
       setPendingDelete(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
@@ -111,6 +121,7 @@ export function CategoriesPage() {
     mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) =>
       api.updateCategory(id, { enabled }),
     onSuccess: async () => {
+      setOrder(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
       await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
     },
@@ -120,7 +131,7 @@ export function CategoriesPage() {
   function onDragEnd(event: DragEndEvent) {
     const next = reorderById(rows, event)
     if (!next) return
-    setRows(next)
+    setOrder(next.map((item) => item.id))
     saveOrder.mutate(next.map((item) => item.id))
   }
 
@@ -188,19 +199,24 @@ export function CategoriesPage() {
         </div>
       )}
 
-      <CategoryDialog
-        open={open}
-        editing={editing}
-        pending={save.isPending}
-        onOpenChange={setOpen}
-        onSubmit={(values) => save.mutate(values)}
-      />
+      {open && (
+        <CategoryDialog
+          key={editing?.id ?? 'new'}
+          open
+          editing={editing}
+          pending={save.isPending}
+          onOpenChange={setOpen}
+          onSubmit={(values) => save.mutate(values)}
+        />
+      )}
 
       <AlertDialog open={pendingDelete !== null} onOpenChange={(next) => !next && setPendingDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>删除「{pendingDelete?.name}」？</AlertDialogTitle>
-            <AlertDialogDescription>这个分类里的链接会一起删除，不能恢复。</AlertDialogDescription>
+            <AlertDialogDescription>
+              公开链接会一起删除，不能恢复。如果还有用户把个人链接放在这里，系统会阻止删除。
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
@@ -289,17 +305,12 @@ function CategoryDialog({
 }) {
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { name: '', icon: 'lucide:folder', enabled: true },
+    defaultValues: editing
+      ? { name: editing.name, icon: editing.icon, enabled: editing.enabled }
+      : { name: '', icon: 'lucide:folder', enabled: true },
   })
-
-  useEffect(() => {
-    if (!open) return
-    form.reset(
-      editing
-        ? { name: editing.name, icon: editing.icon, enabled: editing.enabled }
-        : { name: '', icon: 'lucide:folder', enabled: true },
-    )
-  }, [open, editing, form])
+  const icon = useWatch({ control: form.control, name: 'icon' })
+  const enabled = useWatch({ control: form.control, name: 'enabled' })
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -320,14 +331,14 @@ function CategoryDialog({
           <Field label="图标" htmlFor="category-icon" error={form.formState.errors.icon?.message}>
             <IconPicker
               id="category-icon"
-              value={form.watch('icon')}
+              value={icon}
               onChange={(icon) => form.setValue('icon', icon, { shouldValidate: true })}
             />
           </Field>
           <div className="flex items-center justify-between rounded-lg border px-3 py-2">
             <span className="text-sm">在首页显示</span>
             <Switch
-              checked={form.watch('enabled')}
+              checked={enabled}
               onCheckedChange={(checked) => form.setValue('enabled', checked)}
               aria-label="在首页显示"
             />

@@ -44,7 +44,32 @@ export const presets: { id: PresetId; label: string; swatch: string }[] = [
   { id: 'sea', label: '海盐', swatch: '#0e7490' },
 ]
 
-export const accentSwatches = ['#2563eb', '#0f766e', '#b45309', '#e11d48', '#6d28d9', '#0e7490']
+export const accentSwatches = [
+  '#ef4444',
+  '#f97316',
+  '#f59e0b',
+  '#eab308',
+  '#84cc16',
+  '#22c55e',
+  '#10b981',
+  '#14b8a6',
+  '#06b6d4',
+  '#0ea5e9',
+  '#3b82f6',
+  '#2563eb',
+  '#6366f1',
+  '#8b5cf6',
+  '#a855f7',
+  '#d946ef',
+  '#ec4899',
+  '#f43f5e',
+  '#78716c',
+  '#64748b',
+  '#475569',
+  '#334155',
+  '#1e293b',
+  '#0f172a',
+]
 
 const STORAGE_KEY = 'nav.appearance'
 
@@ -85,8 +110,17 @@ export function readStored(): StoredAppearance | null {
 }
 
 export function writeStored(appearance: Appearance, source: 'user' | 'site') {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ appearance, source }))
-  localStorage.setItem('theme', appearance.mode)
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ appearance, source }))
+    localStorage.setItem('theme', appearance.mode)
+  } catch {
+    // 浏览器禁用存储或大图超出配额时，本次外观仍然生效，只是无法跨刷新记住。
+  }
+}
+
+export function clearStoredAppearance() {
+  localStorage.removeItem(STORAGE_KEY)
+  localStorage.removeItem('theme')
 }
 
 export function resolveMode(mode: ThemeMode): 'light' | 'dark' {
@@ -123,7 +157,7 @@ export function applyAppearance(appearance: Appearance) {
     root.style.removeProperty('--accent-foreground-custom')
   }
   if (look.background === 'image' && look.backgroundImage) {
-    root.style.setProperty('--bg-image', `url("${look.backgroundImage.replace(/"/g, '')}")`)
+    root.style.setProperty('--bg-image', `url(${JSON.stringify(look.backgroundImage)})`)
     root.style.setProperty('--bg-blur', `${look.backgroundBlur}px`)
     root.style.setProperty('--bg-overlay', String(look.backgroundOverlay / 100))
   } else {

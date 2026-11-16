@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { ThemePanel } from '@/components/theme-panel'
-import { api, getToken } from '@/lib/api'
+import { AUTH_CHANGED_EVENT, api, getToken } from '@/lib/api'
 import {
   applyAppearance,
   defaultAppearance,
@@ -46,12 +46,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancel = false
+    let version = 0
     async function sync() {
+      const current = ++version
       if (getToken()) {
         try {
           const mine = await api.preferences()
-          if (cancel) return
+          if (cancel || current !== version) return
           if (mine.saved) {
+            dirty.current = false
             source.current = 'user'
             setAppearanceState(normalizeAppearance(mine.appearance))
             return
@@ -60,19 +63,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           return
         }
       }
-      if (source.current === 'user') return
       try {
         const site = await api.siteTheme()
-        if (cancel) return
+        if (cancel || current !== version) return
+        dirty.current = false
         source.current = 'site'
         setAppearanceState(normalizeAppearance(site))
       } catch {
         /* 站点默认拿不到就继续用本地或内置默认。 */
       }
     }
+    const onAuthChanged = () => {
+      dirty.current = false
+      void sync()
+    }
     void sync()
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged)
     return () => {
       cancel = true
+      window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged)
     }
   }, [])
 

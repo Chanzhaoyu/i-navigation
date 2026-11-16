@@ -2,6 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="拾贰，一个安静的个人导航页。" />
@@ -35,7 +36,7 @@
             root.style.setProperty('--accent-foreground-custom', luma > 160 ? '#18181b' : '#ffffff')
           }
           if (stored.background === 'image' && stored.backgroundImage) {
-            root.style.setProperty('--bg-image', 'url("' + String(stored.backgroundImage).replace(/"/g, '') + '")')
+            root.style.setProperty('--bg-image', 'url(' + JSON.stringify(String(stored.backgroundImage)) + ')')
             root.style.setProperty('--bg-blur', (stored.backgroundBlur || 0) + 'px')
             root.style.setProperty('--bg-overlay', String((stored.backgroundOverlay || 0) / 100))
           }

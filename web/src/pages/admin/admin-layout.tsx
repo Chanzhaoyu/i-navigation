@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 
 import { ThemeToggle } from '@/components/theme-toggle'
 import { UserMenu } from '@/components/user-menu'
+import { BrandLogo } from '@/components/branding-provider'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { api } from '@/lib/api'
@@ -59,8 +60,8 @@ export function AdminLayout() {
   return (
     <div className="flex min-h-svh bg-background">
       <aside className="hidden w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
-        <Link to="/" className="font-heading flex h-16 items-center px-5 text-2xl tracking-tight">
-          拾贰
+        <Link to="/" aria-label="返回首页" className="flex h-16 min-w-0 items-center px-5">
+          <BrandLogo textClassName="truncate font-heading text-2xl tracking-tight" />
         </Link>
         <AdminNav />
         <p className="mt-auto px-5 py-4 text-xs text-muted-foreground">本地导航</p>
@@ -75,14 +76,18 @@ export function AdminLayout() {
             </SheetTrigger>
             <SheetContent side="left" className="bg-sidebar p-0">
               <SheetHeader className="px-5 pt-5">
-                <SheetTitle className="font-heading text-2xl">拾贰</SheetTitle>
+              <SheetTitle asChild>
+                <BrandLogo textClassName="truncate font-heading text-2xl tracking-tight" />
+              </SheetTitle>
               </SheetHeader>
               <AdminNav onNavigate={() => setMenuOpen(false)} />
             </SheetContent>
           </Sheet>
           <h1 className="font-heading text-2xl">{title}</h1>
           <div className="ml-auto flex items-center gap-2">
-            <span className="hidden text-sm text-muted-foreground sm:inline">{me.data?.username}</span>
+            <span className="hidden text-sm text-muted-foreground sm:inline">
+              {me.data?.displayName || me.data?.username}
+            </span>
             <ThemeToggle />
             <UserMenu />
           </div>

@@ -51,6 +51,7 @@
 
 /* 默认皮肤：冷灰底、白卡片、一个蓝色强调色。其它皮肤写在 data-preset 上。 */
 :root {
+    color-scheme: light;
     --font-heading: var(--font-sans);
     --background: oklch(0.985 0.002 264);
     --foreground: oklch(0.21 0.012 264);
@@ -89,6 +90,7 @@
 }
 
 .dark {
+    color-scheme: dark;
     --background: oklch(0.16 0.008 264);
     --foreground: oklch(0.96 0.005 264);
     --card: oklch(0.21 0.01 264);
@@ -439,7 +441,10 @@ html[data-accent="custom"] {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 0;
+  z-index: -2;
+}
+.theme-overlay {
+  z-index: -1;
 }
 html[data-bg="gradient"] .theme-backdrop {
   display: block;
@@ -459,6 +464,15 @@ html[data-bg="image"] .theme-overlay {
   display: block;
   background: var(--background);
   opacity: var(--bg-overlay);
+}
+/* 页面根容器原本是不透明背景，会把固定壁纸完全盖住。只在渐变/图片模式下让最外层透出来。 */
+html[data-bg="gradient"] body,
+html[data-bg="gradient"] #root,
+html[data-bg="gradient"] #root > :not(.theme-backdrop):not(.theme-overlay),
+html[data-bg="image"] body,
+html[data-bg="image"] #root,
+html[data-bg="image"] #root > :not(.theme-backdrop):not(.theme-overlay) {
+  background-color: transparent;
 }
 #root {
   position: relative;

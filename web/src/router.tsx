@@ -3,20 +3,24 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   redirect,
 } from '@tanstack/react-router'
 
 import { getToken } from '@/lib/api'
-import { AdminLayout } from '@/pages/admin/admin-layout'
-import { CalendarAdminPage, SettingsPage, TagsAdminPage } from '@/pages/admin/extra-pages'
-import { CategoriesPage } from '@/pages/admin/categories-page'
-import { LinksPage } from '@/pages/admin/links-page'
-import { AppsPage } from '@/pages/apps-page'
-import { CalendarPage } from '@/pages/calendar-page'
-import { HomePage } from '@/pages/home-page'
-import { LoginPage } from '@/pages/login-page'
-import { MePage } from '@/pages/me-page'
 import { NotFoundPage } from '@/pages/not-found-page'
+
+const AdminLayout = lazyRouteComponent(() => import('@/pages/admin/admin-layout'), 'AdminLayout')
+const CalendarAdminPage = lazyRouteComponent(() => import('@/pages/admin/calendar-admin-page'), 'CalendarAdminPage')
+const SettingsPage = lazyRouteComponent(() => import('@/pages/admin/settings-page'), 'SettingsPage')
+const TagsAdminPage = lazyRouteComponent(() => import('@/pages/admin/tags-admin-page'), 'TagsAdminPage')
+const CategoriesPage = lazyRouteComponent(() => import('@/pages/admin/categories-page'), 'CategoriesPage')
+const LinksPage = lazyRouteComponent(() => import('@/pages/admin/links-page'), 'LinksPage')
+const AppsPage = lazyRouteComponent(() => import('@/pages/apps-page'), 'AppsPage')
+const CalendarPage = lazyRouteComponent(() => import('@/pages/calendar-page'), 'CalendarPage')
+const HomePage = lazyRouteComponent(() => import('@/pages/home-page'), 'HomePage')
+const LoginPage = lazyRouteComponent(() => import('@/pages/login-page'), 'LoginPage')
+const MePage = lazyRouteComponent(() => import('@/pages/me-page'), 'MePage')
 
 const rootRoute = createRootRoute({
   component: () => <Outlet />,
@@ -138,6 +142,9 @@ export const router = createRouter({
   routeTree,
   defaultPreload: 'intent',
   defaultNotFoundComponent: NotFoundPage,
+  defaultPendingComponent: () => (
+    <div className="grid min-h-svh place-items-center text-sm text-muted-foreground">正在打开…</div>
+  ),
 })
 
 declare module '@tanstack/react-router' {

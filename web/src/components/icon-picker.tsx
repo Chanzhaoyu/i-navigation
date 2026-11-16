@@ -47,6 +47,15 @@ export function IconPicker({ value, onChange, url = '', allowFavicon = false, id
     setOpen(false)
   }
 
+  function handleOpenChange(next: boolean) {
+    if (next) {
+      setTab(allowFavicon ? initial : initial === 'favicon' ? 'lucide' : initial)
+      setQuery('')
+      setImageUrl(parsed.kind === 'image' && !parsed.src.startsWith('data:') ? parsed.src : '')
+    }
+    setOpen(next)
+  }
+
   const tabs: { id: Tab; label: string }[] = [
     { id: 'lucide', label: '图标' },
     { id: 'emoji', label: '表情' },
@@ -55,7 +64,7 @@ export function IconPicker({ value, onChange, url = '', allowFavicon = false, id
   ]
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root open={open} onOpenChange={handleOpenChange}>
       <Popover.Trigger asChild>
         <button
           id={id}
@@ -227,6 +236,12 @@ export function IconPicker({ value, onChange, url = '', allowFavicon = false, id
               <p className="text-[11px] text-muted-foreground">上传会缩到 64 像素再存成图片地址。</p>
             </div>
           )}
+          <div className="mt-2 flex items-center justify-between border-t pt-2">
+            <span className="text-[11px] text-muted-foreground">{value ? '当前已选择图标' : '当前未选择图标'}</span>
+            <Button type="button" variant="ghost" size="sm" disabled={!value} onClick={() => choose('')}>
+              清除图标
+            </Button>
+          </div>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

@@ -1,7 +1,8 @@
-import type { Appearance } from '@/lib/appearance'
+import { clearStoredAppearance, type Appearance } from '@/lib/appearance'
 import type {
   CalendarEvent,
   CalendarFeed,
+  Branding,
   Category,
   CategoryInput,
   Envelope,
@@ -16,6 +17,7 @@ import type {
 } from '@/lib/types'
 
 const TOKEN_KEY = 'nav.token'
+export const AUTH_CHANGED_EVENT = 'nav:auth-changed'
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY)
@@ -23,10 +25,14 @@ export function getToken() {
 
 export function setToken(token: string) {
   localStorage.setItem(TOKEN_KEY, token)
+  window.dispatchEvent(new Event(AUTH_CHANGED_EVENT))
 }
 
 export function clearToken() {
   localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem('nav.currentEnv')
+  clearStoredAppearance()
+  window.dispatchEvent(new Event(AUTH_CHANGED_EVENT))
 }
 
 export class ApiError extends Error {
@@ -167,6 +173,24 @@ export const api = {
       body: JSON.stringify({ enabled }),
     })
   },
+  branding() {
+    return request<Branding>('/api/settings/branding')
+  },
+  saveBranding(input: Branding) {
+    return request<Branding>('/api/admin/settings/branding', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    })
+  },
+  resetBranding() {
+    return request<Branding>('/api/admin/settings/branding', { method: 'DELETE' })
+  },
+  updateProfile(input: { displayName: string; icon: string }) {
+    return request<User>('/api/me/profile', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    })
+  },
   users() {
     return request<User[]>('/api/admin/users')
   },
@@ -175,6 +199,12 @@ export const api = {
   },
   deleteUser(id: number) {
     return request<{ id: number }>(`/api/admin/users/${id}`, { method: 'DELETE' })
+  },
+  resetUserPassword(id: number, password: string) {
+    return request<{ ok: boolean }>(`/api/admin/users/${id}/password`, {
+      method: 'PUT',
+      body: JSON.stringify({ password }),
+    })
   },
   quote() {
     return request<Quote>('/api/quote/today')
@@ -287,6 +317,9 @@ export const api = {
   calendar(year: number) {
     return request<{ events: CalendarEvent[]; items: FeedItem[] }>(`/api/calendar?year=${year}`)
   },
+  countdowns() {
+    return request<CalendarEvent[]>('/api/calendar/countdowns')
+  },
   myEvents() {
     return request<CalendarEvent[]>('/api/me/events')
   },
@@ -324,7 +357,7 @@ export const api = {
     return request<{ id: number }>(`/api/admin/feeds/${id}`, { method: 'DELETE' })
   },
   changePassword(current: string, next: string) {
-    return request<{ ok: boolean }>('/api/me/password', {
+    return request<LoginResult>('/api/me/password', {
       method: 'PUT',
       body: JSON.stringify({ current, next }),
     })

@@ -1,4 +1,5 @@
-import type { LinkEnv, LinkParam, PublicLink } from '@/lib/types'
+import { getToken } from '@/lib/api'
+import type { LinkEnv, PublicLink } from '@/lib/types'
 
 export function defaultEnv(link: PublicLink) {
   return link.envs?.find((env) => env.isDefault) ?? link.envs?.[0] ?? { id: 0, name: '正式', url: link.url, color: '#2563eb', isDefault: true, sort: 0 }
@@ -7,10 +8,6 @@ export function defaultEnv(link: PublicLink) {
 export function envFor(link: PublicLink, current: string) {
   if (!current) return defaultEnv(link)
   return link.envs?.find((env) => env.name === current) ?? defaultEnv(link)
-}
-
-export function templateKeys(url: string) {
-  return [...url.matchAll(/\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g)].map((match) => match[1]!)
 }
 
 export function hasParams(link: PublicLink) {
@@ -25,8 +22,10 @@ export function mergedValues(link: PublicLink) {
   const values: Record<string, string> = {}
   for (const param of link.params ?? []) values[param.key] = param.defaultValue || ''
   for (const [key, value] of Object.entries(link.paramValues ?? {})) values[key] = value
-  const local = readLocalValues(link.id)
-  for (const [key, value] of Object.entries(local)) values[key] = value
+  if (!getToken()) {
+    const local = readLocalValues(link.id)
+    for (const [key, value] of Object.entries(local)) values[key] = value
+  }
   return values
 }
 
@@ -46,17 +45,11 @@ export function readLocalValues(id: number) {
 }
 
 export function writeLocalValues(id: number, values: Record<string, string>) {
-  localStorage.setItem(localKey(id), JSON.stringify(values))
-}
-
-export function envNames(categories: { links: PublicLink[] }[]) {
-  const names = new Set<string>()
-  for (const category of categories) {
-    for (const link of category.links) {
-      for (const env of link.envs ?? []) names.add(env.name)
-    }
+  try {
+    localStorage.setItem(localKey(id), JSON.stringify(values))
+  } catch {
+    // 隐私模式和存储配额不足时，打开链接不应因为记忆失败而中断。
   }
-  return [...names]
 }
 
-export type { LinkEnv, LinkParam }
+export type { LinkEnv }

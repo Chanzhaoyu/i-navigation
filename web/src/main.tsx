@@ -3,6 +3,7 @@ import { RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { BrandingProvider } from '@/components/branding-provider'
 import { ThemeProvider } from '@/components/theme-provider'
 
 import { Toaster } from '@/components/ui/sonner'
@@ -15,10 +16,12 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <RouterProvider router={router} />
-          <Toaster position="top-center" />
-        </TooltipProvider>
+        <BrandingProvider>
+          <TooltipProvider>
+            <RouterProvider router={router} />
+            <Toaster position="top-center" />
+          </TooltipProvider>
+        </BrandingProvider>
       </QueryClientProvider>
     </ThemeProvider>
   </StrictMode>,

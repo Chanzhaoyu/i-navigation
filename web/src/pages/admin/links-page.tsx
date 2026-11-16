@@ -9,8 +9,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useEffect, useMemo, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
@@ -82,36 +82,41 @@ export function LinksPage() {
   const sensors = useSortableSensors()
   const categories = useQuery({ queryKey: queryKeys.categories, queryFn: api.categories })
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [rows, setRows] = useState<LinkRecord[]>([])
+  const [order, setOrder] = useState<number[] | null>(null)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<LinkRecord | null>(null)
   const [pendingDelete, setPendingDelete] = useState<LinkRecord | null>(null)
 
-  useEffect(() => {
-    const list = categories.data
-    if (!list?.length) return
-    if (selectedId == null || !list.some((item) => item.id === selectedId)) {
-      setSelectedId(list[0].id)
-    }
-  }, [categories.data, selectedId])
+  const selectedCategoryId =
+    selectedId != null && categories.data?.some((item) => item.id === selectedId)
+      ? selectedId
+      : (categories.data?.[0]?.id ?? null)
 
   const links = useQuery({
-    queryKey: queryKeys.linksByCategory(selectedId ?? 0),
-    queryFn: () => api.links(selectedId ?? undefined),
-    enabled: selectedId != null,
+    queryKey: queryKeys.linksByCategory(selectedCategoryId ?? 0),
+    queryFn: () => api.links(selectedCategoryId ?? undefined),
+    enabled: selectedCategoryId != null,
   })
 
-  useEffect(() => {
-    setRows(links.data ?? [])
-  }, [links.data])
+  const rows = useMemo(() => {
+    const source = links.data ?? []
+    if (!order) return source
+    const byID = new Map(source.map((link) => [link.id, link]))
+    return [
+      ...order.map((id) => byID.get(id)).filter((link): link is LinkRecord => link != null),
+      ...source.filter((link) => !order.includes(link.id)),
+    ]
+  }, [links.data, order])
 
   const saveOrder = useMutation({
     mutationFn: api.reorderLinks,
     onError: (error: Error) => {
+      setOrder(null)
       toast.error(error.message)
       void queryClient.invalidateQueries({ queryKey: queryKeys.links })
     },
     onSuccess: async () => {
+      setOrder(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
     },
@@ -133,6 +138,7 @@ export function LinksPage() {
       return editing ? api.updateLink(editing.id, input) : api.createLink(input)
     },
     onSuccess: async () => {
+      setOrder(null)
       toast.success(editing ? '链接已保存' : '链接已创建')
       setOpen(false)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
@@ -145,6 +151,7 @@ export function LinksPage() {
   const remove = useMutation({
     mutationFn: api.deleteLink,
     onSuccess: async () => {
+      setOrder(null)
       toast.success('链接已删除')
       setPendingDelete(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
@@ -157,6 +164,7 @@ export function LinksPage() {
   const toggle = useMutation({
     mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => api.updateLink(id, { enabled }),
     onSuccess: async () => {
+      setOrder(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
     },
@@ -166,11 +174,11 @@ export function LinksPage() {
   function onDragEnd(event: DragEndEvent) {
     const next = reorderById(rows, event)
     if (!next) return
-    setRows(next)
+    setOrder(next.map((item) => item.id))
     saveOrder.mutate(next.map((item) => item.id))
   }
 
-  const selected = categories.data?.find((item) => item.id === selectedId) ?? null
+  const selected = categories.data?.find((item) => item.id === selectedCategoryId) ?? null
 
   return (
     <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
@@ -190,10 +198,13 @@ export function LinksPage() {
             <button
               key={category.id}
               type="button"
-              onClick={() => setSelectedId(category.id)}
+              onClick={() => {
+                setSelectedId(category.id)
+                setOrder(null)
+              }}
               className={cn(
                 'flex items-center justify-between rounded-lg px-2 py-2 text-left text-sm',
-                category.id === selectedId ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
+                category.id === selectedCategoryId ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
               )}
             >
               <span className="truncate">
@@ -212,6 +223,7 @@ export function LinksPage() {
             {selected ? `正在排列「${selected.name}」` : '选择一个分类'}
           </p>
           <Button
+            disabled={categories.isLoading}
             onClick={() => {
               if (!categories.data?.length) {
                 toast.error('先创建一个分类')
@@ -276,15 +288,18 @@ export function LinksPage() {
         )}
       </section>
 
-      <LinkDialog
-        open={open}
-        editing={editing}
-        categories={categories.data ?? []}
-        defaultCategoryId={selectedId}
-        pending={save.isPending}
-        onOpenChange={setOpen}
-        onSubmit={(values) => save.mutate(values)}
-      />
+      {open && (
+        <LinkDialog
+          key={editing?.id ?? `new-${selectedCategoryId ?? 0}`}
+          open
+          editing={editing}
+          categories={categories.data ?? []}
+          defaultCategoryId={selectedCategoryId}
+          pending={save.isPending}
+          onOpenChange={setOpen}
+          onSubmit={(values) => save.mutate(values)}
+        />
+      )}
 
       <AlertDialog open={pendingDelete !== null} onOpenChange={(next) => !next && setPendingDelete(null)}>
         <AlertDialogContent>
@@ -388,65 +403,57 @@ function LinkDialog({
   onOpenChange: (open: boolean) => void
   onSubmit: (values: FormValues & { publicNote: string; envs: EnvDraft[]; params: { key: string; label: string; defaultValue: string; type: string; options: string[]; required: boolean }[] }) => void
 }) {
-  const [envs, setEnvs] = useState<EnvDraft[]>([emptyEnv()])
-  const [params, setParams] = useState<ParamDraft[]>([])
-  const [note, setNote] = useState('')
+  const [envs, setEnvs] = useState<EnvDraft[]>(() =>
+    editing?.envs?.length
+      ? editing.envs.map((env) => ({
+          name: env.name,
+          url: env.url,
+          color: env.color,
+          isDefault: env.isDefault,
+        }))
+      : [{ ...emptyEnv(), url: editing?.url || 'https://' }],
+  )
+  const [params, setParams] = useState<ParamDraft[]>(() =>
+    (editing?.params ?? []).map((param) => ({
+      key: param.key,
+      label: param.label,
+      defaultValue: param.defaultValue,
+      type: (param.type as ParamDraft['type']) || 'text',
+      options: (param.options ?? []).join(', '),
+      required: param.required,
+    })),
+  )
+  const [note, setNote] = useState(editing?.publicNote ?? '')
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      categoryId: '',
-      name: '',
-      url: '',
-      description: '',
-      icon: 'favicon',
-      enabled: true,
-    },
+    defaultValues: editing
+      ? {
+          categoryId: String(editing.categoryId),
+          name: editing.name,
+          url: editing.url,
+          description: editing.description,
+          icon: editing.icon || 'favicon',
+          enabled: editing.enabled,
+        }
+      : {
+          categoryId: defaultCategoryId ? String(defaultCategoryId) : '',
+          name: '',
+          url: '',
+          description: '',
+          icon: 'favicon',
+          enabled: true,
+        },
   })
-
-  useEffect(() => {
-    if (!open) return
-    form.reset(
-      editing
-        ? {
-            categoryId: String(editing.categoryId),
-            name: editing.name,
-            url: editing.url,
-            description: editing.description,
-            icon: editing.icon || 'favicon',
-            enabled: editing.enabled,
-          }
-        : {
-            categoryId: defaultCategoryId ? String(defaultCategoryId) : '',
-            name: '',
-            url: '',
-            description: '',
-            icon: 'favicon',
-            enabled: true,
-          },
-    )
-    const source = editing?.envs?.length
-      ? editing.envs.map((env) => ({ name: env.name, url: env.url, color: env.color, isDefault: env.isDefault }))
-      : [{ ...emptyEnv(), url: editing?.url || 'https://' }]
-    setEnvs(source)
-    setParams(
-      (editing?.params ?? []).map((param) => ({
-        key: param.key,
-        label: param.label,
-        defaultValue: param.defaultValue,
-        type: (param.type as ParamDraft['type']) || 'text',
-        options: (param.options ?? []).join(', '),
-        required: param.required,
-      })),
-    )
-    setNote(editing?.publicNote ?? '')
-  }, [open, editing, defaultCategoryId, form])
 
   useEffect(() => {
     const fallback = envs.find((env) => env.isDefault) ?? envs[0]
     if (fallback) form.setValue('url', fallback.url)
   }, [envs, form])
 
-  const categoryId = form.watch('categoryId')
+  const categoryId = useWatch({ control: form.control, name: 'categoryId' })
+  const icon = useWatch({ control: form.control, name: 'icon' })
+  const url = useWatch({ control: form.control, name: 'url' })
+  const enabled = useWatch({ control: form.control, name: 'enabled' })
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -504,8 +511,8 @@ function LinkDialog({
           <Field label="图标" htmlFor="link-icon" error={form.formState.errors.icon?.message}>
             <IconPicker
               id="link-icon"
-              value={form.watch('icon')}
-              url={form.watch('url')}
+              value={icon}
+              url={url}
               allowFavicon
               onChange={(icon) => form.setValue('icon', icon, { shouldValidate: true })}
             />
@@ -513,7 +520,7 @@ function LinkDialog({
           <div className="flex items-center justify-between rounded-lg border px-3 py-2">
             <span className="text-sm">在首页显示</span>
             <Switch
-              checked={form.watch('enabled')}
+              checked={enabled}
               onCheckedChange={(checked) => form.setValue('enabled', checked)}
               aria-label="在首页显示"
             />

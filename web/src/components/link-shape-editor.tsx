@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { ColorPicker } from '@/components/color-picker'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
@@ -37,12 +38,26 @@ export function LinkShapeEditor({
     <div className="grid gap-3">
       <div>
         <div className="mb-1 flex items-center justify-between">
-          <p className="text-sm font-medium">环境</p>
+          <div>
+            <p className="text-sm font-medium">环境</p>
+            <p className="text-[11px] text-muted-foreground">同一条链接可以同时保存正式、测试等地址，首页可切换。</p>
+          </div>
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => onEnvs([...envs, { name: '', url: 'https://', color: '#64748b', isDefault: envs.length === 0 }])}
+            onClick={() => {
+              const suggested = ['正式', '测试', '预发', '本地'][envs.length] || `环境 ${envs.length + 1}`
+              onEnvs([
+                ...envs,
+                {
+                  name: suggested,
+                  url: 'https://',
+                  color: ['#2563eb', '#f59e0b', '#8b5cf6', '#10b981'][envs.length] || '#64748b',
+                  isDefault: envs.length === 0,
+                },
+              ])
+            }}
           >
             <Plus />
             添加
@@ -50,7 +65,7 @@ export function LinkShapeEditor({
         </div>
         <div className="grid gap-2">
           {envs.map((env, index) => (
-            <div key={index} className="grid grid-cols-[5rem_1fr_5.5rem_auto] items-center gap-1">
+            <div key={index} className="grid grid-cols-[4.5rem_minmax(0,1fr)_7rem_auto] items-center gap-1">
               <Input
                 value={env.name}
                 aria-label="环境名"
@@ -63,10 +78,9 @@ export function LinkShapeEditor({
                 placeholder="https:// 或带 {{id}}"
                 onChange={(event) => onEnvs(envs.map((item, i) => (i === index ? { ...item, url: event.target.value } : item)))}
               />
-              <Input
+              <ColorPicker
                 value={env.color}
-                aria-label="颜色"
-                onChange={(event) => onEnvs(envs.map((item, i) => (i === index ? { ...item, color: event.target.value } : item)))}
+                onChange={(color) => onEnvs(envs.map((item, i) => (i === index ? { ...item, color } : item)))}
               />
               <div className="flex items-center gap-1">
                 <Switch
@@ -81,7 +95,11 @@ export function LinkShapeEditor({
                   variant="ghost"
                   size="icon-sm"
                   aria-label="删除环境"
-                  onClick={() => onEnvs(envs.filter((_, i) => i !== index))}
+                  onClick={() => {
+                    const next = envs.filter((_, i) => i !== index)
+                    if (next.length > 0 && !next.some((item) => item.isDefault)) next[0] = { ...next[0], isDefault: true }
+                    onEnvs(next)
+                  }}
                 >
                   <Trash2 />
                 </Button>

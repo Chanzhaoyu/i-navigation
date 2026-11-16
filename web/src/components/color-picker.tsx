@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { Check } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
+import { accentForeground, accentSwatches } from '@/lib/appearance'
 
 export function ColorPicker({
   value,
@@ -22,7 +24,7 @@ export function ColorPicker({
   }
 
   return (
-    <Popover>
+    <Popover onOpenChange={(next) => next && setDraft(current)}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" size="sm" className="gap-2">
           <span className="size-3.5 rounded-full border" style={{ background: current }} />
@@ -30,8 +32,36 @@ export function ColorPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-64 space-y-3" align="start">
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">色板</p>
+          <div className="grid grid-cols-8 gap-1.5">
+            {accentSwatches.map((color) => (
+              <button
+                key={color}
+                type="button"
+                aria-label={`选择 ${color}`}
+                aria-pressed={current === color}
+                className="grid size-6 place-items-center rounded-full border border-black/10"
+                style={{ background: color }}
+                onClick={() => commit(color)}
+              >
+                {current === color && <Check className="size-3.5" style={{ color: accentForeground(color) }} aria-hidden />}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="grid gap-1 text-xs text-muted-foreground">
+          系统色板
+          <input
+            type="color"
+            value={current}
+            aria-label="打开系统颜色选择器"
+            className="h-9 w-full cursor-pointer rounded-md border bg-background p-1"
+            onChange={(event) => commit(event.target.value)}
+          />
+        </label>
         <div
-          className="relative h-32 cursor-crosshair rounded-md"
+          className="relative h-28 cursor-crosshair rounded-md"
           style={{
             background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${h} 100% 50%))`,
           }}

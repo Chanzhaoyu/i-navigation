@@ -1,8 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Solar } from 'lunar-javascript'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { CommandPalette, useCommandPalette } from '@/components/command-palette'
+import { CommandPalette } from '@/components/command-palette'
+import { CountdownStrip } from '@/components/countdown-strip'
 import { LinkCard } from '@/components/link-card'
 import { AppIcon } from '@/components/site-icon'
 import { SiteHeader } from '@/components/site-header'
@@ -17,7 +17,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { api, getToken } from '@/lib/api'
 import { isHttpUrl } from '@/lib/format'
+import { lunarLabel } from '@/lib/lunar'
 import { queryClient, queryKeys } from '@/lib/query'
+import { useCommandPalette } from '@/lib/use-command-palette'
 import type { PublicCategory, PublicLink } from '@/lib/types'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -33,11 +35,10 @@ function greeting(name?: string) {
 
 function todayLabel() {
   const now = new Date()
-  const lunar = Solar.fromYmd(now.getFullYear(), now.getMonth() + 1, now.getDate()).getLunar()
   const week = ['日', '一', '二', '三', '四', '五', '六'][now.getDay()]
   return {
     solar: `${now.getMonth() + 1}月${now.getDate()}日 星期${week}`,
-    lunar: `农历${lunar.getMonthInChinese()}月${lunar.getDayInChinese()}`,
+    lunar: '',
   }
 }
 
@@ -45,10 +46,21 @@ export function HomePage() {
   const palette = useCommandPalette()
   const [toolsOpen, setToolsOpen] = useState(false)
   const loggedIn = !!getToken()
-  const tags = useQuery({ queryKey: ['tags', loggedIn], queryFn: api.tags })
-  const quote = useQuery({ queryKey: ['quote'], queryFn: api.quote })
+  const tags = useQuery({ queryKey: queryKeys.tags(loggedIn), queryFn: api.tags })
+  const quote = useQuery({ queryKey: queryKeys.quote, queryFn: api.quote })
   const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me, enabled: loggedIn })
-  const today = todayLabel()
+  const [today] = useState(todayLabel)
+  const [todayLunar, setTodayLunar] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    const now = new Date()
+    void lunarLabel(now.getFullYear(), now.getMonth() + 1, now.getDate()).then((lunar) => {
+      if (!cancelled) setTodayLunar(lunar)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const navigation = useQuery({
     queryKey: queryKeys.navigation,
     queryFn: api.navigation,
@@ -57,7 +69,7 @@ export function HomePage() {
   const [sortMode, setSortMode] = useState<SortMode>('default')
   const [currentEnv, setCurrentEnv] = useState(() => localStorage.getItem('nav.currentEnv') || '')
   const [editing, setEditing] = useState<(PublicLink & { categoryId: number }) | null>(null)
-  const favorites = useQuery({ queryKey: ['favorites'], queryFn: api.favorites, enabled: loggedIn })
+  const favorites = useQuery({ queryKey: queryKeys.favorites, queryFn: api.favorites, enabled: loggedIn })
   const favoriteIds = useMemo(() => new Set(favorites.data?.ids ?? []), [favorites.data])
   useEffect(() => {
     if (!loggedIn) return
@@ -78,12 +90,18 @@ export function HomePage() {
   const lockRef = useRef(false)
   const pickRef = useRef<() => void>(() => {})
 
-  const categories = navigation.data ?? []
+  const categories = useMemo(() => navigation.data ?? [], [navigation.data])
   const envOptions = useMemo(() => {
     const names = new Set<string>()
     for (const category of categories) for (const link of category.links) for (const env of link.envs ?? []) names.add(env.name)
     return [...names]
   }, [categories])
+  const activeEnv = navigation.isSuccess && envOptions.includes(currentEnv) ? currentEnv : ''
+  useEffect(() => {
+    if (!navigation.isSuccess || !currentEnv || envOptions.includes(currentEnv)) return
+    localStorage.removeItem('nav.currentEnv')
+    if (loggedIn) void api.setCurrentEnv('').catch(() => {})
+  }, [currentEnv, envOptions, loggedIn, navigation.isSuccess])
   const ordered = useMemo(() => {
     const prepared = categories
       .map((category) => ({
@@ -106,20 +124,22 @@ export function HomePage() {
     return loggedIn ? [...mine, ...shared] : shared
   }, [categories, favoriteIds, loggedIn, scope])
   const linkCount = ordered.reduce((sum, category) => sum + category.links.length, 0)
+  const activeCategoryId = ordered.some((category) => category.id === activeId)
+    ? activeId
+    : (ordered[0]?.id ?? null)
 
   useEffect(() => {
     const node = stackRef.current
     if (!node) return
     const measure = () => setOffset(Math.ceil(node.getBoundingClientRect().height))
-    measure()
+    const frame = window.requestAnimationFrame(measure)
     const observer = new ResizeObserver(measure)
     observer.observe(node)
-    return () => observer.disconnect()
+    return () => {
+      window.cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
   }, [tags.data, quote.data, me.data])
-
-  useEffect(() => {
-    setActiveId((current) => (ordered.some((category) => category.id === current) ? current : (ordered[0]?.id ?? null)))
-  }, [ordered])
 
   useEffect(() => {
     const list = ordered
@@ -171,16 +191,16 @@ export function HomePage() {
   }, [ordered, offset])
 
   useEffect(() => {
-    if (activeId == null || lockRef.current) return
+    if (activeCategoryId == null || lockRef.current) return
     const nav = sidebarRef.current
-    const button = nav?.querySelector<HTMLElement>(`[data-cat="${activeId}"]`)
+    const button = nav?.querySelector<HTMLElement>(`[data-cat="${activeCategoryId}"]`)
     if (!nav || !button) return
     const top = button.offsetTop
     const bottom = top + button.offsetHeight
     if (top < nav.scrollTop + 8 || bottom > nav.scrollTop + nav.clientHeight - 8) {
       nav.scrollTo({ top: Math.max(top - nav.clientHeight / 3, 0), behavior: 'smooth' })
     }
-  }, [activeId])
+  }, [activeCategoryId])
 
   function jumpTo(id: number) {
     setActiveId(id)
@@ -205,7 +225,14 @@ export function HomePage() {
 
   const mineCategories = ordered.filter((category) => category.ownerId != null)
   const publicCategories = ordered.filter((category) => category.ownerId == null)
-  const meta = [greeting(me.data?.username), today.solar, today.lunar, quote.data?.text].filter(Boolean).join(' · ')
+  const meta = [
+    greeting(me.data?.displayName || me.data?.username),
+    today.solar,
+    todayLunar,
+    quote.data?.text,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <div className="relative min-h-svh">
@@ -226,11 +253,11 @@ export function HomePage() {
                 key={category.id}
                 type="button"
                 data-cat={category.id}
-                data-active={activeId === category.id ? 'true' : 'false'}
+                data-active={activeCategoryId === category.id ? 'true' : 'false'}
                 onClick={() => jumpTo(category.id)}
                 className={cn(
                   'inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs',
-                  activeId === category.id ? 'border-transparent bg-primary/12 text-primary' : 'border-transparent bg-muted/70 text-muted-foreground',
+                  activeCategoryId === category.id ? 'border-transparent bg-primary/12 text-primary' : 'border-transparent bg-muted/70 text-muted-foreground',
                 )}
               >
                 <AppIcon name={category.name} icon={category.icon} className="size-4 rounded bg-transparent p-0 text-[10px]" />
@@ -263,19 +290,20 @@ export function HomePage() {
               </button>
             )}
             {loggedIn && (
-              <SideGroup label="我的" categories={mineCategories} activeId={scope === 'saved' ? null : activeId} onJump={jumpTo} />
+              <SideGroup label="我的" categories={mineCategories} activeId={scope === 'saved' ? null : activeCategoryId} onJump={jumpTo} />
             )}
             {loggedIn && mineCategories.length > 0 && publicCategories.length > 0 && <div className="my-2 border-t" />}
-            <SideGroup label="公共" categories={publicCategories} activeId={scope === 'saved' ? null : activeId} onJump={jumpTo} />
+            <SideGroup label="公共" categories={publicCategories} activeId={scope === 'saved' ? null : activeCategoryId} onJump={jumpTo} />
           </nav>
         </aside>
 
         <div className="min-w-0">
+          <CountdownStrip />
           <div className="mb-3 flex items-center gap-2">
             <p className="text-xs text-muted-foreground">
               {ordered.length} 个分类 · {linkCount} 个链接
             </p>
-            <Select value={currentEnv || '__default'} onValueChange={(value) => chooseEnv(value === '__default' ? '' : value)}>
+            <Select value={activeEnv || '__default'} onValueChange={(value) => chooseEnv(value === '__default' ? '' : value)}>
               <SelectTrigger className="h-7 w-28" aria-label="当前环境">
                 <SelectValue placeholder="当前环境" />
               </SelectTrigger>
@@ -377,13 +405,13 @@ export function HomePage() {
                       <LinkCard
                         key={link.id}
                         link={link}
-                        currentEnv={currentEnv}
+                        currentEnv={activeEnv}
                         favorited={favoriteIds.has(link.id)}
                         owned={me.data != null && link.ownerId === me.data.id}
                         onToggleFavorite={() => {
                           const run = favoriteIds.has(link.id) ? api.removeFavorite(link.id) : api.addFavorite(link.id)
                           void run
-                            .then(() => queryClient.invalidateQueries({ queryKey: ['favorites'] }))
+                            .then(() => queryClient.invalidateQueries({ queryKey: queryKeys.favorites }))
                             .catch((error: Error) => toast.error(error.message))
                         }}
                         onEdit={() => setEditing({ ...link, categoryId: category.id })}
@@ -397,8 +425,19 @@ export function HomePage() {
           <div style={{ height: `calc(100vh - ${offset}px)` }} aria-hidden />
         </div>
       </main>
-      <OwnedLinkDialog link={editing} onOpenChange={(open) => !open && setEditing(null)} />
-      <CommandPalette open={palette.open} onOpenChange={palette.setOpen} categories={categories} />
+      {editing && (
+        <OwnedLinkDialog
+          key={editing.id}
+          link={editing}
+          onOpenChange={(open) => !open && setEditing(null)}
+        />
+      )}
+      <CommandPalette
+        open={palette.open}
+        onOpenChange={palette.setOpen}
+        categories={categories}
+        currentEnv={activeEnv}
+      />
       <ToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} />
     </div>
   )
@@ -413,21 +452,14 @@ function OwnedLinkDialog({
   link,
   onOpenChange,
 }: {
-  link: (PublicLink & { categoryId: number }) | null
+  link: PublicLink & { categoryId: number }
   onOpenChange: (open: boolean) => void
 }) {
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('')
-  const [description, setDescription] = useState('')
-  useEffect(() => {
-    if (!link) return
-    setName(link.name)
-    setUrl(link.url)
-    setDescription(link.description)
-  }, [link])
+  const [name, setName] = useState(link.name)
+  const [url, setUrl] = useState(link.url)
+  const [description, setDescription] = useState(link.description)
   const save = useMutation({
     mutationFn: () => {
-      if (!link) throw new Error('没有要编辑的链接')
       if (!isHttpUrl(url)) throw new Error('请填写以 http:// 或 https:// 开头的链接')
       return api.updateMyLink(link.id, {
         categoryId: link.categoryId,
@@ -446,7 +478,7 @@ function OwnedLinkDialog({
     onError: (error: Error) => toast.error(error.message),
   })
   return (
-    <Dialog open={link != null} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>编辑链接</DialogTitle>

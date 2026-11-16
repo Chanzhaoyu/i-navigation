@@ -5,8 +5,15 @@
 export type User = {
   id: number
   username: string
+  displayName: string
+  icon: string
   role: 'admin' | 'user'
   createdAt: string
+}
+
+export type Branding = {
+  name: string
+  icon: string
 }
 
 export type LoginResult = {
@@ -115,6 +122,8 @@ export type CalendarEvent = {
   startTime: string
   endTime: string
   repeatYearly: boolean
+  countdown: boolean
+  remindBeforeMinutes: number
   calendar: 'gregorian' | 'lunar'
   month: number
   day: number
@@ -133,6 +142,7 @@ export type CalendarFeed = {
   name: string
   url: string
   kind: string
+  builtin: boolean
   enabled: boolean
   lastError: string
 }

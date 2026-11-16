@@ -43,6 +43,7 @@ export function LinkCard({
   const [drawer, setDrawer] = useState(false)
   const target = envFor(link, currentEnv)
   const envs = link.envs?.length ? link.envs : [defaultEnv(link)]
+  const hasEnvChoice = envs.length > 1
   const noted = Boolean(link.publicNote || link.privateNote)
 
   function favorite() {
@@ -69,7 +70,7 @@ export function LinkCard({
       return
     }
     const values = mergedValues(link)
-    window.open(fillTemplate(env.url, values), '_blank', 'noopener')
+    window.open(fillTemplate(env.url, values), '_blank', 'noopener,noreferrer')
   }
 
   return (
@@ -77,10 +78,11 @@ export function LinkCard({
       <ContextMenu>
         <HoverCard openDelay={400}>
           <ContextMenuTrigger asChild>
-            <HoverCardTrigger asChild>
+            <div className="nav-card group relative flex min-w-0 items-center gap-2.5 rounded-lg">
+              <HoverCardTrigger asChild>
               <a
                 href={fillTemplate(target.url, mergedValues(link))}
-                className="nav-card group relative flex min-w-0 items-center gap-2.5 rounded-lg px-2.5"
+                className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5"
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey) {
                     event.preventDefault()
@@ -102,17 +104,27 @@ export function LinkCard({
                     {noted && <StickyNote className="size-3 text-muted-foreground" />}
                   </span>
                   <span className="mt-0.5 flex items-center gap-1">
-                    {envs.map((env) => (
-                      <span key={env.name} className="size-1.5 rounded-full" style={{ background: env.color || '#2563eb' }} title={env.name} />
-                    ))}
+                    {hasEnvChoice &&
+                      envs.map((env) => (
+                        <span
+                          key={env.name}
+                          className="size-1.5 rounded-full"
+                          style={{ background: env.color || '#2563eb' }}
+                          title={env.name}
+                        />
+                      ))}
                     <span className="truncate text-[12px] text-muted-foreground">{link.description || hostnameOf(target.url)}</span>
                   </span>
                 </span>
-                <span className="absolute inset-y-1 right-1 hidden items-center rounded-md bg-card/95 pl-1 group-hover:flex">
-                  {envs.map((env) => (
+              </a>
+              </HoverCardTrigger>
+              <span className="absolute inset-y-1 right-1 hidden items-center rounded-md bg-card/95 pl-1 group-hover:flex group-focus-within:flex">
+                {hasEnvChoice &&
+                  envs.map((env) => (
                     <button
                       key={env.name}
                       type="button"
+                      aria-label={`打开 ${env.name} 环境`}
                       className="rounded-full px-1.5 py-0.5 text-[10px] text-white"
                       style={{ background: env.color || '#2563eb' }}
                       onClick={(event) => {
@@ -124,24 +136,25 @@ export function LinkCard({
                       {env.name}
                     </button>
                   ))}
-                  <IconButton label="复制" onClick={() => void copy(target.url)}><Copy /></IconButton>
-                  <IconButton label={favorited ? '取消收藏' : '收藏'} onClick={favorite}><Star className={favorited ? 'fill-current' : ''} /></IconButton>
-                  {owned && <IconButton label="编辑" onClick={onEdit}><Pencil /></IconButton>}
-                  <IconButton label="详情" onClick={() => setDrawer(true)}><ExternalLink /></IconButton>
-                </span>
-              </a>
-            </HoverCardTrigger>
+                <IconButton label="复制" onClick={() => void copy(target.url)}><Copy /></IconButton>
+                <IconButton label={favorited ? '取消收藏' : '收藏'} onClick={favorite}><Star className={favorited ? 'fill-current' : ''} /></IconButton>
+                {owned && <IconButton label="编辑" onClick={onEdit}><Pencil /></IconButton>}
+                <IconButton label="详情" onClick={() => setDrawer(true)}><ExternalLink /></IconButton>
+              </span>
+            </div>
           </ContextMenuTrigger>
           <HoverCardContent className="w-72 text-sm">
             <p className="font-medium">{link.name}</p>
             <p className="mt-1 text-xs text-muted-foreground">{link.description || '没有描述'}</p>
-            <div className="mt-2 flex flex-wrap gap-1">
-              {envs.map((env) => (
-                <span key={env.name} className="rounded-full px-2 py-0.5 text-[10px] text-white" style={{ background: env.color || '#2563eb' }}>
-                  {env.name}
-                </span>
-              ))}
-            </div>
+            {hasEnvChoice && (
+              <div className="mt-2 flex flex-wrap gap-1">
+                {envs.map((env) => (
+                  <span key={env.name} className="rounded-full px-2 py-0.5 text-[10px] text-white" style={{ background: env.color || '#2563eb' }}>
+                    {env.name}
+                  </span>
+                ))}
+              </div>
+            )}
             {link.publicNote && <div className="prose-note mt-2 text-xs" dangerouslySetInnerHTML={{ __html: renderNote(link.publicNote) }} />}
             {link.privateNote && <p className="mt-2 text-xs text-muted-foreground">我的备注：{link.privateNote}</p>}
           </HoverCardContent>
@@ -159,8 +172,25 @@ export function LinkCard({
           )}
         </ContextMenuContent>
       </ContextMenu>
-      <ParamDialog link={link} env={picked} open={paramsOpen} onOpenChange={setParamsOpen} />
-      <LinkDrawer link={link} open={drawer} onOpenChange={setDrawer} currentEnv={currentEnv} owned={owned} onEdit={onEdit} />
+      {paramsOpen && (
+        <ParamDialog
+          key={`${link.id}-${picked?.name ?? 'default'}`}
+          link={link}
+          env={picked}
+          open
+          onOpenChange={setParamsOpen}
+        />
+      )}
+      {drawer && (
+        <LinkDrawer
+          open
+          link={link}
+          onOpenChange={setDrawer}
+          currentEnv={currentEnv}
+          owned={owned}
+          onEdit={onEdit}
+        />
+      )}
     </>
   )
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { createElement, useState } from 'react'
 
 import { lucideIcon } from '@/components/lucide-catalog'
 import { letterTone } from '@/lib/format'
@@ -31,7 +31,11 @@ export function parseIcon(raw: string | undefined | null): ParsedIcon {
 }
 
 export function faviconSrc(url: string) {
-  return `https://www.google.com/s2/favicons?sz=64&domain_url=${encodeURIComponent(url)}`
+  try {
+    return `${new URL(url).origin}/favicon.ico`
+  } catch {
+    return ''
+  }
 }
 
 type AppIconProps = {
@@ -43,7 +47,7 @@ type AppIconProps = {
 
 export function AppIcon({ name = '', icon = '', url, className }: AppIconProps) {
   const parsed = parseIcon(icon)
-  const [failed, setFailed] = useState(false)
+  const [failedSrc, setFailedSrc] = useState('')
   const box = cn(
     'grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-secondary text-lg leading-none',
     className,
@@ -60,7 +64,7 @@ export function AppIcon({ name = '', icon = '', url, className }: AppIconProps) 
     }
     return (
       <span className={box}>
-        <Icon className="size-[58%]" />
+        {createElement(Icon, { className: 'size-[58%]' })}
       </span>
     )
   }
@@ -72,7 +76,7 @@ export function AppIcon({ name = '', icon = '', url, className }: AppIconProps) 
   const src =
     parsed.kind === 'image' ? parsed.src : parsed.kind === 'favicon' || (parsed.kind === 'empty' && url) ? (url ? faviconSrc(url) : '') : ''
 
-  if (!src || failed) {
+  if (!src || failedSrc === src) {
     return (
       <span className={cn(box, 'text-sm font-semibold', letterTone(name || '?'))}>
         <Letter name={name} />
@@ -80,7 +84,15 @@ export function AppIcon({ name = '', icon = '', url, className }: AppIconProps) 
     )
   }
 
-  return <img src={src} alt="" className={cn(box, 'object-contain p-1.5')} onError={() => setFailed(true)} />
+  return (
+    <img
+      src={src}
+      alt=""
+      referrerPolicy="no-referrer"
+      className={cn(box, 'object-contain p-1.5')}
+      onError={() => setFailedSrc(src)}
+    />
+  )
 }
 
 function Letter({ name }: { name: string }) {

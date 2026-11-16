@@ -5,6 +5,9 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
 import { SiteHeader } from '@/components/site-header'
+import { ConfirmDelete } from '@/components/confirm-delete'
+import { EventEditorDialog } from '@/components/event-editor-dialog'
+import { FeedsDialog } from '@/components/feeds-manager'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -12,36 +15,12 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api, getToken } from '@/lib/api'
 import { queryClient, queryKeys } from '@/lib/query'
 import type { CalendarEvent, FeedItem } from '@/lib/types'
 import { cn } from '@/lib/utils'
-
-type Kind = 'birthday' | 'todo' | 'event'
-type CalendarKind = 'gregorian' | 'lunar'
-
-type Draft = {
-  id?: number
-  ownerId: number | null
-  title: string
-  kind: Kind
-  calendar: CalendarKind
-  date: string
-  month: number
-  day: number
-  isPublic: boolean
-}
 
 function iso(year: number, month: number, day: number) {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
@@ -63,18 +42,18 @@ function occurs(event: CalendarEvent, year: number, month: number, day: number) 
 }
 
 export function CalendarPage() {
-  const today = new Date()
+  const [today] = useState(() => new Date())
   const [cursor, setCursor] = useState({ year: today.getFullYear(), month: today.getMonth() + 1 })
   const [view, setView] = useState<'month' | 'year'>('month')
   const loggedIn = !!getToken()
   const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me, enabled: loggedIn })
   const data = useQuery({
-    queryKey: ['calendar', cursor.year, loggedIn],
+    queryKey: queryKeys.calendar(cursor.year, loggedIn),
     queryFn: () => api.calendar(cursor.year),
   })
-  const feeds = useQuery({ queryKey: ['feeds'], queryFn: api.feeds, enabled: me.data?.role === 'admin' })
-  const [draft, setDraft] = useState<Draft | null>(null)
+  const [editor, setEditor] = useState<{ event: CalendarEvent | null; date?: string } | null>(null)
   const [feedsOpen, setFeedsOpen] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<CalendarEvent | null>(null)
   const isAdmin = me.data?.role === 'admin'
 
   const upcoming = useMemo(() => {
@@ -98,37 +77,20 @@ export function CalendarPage() {
 
   function openCreate(year: number, month: number, day: number) {
     if (!loggedIn) return
-    setDraft({
-      ownerId: me.data?.id ?? null,
-      title: '',
-      kind: 'event',
-      calendar: 'gregorian',
-      date: iso(year, month, day),
-      month,
-      day,
-      isPublic: false,
-    })
+    setEditor({ event: null, date: iso(year, month, day) })
   }
 
   function openEdit(event: CalendarEvent) {
-    setDraft({
-      id: event.id,
-      ownerId: event.ownerId,
-      title: event.title,
-      kind: event.kind,
-      calendar: event.calendar,
-      date: event.eventDate || iso(cursor.year, event.month || cursor.month, event.day || 1),
-      month: event.month || cursor.month,
-      day: event.day || 1,
-      isPublic: event.ownerId == null,
-    })
+    setEditor({ event })
   }
 
   const remove = useMutation({
     mutationFn: (event: CalendarEvent) => (event.ownerId == null ? api.deleteAdminEvent(event.id) : api.deleteMyEvent(event.id)),
     onSuccess: async () => {
       toast.success('已删除')
-      await queryClient.invalidateQueries({ queryKey: ['calendar'] })
+      setPendingDelete(null)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.calendarAll })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.countdowns })
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -197,7 +159,7 @@ export function CalendarPage() {
               canEdit={canEdit}
               onCreate={openCreate}
               onEdit={openEdit}
-              onDelete={(event) => remove.mutate(event)}
+              onDelete={setPendingDelete}
             />
           ) : (
             <YearGrid
@@ -228,17 +190,27 @@ export function CalendarPage() {
           {!loggedIn && <p className="mt-3 text-xs text-muted-foreground">登录后可以记自己的日程。</p>}
         </aside>
       </div>
-      <EventDialog
-        draft={draft}
-        isAdmin={isAdmin}
-        onOpenChange={(open) => !open && setDraft(null)}
-        onChange={setDraft}
+      {editor && (
+        <EventEditorDialog
+          key={`${editor.event?.id ?? 'new'}-${editor.date ?? ''}`}
+          open
+          event={editor.event}
+          initialDate={editor.date}
+          isAdmin={isAdmin}
+          onOpenChange={(open) => !open && setEditor(null)}
+        />
+      )}
+      <FeedsDialog open={feedsOpen} onOpenChange={setFeedsOpen} />
+      <ConfirmDelete
+        open={pendingDelete != null}
+        title={`删除日程「${pendingDelete?.title ?? ''}」？`}
+        description="日程和首页倒计时会一起消失，不能恢复。"
+        onOpenChange={(open) => !open && setPendingDelete(null)}
+        onConfirm={() => pendingDelete && remove.mutate(pendingDelete)}
       />
-      <FeedsDialog open={feedsOpen} feeds={feeds.data ?? []} onOpenChange={setFeedsOpen} />
     </div>
   )
 }
-
 function MonthGrid({
   year,
   month,
@@ -323,54 +295,67 @@ function DayCell({
   const work = marks.some((item) => item.isOff === false)
   const mine = events.filter((event) => occurs(event, year, month, day))
   return (
-    <button
-      type="button"
-      className={cn('min-h-24 rounded-lg border bg-card p-1.5 text-left', canCreate && 'hover:border-primary/40')}
+    <div
+      className={cn('min-h-24 rounded-lg border bg-card p-1.5 text-left', canCreate && 'cursor-pointer hover:border-primary/40')}
       onClick={() => canCreate && onCreate(year, month, day)}
     >
-      <div className="flex items-start justify-between gap-1">
-        <span className="text-sm font-medium">{day}</span>
-        {off && <span className="rounded bg-primary px-1 text-[10px] text-primary-foreground">休</span>}
-        {work && !off && <span className="rounded bg-destructive px-1 text-[10px] text-white">班</span>}
-      </div>
-      <p className="text-[10px] text-muted-foreground">{lunar.getDayInChinese()}</p>
+      <button
+        type="button"
+        className="block w-full text-left disabled:cursor-default"
+        disabled={!canCreate}
+        aria-label={`在 ${date} 新建日程`}
+        onClick={(event) => {
+          event.stopPropagation()
+          onCreate(year, month, day)
+        }}
+      >
+        <span className="flex items-start justify-between gap-1">
+          <span className="text-sm font-medium">{day}</span>
+          {off && <span className="rounded bg-primary px-1 text-[10px] text-primary-foreground">休</span>}
+          {work && !off && <span className="rounded bg-destructive px-1 text-[10px] text-white">班</span>}
+        </span>
+        <span className="block text-[10px] text-muted-foreground">{lunar.getDayInChinese()}</span>
+      </button>
       <div className="mt-1 space-y-0.5">
         {marks.slice(0, 1).map((item) => (
           <p key={item.id} className="truncate rounded bg-primary/10 px-1 text-[10px] text-primary">
             {item.title}
           </p>
         ))}
-        {mine.slice(0, 2).map((event) => (
-          <ContextMenu key={event.id}>
-            <ContextMenuTrigger asChild>
-              <span
-                className="block truncate rounded bg-muted px-1 text-[10px]"
-                onClick={(click) => {
-                  click.stopPropagation()
-                  if (canEdit(event)) onEdit(event)
-                }}
-                onKeyDown={() => {}}
-                role="button"
-                tabIndex={0}
-              >
-                {event.kind === 'birthday' ? '生日 · ' : event.kind === 'todo' ? '待办 · ' : ''}
-                {event.title}
-              </span>
-            </ContextMenuTrigger>
-            {canEdit(event) && (
-              <ContextMenuContent>
-                <ContextMenuItem
-                  onSelect={() => onEdit(event)}
-                >
-                  编辑
-                </ContextMenuItem>
-                <ContextMenuItem onSelect={() => onDelete(event)}>删除</ContextMenuItem>
-              </ContextMenuContent>
-            )}
-          </ContextMenu>
-        ))}
+        {mine.slice(0, 2).map((event) => {
+          const editable = canEdit(event)
+          const label = `${event.kind === 'birthday' ? '生日 · ' : event.kind === 'todo' ? '待办 · ' : ''}${event.title}`
+          return (
+            <ContextMenu key={event.id}>
+              <ContextMenuTrigger asChild>
+                {editable ? (
+                  <button
+                    type="button"
+                    className="block max-w-full truncate rounded bg-muted px-1 text-left text-[10px]"
+                    onClick={(click) => {
+                      click.stopPropagation()
+                      onEdit(event)
+                    }}
+                  >
+                    {label}
+                  </button>
+                ) : (
+                  <span className="block max-w-full truncate rounded bg-muted px-1 text-[10px]">{label}</span>
+                )}
+              </ContextMenuTrigger>
+              {editable && (
+                <ContextMenuContent>
+                  <ContextMenuItem onSelect={() => onEdit(event)}>
+                    编辑
+                  </ContextMenuItem>
+                  <ContextMenuItem onSelect={() => onDelete(event)}>删除</ContextMenuItem>
+                </ContextMenuContent>
+              )}
+            </ContextMenu>
+          )
+        })}
       </div>
-    </button>
+    </div>
   )
 }
 
@@ -454,179 +439,5 @@ function JumpPicker({ year, month, onJump }: { year: number; month: number; onJu
         </SelectContent>
       </Select>
     </div>
-  )
-}
-
-function EventDialog({
-  draft,
-  isAdmin,
-  onOpenChange,
-  onChange,
-}: {
-  draft: Draft | null
-  isAdmin: boolean
-  onOpenChange: (open: boolean) => void
-  onChange: (draft: Draft | null) => void
-}) {
-  const save = useMutation({
-    mutationFn: async () => {
-      if (!draft) throw new Error('没有日程')
-      const yearly = draft.kind === 'birthday' || draft.calendar === 'lunar'
-      const input = {
-        title: draft.title,
-        kind: draft.kind,
-        calendar: yearly ? draft.calendar : 'gregorian',
-        allDay: true,
-        repeatYearly: yearly,
-        eventDate: yearly ? '' : draft.date,
-        month: yearly ? draft.month : Number(draft.date.slice(5, 7)),
-        day: yearly ? draft.day : Number(draft.date.slice(8, 10)),
-      }
-      if (draft.id) {
-        return draft.isPublic || draft.ownerId == null ? api.updateAdminEvent(draft.id, input) : api.updateMyEvent(draft.id, input)
-      }
-      return draft.isPublic ? api.createAdminEvent(input) : api.createMyEvent(input)
-    },
-    onSuccess: async () => {
-      toast.success('已保存')
-      onOpenChange(false)
-      await queryClient.invalidateQueries({ queryKey: ['calendar'] })
-    },
-    onError: (error: Error) => toast.error(error.message),
-  })
-  if (!draft) {
-    return <Dialog open={false} onOpenChange={onOpenChange} />
-  }
-  const yearly = draft.kind === 'birthday' || draft.calendar === 'lunar'
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{draft.id ? '编辑日程' : '新建日程'}</DialogTitle>
-        </DialogHeader>
-        <form
-          className="grid gap-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            save.mutate()
-          }}
-        >
-          <Input
-            value={draft.title}
-            onChange={(event) => onChange({ ...draft, title: event.target.value })}
-            placeholder="标题"
-            aria-label="标题"
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <Select value={draft.kind} onValueChange={(kind) => onChange({ ...draft, kind: kind as Kind })}>
-              <SelectTrigger aria-label="类型">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="event">日程</SelectItem>
-                <SelectItem value="todo">待办</SelectItem>
-                <SelectItem value="birthday">生日</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={draft.calendar} onValueChange={(calendar) => onChange({ ...draft, calendar: calendar as CalendarKind })}>
-              <SelectTrigger aria-label="历法">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="gregorian">公历</SelectItem>
-                <SelectItem value="lunar">农历</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          {yearly ? (
-            <div className="grid grid-cols-2 gap-2">
-              <Input
-                type="number"
-                min={1}
-                max={12}
-                value={draft.month}
-                aria-label="月"
-                onChange={(event) => onChange({ ...draft, month: Number(event.target.value) })}
-              />
-              <Input
-                type="number"
-                min={1}
-                max={30}
-                value={draft.day}
-                aria-label="日"
-                onChange={(event) => onChange({ ...draft, day: Number(event.target.value) })}
-              />
-            </div>
-          ) : (
-            <Input type="date" value={draft.date} aria-label="日期" onChange={(event) => onChange({ ...draft, date: event.target.value })} />
-          )}
-          {isAdmin && !draft.id && (
-            <label className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
-              公开给所有人
-              <Switch checked={draft.isPublic} onCheckedChange={(checked) => onChange({ ...draft, isPublic: checked })} />
-            </label>
-          )}
-          <DialogFooter>
-            <Button type="submit" disabled={save.isPending || !draft.title.trim()}>
-              保存
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function FeedsDialog({
-  open,
-  feeds,
-  onOpenChange,
-}: {
-  open: boolean
-  feeds: { id: number; name: string; url: string; lastError: string }[]
-  onOpenChange: (open: boolean) => void
-}) {
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('https://')
-  const create = useMutation({
-    mutationFn: () => api.createFeed({ name, url, kind: 'ics' }),
-    onSuccess: async () => {
-      setName('')
-      await queryClient.invalidateQueries({ queryKey: ['feeds'] })
-    },
-    onError: (error: Error) => toast.error(error.message),
-  })
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>节假日订阅</DialogTitle>
-        </DialogHeader>
-        <form
-          className="flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            create.mutate()
-          }}
-        >
-          <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="名称" aria-label="订阅名称" />
-          <Input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" aria-label="订阅地址" />
-          <Button type="submit">添加</Button>
-        </form>
-        <ul className="space-y-2 text-sm">
-          {feeds.map((feed) => (
-            <li key={feed.id} className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate">{feed.name}</span>
-              <Button variant="outline" size="sm" onClick={() => void api.syncFeed(feed.id).then(() => queryClient.invalidateQueries({ queryKey: ['calendar'] }))}>
-                同步
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => void api.deleteFeed(feed.id).then(() => queryClient.invalidateQueries({ queryKey: ['feeds'] }))}>
-                删除
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </DialogContent>
-    </Dialog>
   )
 }

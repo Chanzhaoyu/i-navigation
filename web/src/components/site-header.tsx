@@ -1,18 +1,14 @@
 import { Link } from '@tanstack/react-router'
 import { CalendarDays, LayoutGrid, Palette, Search } from 'lucide-react'
-import { useEffect, useState } from 'react'
 
 import { ThemeToggle } from '@/components/theme-toggle'
 import { useTheme } from '@/components/theme-provider'
 import { UserMenu } from '@/components/user-menu'
 import { Button } from '@/components/ui/button'
+import { BrandLogo } from '@/components/branding-provider'
 
-export function useModLabel() {
-  const [label, setLabel] = useState('Ctrl')
-  useEffect(() => {
-    if (/Mac|iPhone|iPad/.test(navigator.platform) || /Mac|iPhone|iPad/.test(navigator.userAgent)) setLabel('⌘')
-  }, [])
-  return label
+function modLabel() {
+  return /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
 }
 
 export function SiteHeader({
@@ -22,14 +18,14 @@ export function SiteHeader({
   onSearch?: () => void
   onTools?: () => void
 }) {
-  const mod = useModLabel()
+  const mod = modLabel()
   const { openPanel } = useTheme()
 
   return (
     <header className="border-b border-border/70 bg-background/80 backdrop-blur-xl">
       <div className="mx-auto flex h-12 max-w-[100rem] items-center gap-2 px-3 md:px-5">
-        <Link to="/" className="font-heading shrink-0 text-xl tracking-tight">
-          拾贰
+        <Link to="/" aria-label="返回首页" className="min-w-0 shrink-0">
+          <BrandLogo />
         </Link>
         {onSearch && (
           <button

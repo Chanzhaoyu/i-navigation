@@ -4,11 +4,16 @@ import { CSS } from '@dnd-kit/utilities'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { CalendarDays, EyeOff, FolderTree, GripVertical, KeyRound, LayoutDashboard, Palette, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
 import { AppearanceFields } from '@/components/appearance-fields'
+import { BrandLogo } from '@/components/branding-provider'
+import { ProfileBrandingSection } from '@/components/branding-settings'
+import { ConfirmDelete } from '@/components/confirm-delete'
+import { EventEditorDialog } from '@/components/event-editor-dialog'
 import { IconPicker, keepIconPickerOpen } from '@/components/icon-picker'
+import { PasswordForm } from '@/components/password-form'
 import { reorderById, useSortableSensors } from '@/components/sortable'
 import { AppIcon } from '@/components/site-icon'
 import { UserMenu } from '@/components/user-menu'
@@ -46,10 +51,11 @@ const sections: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
 ]
 
 async function refreshMine() {
-  await queryClient.invalidateQueries({ queryKey: ['me'] })
-  await queryClient.invalidateQueries({ queryKey: ['navigation'] })
-  await queryClient.invalidateQueries({ queryKey: ['tags'] })
-  await queryClient.invalidateQueries({ queryKey: ['calendar'] })
+  await queryClient.invalidateQueries({ queryKey: queryKeys.me })
+  await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+  await queryClient.invalidateQueries({ queryKey: queryKeys.tagsAll })
+  await queryClient.invalidateQueries({ queryKey: queryKeys.calendarAll })
+  await queryClient.invalidateQueries({ queryKey: queryKeys.countdowns })
 }
 
 export function MePage() {
@@ -60,8 +66,8 @@ export function MePage() {
   return (
     <div className="flex min-h-svh bg-background">
       <aside className="hidden w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
-        <Link to="/" className="font-heading flex h-14 items-center px-5 text-2xl tracking-tight">
-          拾贰
+        <Link to="/" aria-label="返回首页" className="flex h-14 min-w-0 items-center px-5">
+          <BrandLogo textClassName="truncate font-heading text-2xl tracking-tight" />
         </Link>
         <Nav section={section} onChange={setSection} />
       </aside>
@@ -93,7 +99,7 @@ export function MePage() {
             <Skeleton className="h-40 rounded-2xl" />
           ) : (
             <>
-              {section === 'overview' && <Overview name={me.data?.username ?? ''} />}
+              {section === 'overview' && <Overview name={me.data?.displayName || me.data?.username || ''} />}
               {section === 'library' && <LibrarySection />}
               {section === 'tags' && <TagsSection />}
               {section === 'events' && <EventsSection />}
@@ -137,10 +143,10 @@ function Nav({ section, onChange }: { section: Section; onChange: (section: Sect
 }
 
 function Overview({ name }: { name: string }) {
-  const categories = useQuery({ queryKey: ['me', 'categories'], queryFn: api.myCategories })
-  const links = useQuery({ queryKey: ['me', 'links'], queryFn: api.myLinks })
-  const tags = useQuery({ queryKey: ['me', 'tags'], queryFn: api.myTags })
-  const events = useQuery({ queryKey: ['me', 'events'], queryFn: api.myEvents })
+  const categories = useQuery({ queryKey: queryKeys.meCategories, queryFn: api.myCategories })
+  const links = useQuery({ queryKey: queryKeys.meLinks, queryFn: api.myLinks })
+  const tags = useQuery({ queryKey: queryKeys.meTags, queryFn: api.myTags })
+  const events = useQuery({ queryKey: queryKeys.meEvents, queryFn: api.myEvents })
   const cards = [
     ['分类', categories.data?.length ?? 0],
     ['链接', links.data?.length ?? 0],
@@ -186,18 +192,29 @@ function Overview({ name }: { name: string }) {
 
 function LibrarySection() {
   const sensors = useSortableSensors()
-  const categories = useQuery({ queryKey: ['me', 'categories'], queryFn: api.myCategories })
-  const links = useQuery({ queryKey: ['me', 'links'], queryFn: api.myLinks })
-  const catalog = useQuery({ queryKey: ['me', 'catalog'], queryFn: api.catalog })
-  const [rows, setRows] = useState<Category[]>([])
+  const categories = useQuery({ queryKey: queryKeys.meCategories, queryFn: api.myCategories })
+  const links = useQuery({ queryKey: queryKeys.meLinks, queryFn: api.myLinks })
+  const catalog = useQuery({ queryKey: queryKeys.meCatalog, queryFn: api.catalog })
+  const [order, setOrder] = useState<number[] | null>(null)
   const [categoryOpen, setCategoryOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
   const [linkOpen, setLinkOpen] = useState(false)
   const [editingLink, setEditingLink] = useState<LinkRecord | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{
+    kind: 'category' | 'link'
+    id: number
+    name: string
+  } | null>(null)
 
-  useEffect(() => {
-    if (categories.data) setRows(categories.data)
-  }, [categories.data])
+  const rows = useMemo(() => {
+    const source = categories.data ?? []
+    if (!order) return source
+    const byID = new Map(source.map((category) => [category.id, category]))
+    return [
+      ...order.map((id) => byID.get(id)).filter((category): category is Category => category != null),
+      ...source.filter((category) => !order.includes(category.id)),
+    ]
+  }, [categories.data, order])
 
   const choices = useMemo(() => {
     const map = new Map<number, { id: number; name: string }>()
@@ -208,8 +225,14 @@ function LibrarySection() {
 
   const saveOrder = useMutation({
     mutationFn: api.reorderMyCategories,
-    onSuccess: refreshMine,
-    onError: (error: Error) => toast.error(error.message),
+    onSuccess: async () => {
+      setOrder(null)
+      await refreshMine()
+    },
+    onError: (error: Error) => {
+      setOrder(null)
+      toast.error(error.message)
+    },
   })
 
   return (
@@ -239,7 +262,7 @@ function LibrarySection() {
             onDragEnd={(event) => {
               const next = reorderById(rows, event)
               if (!next) return
-              setRows(next)
+              setOrder(next.map((item) => item.id))
               saveOrder.mutate(next.map((item) => item.id))
             }}
           >
@@ -253,9 +276,9 @@ function LibrarySection() {
                       setEditingCategory(category)
                       setCategoryOpen(true)
                     }}
-                    onDelete={() => {
-                      void api.deleteMyCategory(category.id).then(refreshMine).catch((error: Error) => toast.error(error.message))
-                    }}
+                    onDelete={() =>
+                      setPendingDelete({ kind: 'category', id: category.id, name: category.name })
+                    }
                   />
                 ))}
               </ul>
@@ -297,7 +320,7 @@ function LibrarySection() {
                     variant="ghost"
                     size="icon-sm"
                     aria-label="删除"
-                    onClick={() => void api.deleteMyLink(link.id).then(refreshMine)}
+                    onClick={() => setPendingDelete({ kind: 'link', id: link.id, name: link.name })}
                   >
                     <Trash2 />
                   </Button>
@@ -308,16 +331,46 @@ function LibrarySection() {
         )}
       </section>
 
-      <CategoryDialog
-        open={categoryOpen}
-        category={editingCategory}
-        onOpenChange={setCategoryOpen}
-      />
-      <LinkDialog
-        open={linkOpen}
-        link={editingLink}
-        categories={choices}
-        onOpenChange={setLinkOpen}
+      {categoryOpen && (
+        <CategoryDialog
+          key={editingCategory?.id ?? 'new'}
+          open
+          category={editingCategory}
+          onOpenChange={setCategoryOpen}
+        />
+      )}
+      {linkOpen && (
+        <LinkDialog
+          key={editingLink?.id ?? 'new'}
+          open
+          link={editingLink}
+          categories={choices}
+          onOpenChange={setLinkOpen}
+        />
+      )}
+      <ConfirmDelete
+        open={pendingDelete != null}
+        title={`删除「${pendingDelete?.name ?? ''}」？`}
+        description={
+          pendingDelete?.kind === 'category'
+            ? '这个私人分类里的链接也会一起删除，不能恢复。'
+            : '这条私人链接会从你的导航中移除，不能恢复。'
+        }
+        onOpenChange={(open) => !open && setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return
+          const action =
+            pendingDelete.kind === 'category'
+              ? api.deleteMyCategory(pendingDelete.id)
+              : api.deleteMyLink(pendingDelete.id)
+          void action
+            .then(async () => {
+              setPendingDelete(null)
+              toast.success('已删除')
+              await refreshMine()
+            })
+            .catch((error: Error) => toast.error(error.message))
+        }}
       />
     </div>
   )
@@ -365,13 +418,8 @@ function CategoryDialog({
   category: Category | null
   onOpenChange: (open: boolean) => void
 }) {
-  const [name, setName] = useState('')
-  const [icon, setIcon] = useState('lucide:folder')
-  useEffect(() => {
-    if (!open) return
-    setName(category?.name ?? '')
-    setIcon(category?.icon || 'lucide:folder')
-  }, [open, category])
+  const [name, setName] = useState(category?.name ?? '')
+  const [icon, setIcon] = useState(category?.icon || 'lucide:folder')
   const save = useMutation({
     mutationFn: () =>
       category
@@ -428,19 +476,11 @@ function LinkDialog({
   categories: { id: number; name: string }[]
   onOpenChange: (open: boolean) => void
 }) {
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('https://')
-  const [description, setDescription] = useState('')
-  const [icon, setIcon] = useState('favicon')
-  const [categoryId, setCategoryId] = useState('')
-  useEffect(() => {
-    if (!open) return
-    setName(link?.name ?? '')
-    setUrl(link?.url ?? 'https://')
-    setDescription(link?.description ?? '')
-    setIcon(link?.icon || 'favicon')
-    setCategoryId(String(link?.categoryId ?? categories[0]?.id ?? ''))
-  }, [open, link, categories])
+  const [name, setName] = useState(link?.name ?? '')
+  const [url, setUrl] = useState(link?.url ?? 'https://')
+  const [description, setDescription] = useState(link?.description ?? '')
+  const [icon, setIcon] = useState(link?.icon || 'favicon')
+  const [categoryId, setCategoryId] = useState(String(link?.categoryId ?? categories[0]?.id ?? ''))
   const save = useMutation({
     mutationFn: () => {
       if (!isHttpUrl(url)) throw new Error('请填写以 http:// 或 https:// 开头的链接')
@@ -501,17 +541,30 @@ function LinkDialog({
 
 function TagsSection() {
   const sensors = useSortableSensors()
-  const tags = useQuery({ queryKey: ['me', 'tags'], queryFn: api.myTags })
-  const [rows, setRows] = useState<Tag[]>([])
+  const tags = useQuery({ queryKey: queryKeys.meTags, queryFn: api.myTags })
+  const [order, setOrder] = useState<number[] | null>(null)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Tag | null>(null)
-  useEffect(() => {
-    if (tags.data) setRows(tags.data)
-  }, [tags.data])
+  const [pendingDelete, setPendingDelete] = useState<Tag | null>(null)
+  const rows = useMemo(() => {
+    const source = tags.data ?? []
+    if (!order) return source
+    const byID = new Map(source.map((tag) => [tag.id, tag]))
+    return [
+      ...order.map((id) => byID.get(id)).filter((tag): tag is Tag => tag != null),
+      ...source.filter((tag) => !order.includes(tag.id)),
+    ]
+  }, [tags.data, order])
   const saveOrder = useMutation({
     mutationFn: api.reorderMyTags,
-    onSuccess: refreshMine,
-    onError: (error: Error) => toast.error(error.message),
+    onSuccess: async () => {
+      setOrder(null)
+      await refreshMine()
+    },
+    onError: (error: Error) => {
+      setOrder(null)
+      toast.error(error.message)
+    },
   })
   return (
     <div className="mx-auto max-w-3xl space-y-3">
@@ -530,7 +583,7 @@ function TagsSection() {
           onDragEnd={(event) => {
             const next = reorderById(rows, event)
             if (!next) return
-            setRows(next)
+            setOrder(next.map((item) => item.id))
             saveOrder.mutate(next.map((item) => item.id))
           }}
         >
@@ -541,14 +594,39 @@ function TagsSection() {
                   key={tag.id}
                   tag={tag}
                   onEdit={() => { setEditing(tag); setOpen(true) }}
-                  onDelete={() => void api.deleteMyTag(tag.id).then(refreshMine)}
+                  onDelete={() => setPendingDelete(tag)}
                 />
               ))}
             </ul>
           </SortableContext>
         </DndContext>
       )}
-      <TagDialog open={open} tag={editing} onOpenChange={setOpen} mine />
+      {open && (
+        <TagDialog
+          key={editing?.id ?? 'new'}
+          open
+          tag={editing}
+          onOpenChange={setOpen}
+          mine
+        />
+      )}
+      <ConfirmDelete
+        open={pendingDelete != null}
+        title={`删除标签「${pendingDelete?.name ?? ''}」？`}
+        description="这个标签会从你的首页顶栏移除，不能恢复。"
+        onOpenChange={(open) => !open && setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return
+          void api
+            .deleteMyTag(pendingDelete.id)
+            .then(async () => {
+              setPendingDelete(null)
+              toast.success('标签已删除')
+              await refreshMine()
+            })
+            .catch((error: Error) => toast.error(error.message))
+        }}
+      />
     </div>
   )
 }
@@ -580,15 +658,9 @@ export function TagDialog({
   onOpenChange: (open: boolean) => void
   mine: boolean
 }) {
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('https://')
-  const [icon, setIcon] = useState('favicon')
-  useEffect(() => {
-    if (!open) return
-    setName(tag?.name ?? '')
-    setUrl(tag?.url ?? 'https://')
-    setIcon(tag?.icon || 'favicon')
-  }, [open, tag])
+  const [name, setName] = useState(tag?.name ?? '')
+  const [url, setUrl] = useState(tag?.url ?? 'https://')
+  const [icon, setIcon] = useState(tag?.icon || 'favicon')
   const save = useMutation({
     mutationFn: () => {
       if (!isHttpUrl(url)) throw new Error('请填写以 http:// 或 https:// 开头的链接')
@@ -600,7 +672,7 @@ export function TagDialog({
     onSuccess: async () => {
       toast.success('已保存标签')
       onOpenChange(false)
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'tags'] })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.adminTags })
       await refreshMine()
     },
     onError: (error: Error) => toast.error(error.message),
@@ -630,13 +702,13 @@ export function TagDialog({
 }
 
 function EventsSection() {
-  const events = useQuery({ queryKey: ['me', 'events'], queryFn: api.myEvents })
-  const [open, setOpen] = useState(false)
-  const [editing, setEditing] = useState<CalendarEvent | null>(null)
+  const events = useQuery({ queryKey: queryKeys.meEvents, queryFn: api.myEvents })
+  const [editor, setEditor] = useState<{ event: CalendarEvent | null } | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<CalendarEvent | null>(null)
   return (
     <div className="mx-auto max-w-3xl space-y-3">
       <div className="flex justify-end">
-        <Button size="sm" onClick={() => { setEditing(null); setOpen(true) }}>
+        <Button size="sm" onClick={() => setEditor({ event: null })}>
           <Plus />
           新建日程
         </Button>
@@ -652,12 +724,18 @@ function EventsSection() {
                 {event.kind === 'birthday' ? '生日' : event.kind === 'todo' ? '待办' : '日程'}
                 {' · '}
                 {event.eventDate || `${event.calendar === 'lunar' ? '农历' : ''}${event.month}/${event.day}`}
+                {event.countdown ? ' · 首页倒计时' : ''}
               </span>
               <div className="ml-auto">
-                <Button variant="ghost" size="icon-sm" aria-label="编辑" onClick={() => { setEditing(event); setOpen(true) }}>
+                <Button variant="ghost" size="icon-sm" aria-label="编辑" onClick={() => setEditor({ event })}>
                   <Pencil />
                 </Button>
-                <Button variant="ghost" size="icon-sm" aria-label="删除" onClick={() => void api.deleteMyEvent(event.id).then(refreshMine)}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="删除"
+                  onClick={() => setPendingDelete(event)}
+                >
                   <Trash2 />
                 </Button>
               </div>
@@ -665,107 +743,39 @@ function EventsSection() {
           ))}
         </ul>
       )}
-      <EventDialog open={open} event={editing} onOpenChange={setOpen} />
+      {editor && (
+        <EventEditorDialog
+          key={editor.event?.id ?? 'new'}
+          open
+          event={editor.event}
+          isAdmin={false}
+          onOpenChange={(open) => !open && setEditor(null)}
+        />
+      )}
+      <ConfirmDelete
+        open={pendingDelete != null}
+        title={`删除日程「${pendingDelete?.title ?? ''}」？`}
+        description="日程、首页倒计时和提醒会一起消失，不能恢复。"
+        onOpenChange={(open) => !open && setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return
+          void api
+            .deleteMyEvent(pendingDelete.id)
+            .then(async () => {
+              setPendingDelete(null)
+              toast.success('日程已删除')
+              await refreshMine()
+            })
+            .catch((error: Error) => toast.error(error.message))
+        }}
+      />
     </div>
   )
 }
 
-function EventDialog({
-  open,
-  event,
-  onOpenChange,
-}: {
-  open: boolean
-  event: CalendarEvent | null
-  onOpenChange: (open: boolean) => void
-}) {
-  const [title, setTitle] = useState('')
-  const [kind, setKind] = useState<'birthday' | 'todo' | 'event'>('event')
-  const [calendar, setCalendar] = useState<'gregorian' | 'lunar'>('gregorian')
-  const [date, setDate] = useState('2026-11-16')
-  const [month, setMonth] = useState(1)
-  const [day, setDay] = useState(1)
-  useEffect(() => {
-    if (!open) return
-    setTitle(event?.title ?? '')
-    setKind(event?.kind ?? 'event')
-    setCalendar(event?.calendar ?? 'gregorian')
-    setDate(event?.eventDate || '2026-11-16')
-    setMonth(event?.month || 1)
-    setDay(event?.day || 1)
-  }, [open, event])
-  const save = useMutation({
-    mutationFn: () => {
-      const yearly = kind === 'birthday' || calendar === 'lunar'
-      const input = {
-        title,
-        kind,
-        calendar: yearly ? calendar : 'gregorian',
-        allDay: true,
-        repeatYearly: yearly,
-        eventDate: yearly ? '' : date,
-        month: yearly ? month : Number(date.slice(5, 7)),
-        day: yearly ? day : Number(date.slice(8, 10)),
-      }
-      return event ? api.updateMyEvent(event.id, input) : api.createMyEvent(input)
-    },
-    onSuccess: async () => {
-      toast.success('已保存日程')
-      onOpenChange(false)
-      await refreshMine()
-    },
-    onError: (error: Error) => toast.error(error.message),
-  })
-  const yearly = kind === 'birthday' || calendar === 'lunar'
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{event ? '编辑日程' : '新建日程'}</DialogTitle>
-        </DialogHeader>
-        <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="标题" aria-label="标题" />
-          <div className="grid grid-cols-2 gap-2">
-            <Select value={kind} onValueChange={(value) => setKind(value as typeof kind)}>
-              <SelectTrigger aria-label="类型">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="event">日程</SelectItem>
-                <SelectItem value="todo">待办</SelectItem>
-                <SelectItem value="birthday">生日</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={calendar} onValueChange={(value) => setCalendar(value as typeof calendar)}>
-              <SelectTrigger aria-label="历法">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="gregorian">公历</SelectItem>
-                <SelectItem value="lunar">农历</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          {yearly ? (
-            <div className="grid grid-cols-2 gap-2">
-              <Input type="number" min={1} max={12} value={month} onChange={(e) => setMonth(Number(e.target.value))} aria-label="月" />
-              <Input type="number" min={1} max={30} value={day} onChange={(e) => setDay(Number(e.target.value))} aria-label="日" />
-            </div>
-          ) : (
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="日期" />
-          )}
-          <DialogFooter>
-            <Button type="submit" disabled={save.isPending}>保存</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 function HiddenSection() {
-  const catalog = useQuery({ queryKey: ['me', 'catalog'], queryFn: api.catalog })
-  const hidden = useQuery({ queryKey: ['me', 'hidden'], queryFn: api.hidden })
+  const catalog = useQuery({ queryKey: queryKeys.meCatalog, queryFn: api.catalog })
+  const hidden = useQuery({ queryKey: queryKeys.meHidden, queryFn: api.hidden })
   const hiddenCategories = new Set(hidden.data?.categories ?? [])
   const hiddenTags = new Set(hidden.data?.tags ?? [])
   async function toggle(kind: 'category' | 'tag', id: number, hide: boolean) {
@@ -825,38 +835,14 @@ function HiddenSection() {
 }
 
 function AccountSection({ username }: { username: string }) {
-  const [current, setCurrent] = useState('')
-  const [next, setNext] = useState('')
-  const [again, setAgain] = useState('')
-  const save = useMutation({
-    mutationFn: () => {
-      if (next.length < 6) throw new Error('新密码至少 6 位')
-      if (next !== again) throw new Error('两次输入的新密码不一致')
-      return api.changePassword(current, next)
-    },
-    onSuccess: () => {
-      setCurrent('')
-      setNext('')
-      setAgain('')
-      toast.success('密码已更新')
-    },
-    onError: (error: Error) => toast.error(error.message),
-  })
   return (
-    <form
-      className="mx-auto max-w-md space-y-3 rounded-2xl border bg-card p-4"
-      onSubmit={(event) => {
-        event.preventDefault()
-        save.mutate()
-      }}
-    >
-      <h2 className="font-medium">修改密码</h2>
-      <p className="text-sm text-muted-foreground">当前账号 {username}</p>
-      <Input type="password" value={current} onChange={(event) => setCurrent(event.target.value)} placeholder="当前密码" aria-label="当前密码" />
-      <Input type="password" value={next} onChange={(event) => setNext(event.target.value)} placeholder="新密码，至少 6 位" aria-label="新密码" />
-      <Input type="password" value={again} onChange={(event) => setAgain(event.target.value)} placeholder="再输入一次" aria-label="确认新密码" />
-      <Button type="submit" disabled={save.isPending}>更新密码</Button>
-    </form>
+    <div className="mx-auto grid max-w-3xl gap-6">
+      <ProfileBrandingSection />
+      <section className="rounded-2xl border bg-card p-4">
+        <h2 className="mb-3 font-medium">修改密码</h2>
+        <PasswordForm username={username} compact />
+      </section>
+    </div>
   )
 }
 

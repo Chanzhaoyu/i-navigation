@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { tools } from '@/tools/registry'
 
@@ -17,10 +17,7 @@ function readPins() {
 }
 
 export function useToolPins() {
-  const [pins, setPins] = useState<string[]>([])
-  useEffect(() => {
-    setPins(readPins())
-  }, [])
+  const [pins, setPins] = useState<string[]>(readPins)
 
   function toggle(id: string) {
     setPins((current) => {
