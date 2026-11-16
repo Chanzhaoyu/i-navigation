@@ -6,6 +6,9 @@ bin/
 *.test
 coverage.out
 
+# air 的编译产物（./tmp/server）和构建日志
+tmp/
+
 # 本地数据库
 data/
 *.db

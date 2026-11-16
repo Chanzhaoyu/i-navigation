@@ -67,20 +67,41 @@ corepack enable
 corepack prepare pnpm@10.33.4 --activate
 ```
 
-拉起开发环境。开两个终端，都在仓库根目录：
+开发时后端用 [air](https://github.com/air-verse/air) 热重载。先装一次：
+
+```bash
+go install github.com/air-verse/air@latest
+```
+
+`go install` 把二进制放在 `~/go/bin`。macOS 的 zsh 默认不一定包含这个目录。如果提示 `command not found: air`，把下面这行加进 `~/.zshrc`，然后开一个新终端：
+
+```bash
+export PATH="$PATH:$HOME/go/bin"
+```
+
+拉起开发环境。可以一条命令同时起 API 和页面（在仓库根目录）：
 
 ```bash
 cp .env.example .env   # 可选。不复制也能跑，用下面的默认值
-go run ./cmd/server
+cd web && pnpm install && cd ..
+make dev
 ```
 
-```bash
-cd web
-pnpm install
-pnpm dev
-```
+只开后端：`make dev-api`。只开页面：`make dev-web`（要先在 `web/` 里 `pnpm install`）。
 
-或者一条命令同时起两边：`make dev`。
+没装 air 时，`make dev` / `make dev-api` 会打印上面的安装命令，而不是直接 `command not found`。
+
+不想用 air 时，仍可以 `go run ./cmd/server`。这是编译一次、一直跑，改完代码要自己停掉再启动。
+
+### 为什么要装 air
+
+Node 的 `node server.js` 也不会在你保存文件后自动重启，所以才有 nodemon。Go 一样：`go run` 和编译出来的二进制都不会监视磁盘，标准库里没有「文件变了就重新编译」这件事。热重载是开发工具的职责，不是语言运行时的。
+
+air 做 nodemon 那件事。配置在仓库根的 `.air.toml`：编译 `./cmd/server` 到 `./tmp/server`，工作目录仍是仓库根，所以读到的 `.env` 和 `go run ./cmd/server` 相同（没有 `.env` 就用代码里的默认值）。监听范围只有 `.go` 文件，并且排除了 `web/`、`node_modules`、`tmp/`、`docs/`、`internal/static/dist` 这些不是后端源码的目录。改 React 页面不会把 API 重启掉。`*_test.go` 也不触发重启。
+
+Swagger 注释如果改了，air 会在编译前跑一次 `swag init`（本机有 `swag` 命令时）。`docs/` 本身不在监听列表里，生成文件不会再引起第二轮重启。没装 swag 就跳过这一步，接口照常热重载；需要时再执行 `make swagger`。
+
+起来之后：
 
 - 页面：<http://127.0.0.1:4317>
 - API：<http://127.0.0.1:8791>
