@@ -15,7 +15,7 @@
 - [GORM](https://gorm.io/docs/) + [github.com/glebarez/sqlite](https://github.com/glebarez/sqlite)：SQLite，纯 Go 驱动，**不需要 CGO，也不需要 gcc**。Apple Silicon 上可以直接 `CGO_ENABLED=0 go build`
 - JWT（`github.com/golang-jwt/jwt/v5`）+ bcrypt（`golang.org/x/crypto/bcrypt`）
 - 配置来自环境变量，本地可用 `.env`（`github.com/joho/godotenv`）
-- OpenAPI：`swag` 根据注释生成 `docs/`，界面在 `/swagger/index.html`
+- OpenAPI：`swag` 根据注释生成 `docs/`，界面在 `/swagger/index.html`。集成测试会检查每条 `/api` 路由都出现在 Swagger 里。
 
 **前端**
 
@@ -23,7 +23,7 @@
 - Tailwind CSS v4、[shadcn/ui](https://ui.shadcn.com)（Radix Nova）
 - TanStack Router、TanStack Query
 - lucide-react、dnd-kit、react-hook-form、zod
-- 深色模式（`next-themes`，给 `<html>` 加 `dark` class）
+- 自定义外观 Provider（皮肤、明暗、强调色直接写到 `<html>` 的 `data-*` 和 `dark` class）
 
 API 客户端是手写的，在 `web/src/lib/api.ts`。没有用 orval：接口很少，类型和 `fetch` 放在一起，对照 Go 的 handler 更容易读。规格仍在 `docs/swagger.json`，以后想生成客户端可以从这里接 orval。
 
@@ -34,7 +34,7 @@ cmd/server/main.go          程序入口。只负责读配置、打开数据库�
 internal/config             环境变量 → Config 结构体
 internal/database           打开 SQLite、AutoMigrate
 internal/model              表结构（User / Category / Link）和返回给前端的 DTO
-internal/seed               第一次启动时创建管理员和示例导航
+internal/seed               首次启动创建管理员和示例导航，并修复内置订阅等必需数据
 internal/service            业务：登录、分类、链接。不 import gin
 internal/handler            读 JSON、调 service、写统一响应
 internal/middleware         访问日志、JWT
@@ -143,9 +143,9 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 
 首页是一条薄顶栏：标志、搜索（⌘K）、日历、应用、明暗、外观、头像。快捷标签和问候、日期、农历、每日一句挤在第二行。标签来自 `GET /api/tags`，放不下就横滑或从「更多」打开。每日一句接口是 `GET /api/quote/today`：先查当天缓存，没有就请求 [hitokoto](https://v1.hitokoto.cn)，失败就用本地句子。登录后侧栏先列「我的」，再列「公共」，正文分类顺序和侧栏一致。
 
-外观存在一份 JSON 里（皮肤、明暗、强调色、圆角、密度、卡片、背景）。内置皮肤有默认、纸张、墨绿、午夜、玫瑰、海盐。登录用户走 `GET/PUT /api/me/preferences`，记在 `users.preferences`。没登录就放在浏览器的 `localStorage`。管理员用 `PUT /api/admin/settings/theme` 改全站默认，公开读取是 `GET /api/settings/theme`。`index.html` 里有一小段脚本，在 React 启动前先把本地外观写到 `<html>` 上，避免先闪一下默认色。
+外观存在一份 JSON 里（皮肤、明暗、强调色、圆角、密度、卡片、背景）。内置皮肤有默认、纸张、墨绿、午夜、玫瑰、海盐；强调色有 24 色色板、系统色板和自定义取色。背景图支持外链和本地压缩上传。登录用户走 `GET/PUT /api/me/preferences`，记在 `users.preferences`。没登录就放在浏览器的 `localStorage`。管理员用 `PUT /api/admin/settings/theme` 改全站默认，公开读取是 `GET /api/settings/theme`。`index.html` 里有一小段脚本，在 React 启动前先把本地外观写到 `<html>` 上，避免先闪一下默认色。背景层固定在最底层，页面根容器在图片/渐变模式下透明，避免又把壁纸盖住。
 
-登录后右上角是头像菜单：我的、管理后台（管理员）、退出登录。「我的」是侧边栏：概览、分类与链接、标签、日程、隐藏的公共内容、修改密码。
+站点名称和图标可以在「管理后台 → 用户与设置」修改，公开读取 `GET /api/settings/branding`。登录用户可以在「我的 → 账号设置」用自己的名称和图标覆盖站点默认；留空就沿用站点。管理员可以给其他账号重置密码，也可以验证当前密码后修改自己的密码。密码变更后旧 JWT 会立即失效；本人改密会返回新 token，管理员重置则要求对方重新登录。登录后右上角是头像菜单：我的、管理后台（管理员）、退出登录。「我的」是侧边栏：概览、分类与链接、标签、日程、隐藏的公共内容、外观、账号设置。
 
 分类、链接、标签的图标存在一个字符串里，由 `web/src/components/site-icon.tsx` 的 `AppIcon` 统一渲染：
 
@@ -158,9 +158,9 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 
 没有前缀的旧数据仍然能显示：`http` 开头当图片，其余当表情。
 
-应用中心在 `/apps`，单个工具在 `/apps/<id>`。首页的应用按钮只打开钉住的快捷启动。登记表在 `web/src/tools/registry.tsx`。每个工具有 `id`、`name`、`category`、`icon`、`description` 和一个 `lazy()` 组件。现在有 JSON 转 TypeScript、二维码、URL 编解码、Base64、随机密码、常用正则、计算器。要给某个工具加后端时：在 `internal/router` 加 `/api/tools/<id>`，在 `web/src/lib/api.ts` 加方法，组件里调用它。收藏的链接走 `GET/POST/DELETE /api/me/favorites`。一条链接可以有多个环境地址（`link_envs`），旧的 `url` 会在启动时补成名为「正式」的默认环境。地址里可以写 `{{变量}}`，变量定义在 `link_params`。打开时填一次，登录用户的上次填写记在 `link_param_memories`。公开备注在链接上，私人备注在 `link_notes`，只有本人能读写。首页的「当前环境」登录后存在用户表的 `current_env`，游客存在浏览器里。
+应用中心在 `/apps`，单个工具在 `/apps/<id>`。首页的应用按钮只打开钉住的快捷启动。登记表在 `web/src/tools/registry.tsx`。每个工具有 `id`、`name`、`category`、`icon`、`description` 和一个 `lazy()` 组件。现在有 JSON 转 TypeScript、二维码、URL 编解码、Base64、随机密码、常用正则、计算器。要给某个工具加后端时：在 `internal/router` 加 `/api/tools/<id>`，在 `web/src/lib/api.ts` 加方法，组件里调用它。收藏的链接走 `GET/POST/DELETE /api/me/favorites`。一条链接可以同时有多个环境地址（`link_envs`），旧的 `url` 会在启动时补成名为「正式」的默认环境。只有一个环境时卡片不再显示色点；有多个环境时悬停可切到对应地址。地址里可以写 `{{变量}}`，变量定义在 `link_params`。打开时填一次，登录用户的上次填写记在 `link_param_memories`。公开备注在链接上，私人备注在 `link_notes`，只有本人能读写。首页的「当前环境」登录后存在用户表的 `current_env`，游客存在浏览器里。
 
-日历在 `/calendar`。格子里的农历用前端的 `lunar-javascript`（6tail）。生日可以按公历或农历每年重复。节假日订阅默认是 [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn)，地址 `https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master`，同步时再拼 `/2026.json`。`isOffDay: true` 显示「休」，`false` 显示「班」。也可以再加 ICS。`main` 里用 goroutine 每 6 小时拉一次，进程退出时通过 `context` 停掉。这就是 Go 里的 `setInterval`。
+日历在 `/calendar`。格子里的农历用前端的 `lunar-javascript`（6tail），首页只异步加载它，不拖慢初始包。生日可以按公历或农历每年重复。待办可以标记为首页倒计时，并选择提前 1 小时到 1 周提醒；只有进入提醒窗口才出现，过期自动消失，自己的待办排在公开待办前面。节假日订阅默认是 [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn)，地址 `https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master`，同步时再拼当前年和下一年的 `/YYYY.json`。`isOffDay: true` 显示「休」，`false` 显示「班」。这项内置订阅不能从前端删除，启动时会自动补齐；新增订阅会立即尝试同步。为防止 SSRF，订阅地址解析到本机、内网、链路本地或保留地址时会拒绝连接。`main` 里用 goroutine 每 6 小时拉一次，进程退出时通过 `context` 停掉。这就是 Go 里的 `setInterval`。
 
 ## API
 
@@ -181,12 +181,18 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 | GET | `/api/tags` | 顶栏短标签，规则同上 |
 | GET | `/api/quote/today` | 当天一句 |
 | GET | `/api/calendar?year=` | 日程规则加该年的订阅缓存 |
+| GET | `/api/calendar/countdowns` | 首页倒计时；带 token 时包含自己的，私人待办不会公开 |
+| PUT | `/api/me/profile` | 保存当前用户的显示名称和图标覆盖，留空恢复站点默认 |
+| PUT | `/api/me/password` | 验证当前密码后修改自己的密码 |
 | `/api/me/...` | 登录 | 自己的分类、链接、标签、日程，以及隐藏/恢复公开项 |
+| PUT | `/api/admin/users/:id/password` | 超级管理员重置指定账号密码 |
+| GET | `/api/settings/branding` | 读取站点品牌 |
+| PUT/DELETE | `/api/admin/settings/branding` | 管理员保存品牌或恢复默认品牌 |
 | `/api/admin/...` | 超级管理员 | 公开数据、用户、注册开关、订阅。普通用户是 403 |
 
 排序没有放在 `/categories/reorder`。Gin 用的 httprouter 不允许同一层同时有 `/categories/:id` 和 `/categories/reorder`，进程会在启动时 panic。
 
-删除分类会删掉它的链接：service 里显式删，表上也有 `ON DELETE CASCADE`（SQLite 还要打开 `PRAGMA foreign_keys`，见 `internal/database`）。
+删除公开分类会删掉其中的公开链接：service 里显式删，表上也有 `ON DELETE CASCADE`（SQLite 还要打开 `PRAGMA foreign_keys`，见 `internal/database`）。如果还有普通用户把个人链接挂在公开分类下，接口会返回 409，避免管理员误删别人的私人数据。删除用户时会一并清理该用户的私人分类、链接、标签、日程、收藏、备注和变量记忆；超级管理员账号不能通过用户列表删除。
 
 管理接口带请求头 `Authorization: Bearer <token>`。
 
@@ -195,12 +201,13 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 ```bash
 make test     # Go 集成测试
 make vet
+make lint     # 前端 oxlint
 make swagger  # 改了 handler 注释之后重生成 docs/
 make build    # pnpm build + 把页面嵌进 bin/navigation
 make run      # 构建并启动
 ```
 
-`make build` 把前端写到 `internal/static/dist`，再 `go build`。`go:embed` 在编译时把这个目录打进二进制。仓库里的 `internal/static/dist/index.html` 只是占位页，这样没装 Node 时 `go build` 也能通过；要页面就先 `make build`。
+`make build` 把前端写到 `internal/static/dist`，再 `go build`。`go:embed` 在编译时把这个目录打进二进制。仓库里的 `internal/static/dist/index.html` 只是占位页，这样没装 Node 时 `go build` 也能通过；要页面就先 `make build`。前端按路由拆包，农历库也单独异步加载；当缺失的 JS/CSS/图片请求进来时，静态服务器返回 404，不会把 `index.html` 当脚本返回。
 
 Docker（多阶段：Node 构建前端，Go 编译，最终镜像只有一个二进制）：
 

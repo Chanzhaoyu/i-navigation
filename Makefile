@@ -10,7 +10,7 @@ GO ?= go
 PNPM ?= pnpm
 BIN := bin/navigation
 
-.PHONY: dev dev-api dev-web build build-web run test vet tidy swagger docker
+.PHONY: dev dev-api dev-web build build-web run test vet lint tidy swagger docker
 
 dev:
 	@echo "API  http://127.0.0.1:8791  （air：改 .go 会自动重启，改 web/ 不会）"
@@ -57,6 +57,9 @@ test:
 
 vet:
 	$(GO) vet ./...
+
+lint:
+	$(PNPM) --dir web lint
 
 build-web:
 	$(PNPM) --dir web install --frozen-lockfile
