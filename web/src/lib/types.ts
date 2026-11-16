@@ -26,6 +26,25 @@ export type Category = {
   updatedAt: string
 }
 
+export type LinkEnv = {
+  id: number
+  name: string
+  url: string
+  color: string
+  isDefault: boolean
+  sort: number
+}
+
+export type LinkParam = {
+  key: string
+  label: string
+  defaultValue: string
+  type: 'text' | 'number' | 'select' | string
+  options: string[]
+  required: boolean
+  sort: number
+}
+
 export type LinkRecord = {
   id: number
   categoryId: number
@@ -33,10 +52,13 @@ export type LinkRecord = {
   name: string
   url: string
   description: string
+  publicNote: string
   icon: string
   sort: number
   enabled: boolean
   ownerId: number | null
+  envs: LinkEnv[]
+  params: LinkParam[]
   createdAt: string
   updatedAt: string
 }
@@ -46,9 +68,14 @@ export type PublicLink = {
   name: string
   url: string
   description: string
+  publicNote: string
+  privateNote: string
   icon: string
   sort: number
   ownerId: number | null
+  envs: LinkEnv[]
+  params: LinkParam[]
+  paramValues: Record<string, string>
 }
 
 export type PublicCategory = {
@@ -121,8 +148,11 @@ export type LinkInput = {
   name: string
   url: string
   description: string
+  publicNote?: string
   icon: string
   enabled: boolean
+  envs?: { name: string; url: string; color: string; isDefault: boolean }[]
+  params?: { key: string; label: string; defaultValue: string; type: string; options: string[]; required: boolean }[]
 }
 
 export type Envelope<T> = {

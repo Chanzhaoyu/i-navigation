@@ -28,9 +28,11 @@ type User struct {
 	Role         string `gorm:"size:16;not null;default:user" json:"role"`
 	// Preferences 是这个用户自己的外观。整段 JSON 存在一列里，
 	// 类似 Prisma 的 Json 字段，而不是为每个旋钮单独建列。
-	Preferences string    `gorm:"type:text" json:"-"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	Preferences string `gorm:"type:text" json:"-"`
+	// CurrentEnv 是首页「当前环境」。空字符串表示各链接用自己的默认环境。
+	CurrentEnv string    `gorm:"size:32" json:"-"`
+	CreatedAt  time.Time `json:"createdAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
 // Category 是导航分类。Sort 越小越靠前，拖拽排序只改这一列。
@@ -62,13 +64,42 @@ type Link struct {
 	CategoryID uint     `gorm:"not null;index" json:"categoryId"`
 	Category   Category `json:"-"`
 	// 公开链接 OwnerID 为空。普通用户加在自己名下的链接 OwnerID 是他自己，可以挂在公开分类下。
-	OwnerID     *uint     `gorm:"index" json:"ownerId"`
-	Name        string    `gorm:"size:128;not null" json:"name"`
-	URL         string    `gorm:"size:1024;not null" json:"url"`
-	Description string    `gorm:"size:512" json:"description"`
-	Icon        string    `gorm:"type:text" json:"icon"`
-	Sort        int       `gorm:"not null;default:0;index" json:"sort"`
-	Enabled     bool      `gorm:"not null" json:"enabled"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	OwnerID     *uint  `gorm:"index" json:"ownerId"`
+	Name        string `gorm:"size:128;not null" json:"name"`
+	URL         string `gorm:"size:2048;not null" json:"url"`
+	Description string `gorm:"size:512" json:"description"`
+	// PublicNote 所有能看到这条链接的人都能读。只有主人能改（公开链接的主人是管理员）。
+	PublicNote string      `gorm:"type:text" json:"publicNote"`
+	Icon       string      `gorm:"type:text" json:"icon"`
+	Sort       int         `gorm:"not null;default:0;index" json:"sort"`
+	Enabled    bool        `gorm:"not null" json:"enabled"`
+	Envs       []LinkEnv   `gorm:"constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"-"`
+	Params     []LinkParam `gorm:"constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"-"`
+	CreatedAt  time.Time   `json:"createdAt"`
+	UpdatedAt  time.Time   `json:"updatedAt"`
+}
+
+// LinkEnv 是同一条链接在不同环境的地址。正式、测试、预发可以各有一个。
+// URL 可以带 {{变量}}，打开时再填。
+type LinkEnv struct {
+	ID        uint   `gorm:"primaryKey" json:"id"`
+	LinkID    uint   `gorm:"not null;index" json:"linkId"`
+	Name      string `gorm:"size:32;not null" json:"name"`
+	URL       string `gorm:"size:2048;not null" json:"url"`
+	Color     string `gorm:"size:16" json:"color"`
+	IsDefault bool   `gorm:"not null" json:"isDefault"`
+	Sort      int    `gorm:"not null;default:0" json:"sort"`
+}
+
+// LinkParam 描述模板里的一个变量。Type 为 text、number 或 select。
+type LinkParam struct {
+	ID           uint   `gorm:"primaryKey" json:"id"`
+	LinkID       uint   `gorm:"not null;index" json:"linkId"`
+	Key          string `gorm:"size:32;not null" json:"key"`
+	Label        string `gorm:"size:64" json:"label"`
+	DefaultValue string `gorm:"size:256" json:"defaultValue"`
+	Type         string `gorm:"size:16;not null" json:"type"`
+	Options      string `gorm:"type:text" json:"options"`
+	Required     bool   `gorm:"not null" json:"required"`
+	Sort         int    `gorm:"not null;default:0" json:"sort"`
 }

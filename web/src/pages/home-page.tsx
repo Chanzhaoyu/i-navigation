@@ -55,9 +55,22 @@ export function HomePage() {
   })
   const [scope, setScope] = useState<Scope>('all')
   const [sortMode, setSortMode] = useState<SortMode>('default')
+  const [currentEnv, setCurrentEnv] = useState(() => localStorage.getItem('nav.currentEnv') || '')
   const [editing, setEditing] = useState<(PublicLink & { categoryId: number }) | null>(null)
   const favorites = useQuery({ queryKey: ['favorites'], queryFn: api.favorites, enabled: loggedIn })
   const favoriteIds = useMemo(() => new Set(favorites.data?.ids ?? []), [favorites.data])
+  useEffect(() => {
+    if (!loggedIn) return
+    void api.currentEnv().then((data) => {
+      setCurrentEnv(data.name || '')
+      localStorage.setItem('nav.currentEnv', data.name || '')
+    }).catch(() => {})
+  }, [loggedIn])
+  function chooseEnv(name: string) {
+    setCurrentEnv(name)
+    localStorage.setItem('nav.currentEnv', name)
+    if (loggedIn) void api.setCurrentEnv(name).catch((error: Error) => toast.error(error.message))
+  }
   const [activeId, setActiveId] = useState<number | null>(null)
   const [offset, setOffset] = useState(96)
   const stackRef = useRef<HTMLDivElement>(null)
@@ -66,6 +79,11 @@ export function HomePage() {
   const pickRef = useRef<() => void>(() => {})
 
   const categories = navigation.data ?? []
+  const envOptions = useMemo(() => {
+    const names = new Set<string>()
+    for (const category of categories) for (const link of category.links) for (const env of link.envs ?? []) names.add(env.name)
+    return [...names]
+  }, [categories])
   const ordered = useMemo(() => {
     const prepared = categories
       .map((category) => ({
@@ -257,6 +275,19 @@ export function HomePage() {
             <p className="text-xs text-muted-foreground">
               {ordered.length} 个分类 · {linkCount} 个链接
             </p>
+            <Select value={currentEnv || '__default'} onValueChange={(value) => chooseEnv(value === '__default' ? '' : value)}>
+              <SelectTrigger className="h-7 w-28" aria-label="当前环境">
+                <SelectValue placeholder="当前环境" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__default">全部默认</SelectItem>
+                {envOptions.map((name) => (
+                  <SelectItem key={name} value={name}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Select value={sortMode} onValueChange={(value) => setSortMode(value as SortMode)}>
               <SelectTrigger className="ml-auto h-7 w-28" aria-label="排序">
                 <SelectValue />
@@ -346,6 +377,7 @@ export function HomePage() {
                       <LinkCard
                         key={link.id}
                         link={link}
+                        currentEnv={currentEnv}
                         favorited={favoriteIds.has(link.id)}
                         owned={me.data != null && link.ownerId === me.data.id}
                         onToggleFavorite={() => {

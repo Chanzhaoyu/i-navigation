@@ -37,29 +37,56 @@ type CategoryDTO struct {
 
 // LinkDTO 是管理端的链接，带上分类名，表格不用再查一遍。
 type LinkDTO struct {
-	ID           uint      `json:"id"`
-	CategoryID   uint      `json:"categoryId"`
-	CategoryName string    `json:"categoryName"`
-	Name         string    `json:"name"`
-	URL          string    `json:"url"`
-	Description  string    `json:"description"`
-	Icon         string    `json:"icon"`
-	Sort         int       `json:"sort"`
-	Enabled      bool      `json:"enabled"`
-	OwnerID      *uint     `json:"ownerId"`
-	CreatedAt    time.Time `json:"createdAt"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	ID           uint       `json:"id"`
+	CategoryID   uint       `json:"categoryId"`
+	CategoryName string     `json:"categoryName"`
+	Name         string     `json:"name"`
+	URL          string     `json:"url"`
+	Description  string     `json:"description"`
+	PublicNote   string     `json:"publicNote"`
+	Icon         string     `json:"icon"`
+	Envs         []EnvDTO   `json:"envs"`
+	Params       []ParamDTO `json:"params"`
+	Sort         int        `json:"sort"`
+	Enabled      bool       `json:"enabled"`
+	OwnerID      *uint      `json:"ownerId"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
 }
 
 // NavLink 是公开页上的一条链接。不返回 enabled（公开接口已经滤掉关闭的）。
+type EnvDTO struct {
+	ID        uint   `json:"id"`
+	Name      string `json:"name"`
+	URL       string `json:"url"`
+	Color     string `json:"color"`
+	IsDefault bool   `json:"isDefault"`
+	Sort      int    `json:"sort"`
+}
+
+type ParamDTO struct {
+	Key          string   `json:"key"`
+	Label        string   `json:"label"`
+	DefaultValue string   `json:"defaultValue"`
+	Type         string   `json:"type"`
+	Options      []string `json:"options"`
+	Required     bool     `json:"required"`
+	Sort         int      `json:"sort"`
+}
+
 type NavLink struct {
-	ID          uint   `json:"id"`
-	Name        string `json:"name"`
-	URL         string `json:"url"`
-	Description string `json:"description"`
-	Icon        string `json:"icon"`
-	Sort        int    `json:"sort"`
-	OwnerID     *uint  `json:"ownerId"`
+	ID          uint              `json:"id"`
+	Name        string            `json:"name"`
+	URL         string            `json:"url"`
+	Description string            `json:"description"`
+	PublicNote  string            `json:"publicNote"`
+	PrivateNote string            `json:"privateNote"`
+	Icon        string            `json:"icon"`
+	Sort        int               `json:"sort"`
+	OwnerID     *uint             `json:"ownerId"`
+	Envs        []EnvDTO          `json:"envs"`
+	Params      []ParamDTO        `json:"params"`
+	ParamValues map[string]string `json:"paramValues"`
 }
 
 // NavCategory 是公开页的一个分类，里面只有启用的链接。

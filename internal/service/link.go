@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
 	"net/url"
 	"strings"
@@ -24,8 +25,11 @@ type LinkInput struct {
 	Name        string
 	URL         string
 	Description string
+	PublicNote  string
 	Icon        string
 	Enabled     *bool
+	Envs        []EnvInput
+	Params      []ParamInput
 }
 
 type LinkPatch struct {
@@ -33,13 +37,16 @@ type LinkPatch struct {
 	Name        *string
 	URL         *string
 	Description *string
+	PublicNote  *string
 	Icon        *string
 	Enabled     *bool
+	Envs        *[]EnvInput
+	Params      *[]ParamInput
 }
 
 // List 返回管理端链接。categoryID 为 0 表示全部分类。
 func (s *LinkService) List(categoryID uint) ([]model.LinkDTO, error) {
-	q := s.db.Where("owner_id IS NULL").Preload("Category").Order("sort asc, id asc")
+	q := s.db.Where("owner_id IS NULL").Preload("Category").Preload("Envs", orderShape).Preload("Params", orderShape).Order("sort asc, id asc")
 	if categoryID > 0 {
 		q = q.Where("category_id = ?", categoryID)
 	}
@@ -64,11 +71,15 @@ func (s *LinkService) Create(in LinkInput) (model.LinkDTO, error) {
 		return model.LinkDTO{}, err
 	}
 	link.Sort = sort
-	if err := s.db.Select("CategoryID", "Name", "URL", "Description", "Icon", "Sort", "Enabled").Create(&link).Error; err != nil {
+	link.PublicNote = strings.TrimSpace(in.PublicNote)
+	if err := s.db.Select("CategoryID", "Name", "URL", "Description", "PublicNote", "Icon", "Sort", "Enabled").Create(&link).Error; err != nil {
+		return model.LinkDTO{}, err
+	}
+	if err := s.persistShape(link.ID, in.URL, in.Envs, in.Params); err != nil {
 		return model.LinkDTO{}, err
 	}
 	link.Category = cat
-	return toLinkDTO(link), nil
+	return s.reloadPublic(link.ID)
 }
 
 func (s *LinkService) Update(id uint, patch LinkPatch) (model.LinkDTO, error) {
@@ -90,11 +101,18 @@ func (s *LinkService) Update(id uint, patch LinkPatch) (model.LinkDTO, error) {
 		updates["name"] = name
 	}
 	if patch.URL != nil {
-		raw, err := normalizeURL(*patch.URL)
+		raw, err := normalizeTemplate(*patch.URL)
 		if err != nil {
 			return model.LinkDTO{}, err
 		}
 		updates["url"] = raw
+	}
+	if patch.PublicNote != nil {
+		note := strings.TrimSpace(*patch.PublicNote)
+		if len([]rune(note)) > 4000 {
+			return model.LinkDTO{}, ErrBadRequest
+		}
+		updates["public_note"] = note
 	}
 	if patch.Description != nil {
 		desc := strings.TrimSpace(*patch.Description)
@@ -134,10 +152,10 @@ func (s *LinkService) Update(id uint, patch LinkPatch) (model.LinkDTO, error) {
 			return model.LinkDTO{}, err
 		}
 	}
-	if err := s.db.Preload("Category").First(&link, id).Error; err != nil {
+	if err := s.applyPatchShape(link, patch); err != nil {
 		return model.LinkDTO{}, err
 	}
-	return toLinkDTO(link), nil
+	return s.reloadPublic(id)
 }
 
 func (s *LinkService) Delete(id uint) error {
@@ -201,7 +219,7 @@ func (s *LinkService) normalizeNew(in LinkInput) (model.Link, model.Category, er
 	if err != nil {
 		return model.Link{}, model.Category{}, err
 	}
-	rawURL, err := normalizeURL(in.URL)
+	rawURL, err := normalizeTemplate(in.URL)
 	if err != nil {
 		return model.Link{}, model.Category{}, err
 	}
@@ -238,6 +256,99 @@ func (s *LinkService) normalizeNew(in LinkInput) (model.Link, model.Category, er
 	}, cat, nil
 }
 
+func orderShape(db *gorm.DB) *gorm.DB {
+	return db.Order("sort asc, id asc")
+}
+
+func (s *LinkService) persistShape(linkID uint, rawURL string, envs []EnvInput, params []ParamInput) error {
+	defaultURL, storedEnvs, storedParams, err := prepareShape(rawURL, envs, params)
+	if err != nil {
+		return err
+	}
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.Link{}).Where("id = ?", linkID).Update("url", defaultURL).Error; err != nil {
+			return err
+		}
+		return replaceShape(tx, linkID, storedEnvs, storedParams)
+	})
+}
+
+func (s *LinkService) currentEnvs(id uint) ([]EnvInput, error) {
+	var rows []model.LinkEnv
+	if err := s.db.Where("link_id = ?", id).Order("sort asc, id asc").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make([]EnvInput, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, EnvInput{Name: row.Name, URL: row.URL, Color: row.Color, IsDefault: row.IsDefault})
+	}
+	return out, nil
+}
+
+func (s *LinkService) currentParams(id uint) ([]ParamInput, error) {
+	var rows []model.LinkParam
+	if err := s.db.Where("link_id = ?", id).Order("sort asc, id asc").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make([]ParamInput, 0, len(rows))
+	for _, row := range rows {
+		var options []string
+		_ = json.Unmarshal([]byte(row.Options), &options)
+		out = append(out, ParamInput{
+			Key: row.Key, Label: row.Label, Default: row.DefaultValue,
+			Type: row.Type, Options: options, Required: row.Required,
+		})
+	}
+	return out, nil
+}
+
+func (s *LinkService) applyPatchShape(link model.Link, patch LinkPatch) error {
+	if patch.Envs == nil && patch.Params == nil && patch.URL == nil {
+		return nil
+	}
+	envs, err := s.currentEnvs(link.ID)
+	if err != nil {
+		return err
+	}
+	params, err := s.currentParams(link.ID)
+	if err != nil {
+		return err
+	}
+	if patch.Envs != nil {
+		envs = *patch.Envs
+	}
+	if patch.Params != nil {
+		params = *patch.Params
+	}
+	base := link.URL
+	if patch.URL != nil {
+		base = *patch.URL
+		if patch.Envs == nil {
+			replaced := false
+			for i := range envs {
+				if envs[i].IsDefault {
+					envs[i].URL = *patch.URL
+					replaced = true
+					break
+				}
+			}
+			if !replaced && len(envs) > 0 {
+				envs[0].URL = *patch.URL
+			}
+		}
+	}
+	return s.persistShape(link.ID, base, envs, params)
+}
+
+func (s *LinkService) reloadPublic(id uint) (model.LinkDTO, error) {
+	var link model.Link
+	err := s.db.Preload("Category").Preload("Envs", orderShape).Preload("Params", orderShape).First(&link, id).Error
+	if err != nil {
+		return model.LinkDTO{}, err
+	}
+	return toLinkDTO(link), nil
+}
+
 func toLinkDTO(link model.Link) model.LinkDTO {
 	return model.LinkDTO{
 		ID:           link.ID,
@@ -246,7 +357,10 @@ func toLinkDTO(link model.Link) model.LinkDTO {
 		Name:         link.Name,
 		URL:          link.URL,
 		Description:  link.Description,
+		PublicNote:   link.PublicNote,
 		Icon:         link.Icon,
+		Envs:         envDTOs(link.Envs),
+		Params:       paramDTOs(link.Params),
 		Sort:         link.Sort,
 		Enabled:      link.Enabled,
 		OwnerID:      link.OwnerID,
@@ -315,7 +429,7 @@ func (s *LinkService) RemoveFavorite(userID, linkID uint) error {
 
 func normalizeURL(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
-	if raw == "" || utf8.RuneCountInString(raw) > 1024 {
+	if raw == "" || utf8.RuneCountInString(raw) > 2048 {
 		return "", ErrInvalidURL
 	}
 	u, err := url.Parse(raw)

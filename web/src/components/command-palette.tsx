@@ -53,7 +53,7 @@ export function CommandPalette({
             {category.links.map((link) => (
               <CommandItem
                 key={link.id}
-                value={`${category.name} ${link.name} ${link.description} ${link.url}`}
+                value={`${category.name} ${link.name} ${link.description} ${link.url} ${(link.envs ?? []).map((env) => env.url).join(' ')}`}
                 onSelect={() => {
                   window.open(link.url, '_blank', 'noopener,noreferrer')
                   onOpenChange(false)

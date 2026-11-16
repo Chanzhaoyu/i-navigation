@@ -227,6 +227,27 @@ export const api = {
   updateMyLink(id: number, input: Partial<LinkInput>) {
     return request<LinkRecord>(`/api/me/links/${id}`, { method: 'PUT', body: JSON.stringify(input) })
   },
+  savePrivateNote(id: number, body: string) {
+    return request<{ id: number }>(`/api/me/links/${id}/note`, {
+      method: 'PUT',
+      body: JSON.stringify({ body }),
+    })
+  },
+  saveParamValues(id: number, values: Record<string, string>) {
+    return request<{ id: number }>(`/api/me/links/${id}/params`, {
+      method: 'PUT',
+      body: JSON.stringify({ values }),
+    })
+  },
+  currentEnv() {
+    return request<{ name: string }>('/api/me/env')
+  },
+  setCurrentEnv(name: string) {
+    return request<{ name: string }>('/api/me/env', {
+      method: 'PUT',
+      body: JSON.stringify({ name }),
+    })
+  },
   favorites() {
     return request<{ ids: number[] }>('/api/me/favorites')
   },

@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/redon-chen/navigation/internal/model"
 	"gorm.io/gorm"
@@ -118,7 +119,7 @@ func (s *CategoryService) ownedCategory(userID, id uint) (model.Category, error)
 
 func (s *LinkService) ListOwned(userID uint) ([]model.LinkDTO, error) {
 	var links []model.Link
-	err := s.db.Where("owner_id = ?", userID).Preload("Category").Order("sort asc, id asc").Find(&links).Error
+	err := s.db.Where("owner_id = ?", userID).Preload("Category").Preload("Envs", orderShape).Preload("Params", orderShape).Order("sort asc, id asc").Find(&links).Error
 	if err != nil {
 		return nil, err
 	}
@@ -143,11 +144,15 @@ func (s *LinkService) CreateOwned(userID uint, in LinkInput) (model.LinkDTO, err
 		return model.LinkDTO{}, err
 	}
 	link.Sort = sort
-	if err := s.db.Select("CategoryID", "Name", "URL", "Description", "Icon", "Sort", "Enabled", "OwnerID").Create(&link).Error; err != nil {
+	link.PublicNote = strings.TrimSpace(in.PublicNote)
+	if err := s.db.Select("CategoryID", "Name", "URL", "Description", "PublicNote", "Icon", "Sort", "Enabled", "OwnerID").Create(&link).Error; err != nil {
+		return model.LinkDTO{}, err
+	}
+	if err := s.persistShape(link.ID, in.URL, in.Envs, in.Params); err != nil {
 		return model.LinkDTO{}, err
 	}
 	link.Category = cat
-	return toLinkDTO(link), nil
+	return s.reloadPublic(link.ID)
 }
 
 func (s *LinkService) UpdateOwned(userID, id uint, patch LinkPatch) (model.LinkDTO, error) {
@@ -164,11 +169,18 @@ func (s *LinkService) UpdateOwned(userID, id uint, patch LinkPatch) (model.LinkD
 		updates["name"] = name
 	}
 	if patch.URL != nil {
-		raw, err := normalizeURL(*patch.URL)
+		raw, err := normalizeTemplate(*patch.URL)
 		if err != nil {
 			return model.LinkDTO{}, err
 		}
 		updates["url"] = raw
+	}
+	if patch.PublicNote != nil {
+		note := strings.TrimSpace(*patch.PublicNote)
+		if len([]rune(note)) > 4000 {
+			return model.LinkDTO{}, ErrBadRequest
+		}
+		updates["public_note"] = note
 	}
 	if patch.Description != nil {
 		updates["description"] = *patch.Description
@@ -194,10 +206,10 @@ func (s *LinkService) UpdateOwned(userID, id uint, patch LinkPatch) (model.LinkD
 			return model.LinkDTO{}, err
 		}
 	}
-	if err := s.db.Preload("Category").First(&link, id).Error; err != nil {
+	if err := s.applyPatchShape(link, patch); err != nil {
 		return model.LinkDTO{}, err
 	}
-	return toLinkDTO(link), nil
+	return s.reloadPublic(id)
 }
 
 func (s *LinkService) DeleteOwned(userID, id uint) error {

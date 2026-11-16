@@ -329,6 +329,69 @@ func (h *Portal) ReorderMyLinks(c *gin.Context) {
 	response.OK(c, gin.H{"ids": req.IDs})
 }
 
+func (h *Portal) SavePrivateNote(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		Body string `json:"body"`
+	}
+	if !bindJSON(c, &req) {
+		return
+	}
+	if err := h.links.SavePrivateNote(user.ID, id, req.Body); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"id": id})
+}
+
+func (h *Portal) SaveParamMemory(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		Values map[string]string `json:"values"`
+	}
+	if !bindJSON(c, &req) {
+		return
+	}
+	if err := h.links.SaveParamMemory(user.ID, id, req.Values); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"id": id})
+}
+
+func (h *Portal) CurrentEnv(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	name, err := h.auth.CurrentEnv(user.ID)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"name": name})
+}
+
+func (h *Portal) SetCurrentEnv(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !bindJSON(c, &req) {
+		return
+	}
+	if err := h.auth.SetCurrentEnv(user.ID, req.Name); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"name": strings.TrimSpace(req.Name)})
+}
+
 func (h *Portal) Favorites(c *gin.Context) {
 	user, _ := middleware.CurrentUser(c)
 	ids, err := h.links.ListFavoriteIDs(user.ID)
@@ -471,7 +534,8 @@ func (h *Portal) CreateMyLink(c *gin.Context) {
 	}
 	item, err := h.links.CreateOwned(user.ID, service.LinkInput{
 		CategoryID: req.CategoryID, Name: req.Name, URL: req.URL,
-		Description: req.Description, Icon: req.Icon, Enabled: req.Enabled,
+		Description: req.Description, PublicNote: req.PublicNote, Icon: req.Icon, Enabled: req.Enabled,
+		Envs: toEnvInputs(req.Envs), Params: toParamInputs(req.Params),
 	})
 	if err != nil {
 		writeServiceError(c, err)
@@ -492,7 +556,8 @@ func (h *Portal) UpdateMyLink(c *gin.Context) {
 	}
 	item, err := h.links.UpdateOwned(user.ID, id, service.LinkPatch{
 		CategoryID: req.CategoryID, Name: req.Name, URL: req.URL,
-		Description: req.Description, Icon: req.Icon, Enabled: req.Enabled,
+		Description: req.Description, PublicNote: req.PublicNote, Icon: req.Icon, Enabled: req.Enabled,
+		Envs: toEnvInputsPtr(req.Envs), Params: toParamInputsPtr(req.Params),
 	})
 	if err != nil {
 		writeServiceError(c, err)

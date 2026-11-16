@@ -15,6 +15,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { Field } from '@/components/field'
+import { LinkShapeEditor, emptyEnv, type EnvDraft, type ParamDraft } from '@/components/link-shape-editor'
 import { AppIcon } from '@/components/site-icon'
 import { IconPicker, keepIconPickerOpen } from '@/components/icon-picker'
 import { reorderById, useSortableSensors } from '@/components/sortable'
@@ -69,7 +70,7 @@ const schema = z.object({
     .string()
     .trim()
     .min(1, '请填写链接')
-    .refine(isHttpUrl, '请填写以 http:// 或 https:// 开头的链接'),
+    .refine((value) => value.includes('{{') || isHttpUrl(value), '请填写以 http:// 或 https:// 开头的链接'),
   description: z.string().trim().max(512, '描述最多 512 个字'),
   icon: z.string().trim().max(100000, '图标太长'),
   enabled: z.boolean(),
@@ -117,14 +118,17 @@ export function LinksPage() {
   })
 
   const save = useMutation({
-    mutationFn: (values: FormValues) => {
+    mutationFn: (values: FormValues & { publicNote?: string; envs?: EnvDraft[]; params?: { key: string; label: string; defaultValue: string; type: string; options: string[]; required: boolean }[] }) => {
       const input = {
         categoryId: Number(values.categoryId),
         name: values.name,
         url: values.url,
         description: values.description,
+        publicNote: values.publicNote,
         icon: values.icon,
         enabled: values.enabled,
+        envs: values.envs,
+        params: values.params,
       }
       return editing ? api.updateLink(editing.id, input) : api.createLink(input)
     },
@@ -382,8 +386,11 @@ function LinkDialog({
   defaultCategoryId: number | null
   pending: boolean
   onOpenChange: (open: boolean) => void
-  onSubmit: (values: FormValues) => void
+  onSubmit: (values: FormValues & { publicNote: string; envs: EnvDraft[]; params: { key: string; label: string; defaultValue: string; type: string; options: string[]; required: boolean }[] }) => void
 }) {
+  const [envs, setEnvs] = useState<EnvDraft[]>([emptyEnv()])
+  const [params, setParams] = useState<ParamDraft[]>([])
+  const [note, setNote] = useState('')
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -417,14 +424,34 @@ function LinkDialog({
             enabled: true,
           },
     )
+    const source = editing?.envs?.length
+      ? editing.envs.map((env) => ({ name: env.name, url: env.url, color: env.color, isDefault: env.isDefault }))
+      : [{ ...emptyEnv(), url: editing?.url || 'https://' }]
+    setEnvs(source)
+    setParams(
+      (editing?.params ?? []).map((param) => ({
+        key: param.key,
+        label: param.label,
+        defaultValue: param.defaultValue,
+        type: (param.type as ParamDraft['type']) || 'text',
+        options: (param.options ?? []).join(', '),
+        required: param.required,
+      })),
+    )
+    setNote(editing?.publicNote ?? '')
   }, [open, editing, defaultCategoryId, form])
+
+  useEffect(() => {
+    const fallback = envs.find((env) => env.isDefault) ?? envs[0]
+    if (fallback) form.setValue('url', fallback.url)
+  }, [envs, form])
 
   const categoryId = form.watch('categoryId')
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-lg"
+        className="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
         onInteractOutside={keepIconPickerOpen}
         onPointerDownOutside={keepIconPickerOpen}
         onFocusOutside={keepIconPickerOpen}
@@ -433,7 +460,24 @@ function LinkDialog({
           <DialogTitle>{editing ? '编辑链接' : '新建链接'}</DialogTitle>
           <DialogDescription>默认使用网站图标。也可以换成 Lucide、表情或自己的图片。</DialogDescription>
         </DialogHeader>
-        <form className="grid gap-4" onSubmit={form.handleSubmit(onSubmit)}>
+        <form
+          className="grid gap-4"
+          onSubmit={form.handleSubmit((values) =>
+            onSubmit({
+              ...values,
+              publicNote: note,
+              envs,
+              params: params.map((param) => ({
+                key: param.key,
+                label: param.label,
+                defaultValue: param.defaultValue,
+                type: param.type,
+                options: param.options.split(/[,，]/).map((item) => item.trim()).filter(Boolean),
+                required: param.required,
+              })),
+            }),
+          )}
+        >
           <Field label="分类" htmlFor="link-category" error={form.formState.errors.categoryId?.message}>
             <Select value={categoryId} onValueChange={(value) => form.setValue('categoryId', value, { shouldValidate: true })}>
               <SelectTrigger id="link-category" className="w-full" aria-invalid={!!form.formState.errors.categoryId}>
@@ -451,14 +495,9 @@ function LinkDialog({
           <Field label="名称" htmlFor="link-name" error={form.formState.errors.name?.message}>
             <Input id="link-name" aria-invalid={!!form.formState.errors.name} {...form.register('name')} />
           </Field>
-          <Field label="链接" htmlFor="link-url" error={form.formState.errors.url?.message}>
-            <Input
-              id="link-url"
-              placeholder="https://"
-              aria-invalid={!!form.formState.errors.url}
-              {...form.register('url')}
-            />
-          </Field>
+          <input type="hidden" {...form.register('url')} />
+          {form.formState.errors.url && <p className="text-xs text-destructive">{form.formState.errors.url.message}</p>}
+          <LinkShapeEditor envs={envs} params={params} note={note} onEnvs={setEnvs} onParams={setParams} onNote={setNote} />
           <Field label="描述" htmlFor="link-description" error={form.formState.errors.description?.message}>
             <Textarea id="link-description" rows={3} {...form.register('description')} />
           </Field>

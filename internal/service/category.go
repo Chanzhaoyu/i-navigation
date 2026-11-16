@@ -86,6 +86,8 @@ func (s *CategoryService) ListVisible(viewerID *uint) ([]model.NavCategory, erro
 			}
 			return linkQ.Order("sort asc, id asc")
 		}).
+		Preload("Links.Envs", func(db *gorm.DB) *gorm.DB { return db.Order("sort asc, id asc") }).
+		Preload("Links.Params", func(db *gorm.DB) *gorm.DB { return db.Order("sort asc, id asc") }).
 		Find(&cats).Error
 	if err != nil {
 		return nil, err
@@ -100,9 +102,13 @@ func (s *CategoryService) ListVisible(viewerID *uint) ([]model.NavCategory, erro
 				Name:        link.Name,
 				URL:         link.URL,
 				Description: link.Description,
+				PublicNote:  link.PublicNote,
 				Icon:        link.Icon,
 				Sort:        link.Sort,
 				OwnerID:     link.OwnerID,
+				Envs:        envDTOs(link.Envs),
+				Params:      paramDTOs(link.Params),
+				ParamValues: map[string]string{},
 			})
 		}
 		out = append(out, model.NavCategory{
@@ -113,6 +119,11 @@ func (s *CategoryService) ListVisible(viewerID *uint) ([]model.NavCategory, erro
 			OwnerID: cat.OwnerID,
 			Links:   links,
 		})
+	}
+	if viewerID != nil {
+		if err := attachPersonal(s.db, *viewerID, out); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

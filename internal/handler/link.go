@@ -18,21 +18,43 @@ func NewLinkHandler(links *service.LinkService) *LinkHandler {
 }
 
 type LinkCreateRequest struct {
-	CategoryID  uint   `json:"categoryId" binding:"required,gt=0"`
-	Name        string `json:"name" binding:"required,max=128"`
-	URL         string `json:"url" binding:"required,max=1024"`
-	Description string `json:"description" binding:"max=512"`
-	Icon        string `json:"icon" binding:"max=100000"`
-	Enabled     *bool  `json:"enabled"`
+	CategoryID  uint           `json:"categoryId" binding:"required,gt=0"`
+	Name        string         `json:"name" binding:"required,max=128"`
+	URL         string         `json:"url" binding:"required,max=2048"`
+	Description string         `json:"description" binding:"max=512"`
+	PublicNote  string         `json:"publicNote" binding:"max=4000"`
+	Icon        string         `json:"icon" binding:"max=100000"`
+	Enabled     *bool          `json:"enabled"`
+	Envs        []envRequest   `json:"envs"`
+	Params      []paramRequest `json:"params"`
 }
 
 type LinkUpdateRequest struct {
-	CategoryID  *uint   `json:"categoryId" binding:"omitempty,gt=0"`
-	Name        *string `json:"name" binding:"omitempty,max=128"`
-	URL         *string `json:"url" binding:"omitempty,max=1024"`
-	Description *string `json:"description" binding:"omitempty,max=512"`
-	Icon        *string `json:"icon" binding:"omitempty,max=100000"`
-	Enabled     *bool   `json:"enabled"`
+	CategoryID  *uint           `json:"categoryId" binding:"omitempty,gt=0"`
+	Name        *string         `json:"name" binding:"omitempty,max=128"`
+	URL         *string         `json:"url" binding:"omitempty,max=2048"`
+	Description *string         `json:"description" binding:"omitempty,max=512"`
+	PublicNote  *string         `json:"publicNote" binding:"omitempty,max=4000"`
+	Icon        *string         `json:"icon" binding:"omitempty,max=100000"`
+	Enabled     *bool           `json:"enabled"`
+	Envs        *[]envRequest   `json:"envs"`
+	Params      *[]paramRequest `json:"params"`
+}
+
+type envRequest struct {
+	Name      string `json:"name"`
+	URL       string `json:"url"`
+	Color     string `json:"color"`
+	IsDefault bool   `json:"isDefault"`
+}
+
+type paramRequest struct {
+	Key      string   `json:"key"`
+	Label    string   `json:"label"`
+	Default  string   `json:"defaultValue"`
+	Type     string   `json:"type"`
+	Options  []string `json:"options"`
+	Required bool     `json:"required"`
 }
 
 // List 管理端链接。可以用 ?categoryId= 过滤。
@@ -85,8 +107,11 @@ func (h *LinkHandler) Create(c *gin.Context) {
 		Name:        req.Name,
 		URL:         req.URL,
 		Description: req.Description,
+		PublicNote:  req.PublicNote,
 		Icon:        req.Icon,
 		Enabled:     req.Enabled,
+		Envs:        toEnvInputs(req.Envs),
+		Params:      toParamInputs(req.Params),
 	})
 	if err != nil {
 		writeServiceError(c, err)
@@ -123,8 +148,11 @@ func (h *LinkHandler) Update(c *gin.Context) {
 		Name:        req.Name,
 		URL:         req.URL,
 		Description: req.Description,
+		PublicNote:  req.PublicNote,
 		Icon:        req.Icon,
 		Enabled:     req.Enabled,
+		Envs:        toEnvInputsPtr(req.Envs),
+		Params:      toParamInputsPtr(req.Params),
 	})
 	if err != nil {
 		writeServiceError(c, err)
@@ -144,6 +172,40 @@ func (h *LinkHandler) Update(c *gin.Context) {
 //	@Failure		401	{object}	response.Envelope
 //	@Failure		404	{object}	response.Envelope
 //	@Router			/api/admin/links/{id} [delete]
+func toEnvInputs(rows []envRequest) []service.EnvInput {
+	out := make([]service.EnvInput, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, service.EnvInput{Name: row.Name, URL: row.URL, Color: row.Color, IsDefault: row.IsDefault})
+	}
+	return out
+}
+
+func toEnvInputsPtr(rows *[]envRequest) *[]service.EnvInput {
+	if rows == nil {
+		return nil
+	}
+	out := toEnvInputs(*rows)
+	return &out
+}
+
+func toParamInputs(rows []paramRequest) []service.ParamInput {
+	out := make([]service.ParamInput, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, service.ParamInput{
+			Key: row.Key, Label: row.Label, Default: row.Default, Type: row.Type, Options: row.Options, Required: row.Required,
+		})
+	}
+	return out
+}
+
+func toParamInputsPtr(rows *[]paramRequest) *[]service.ParamInput {
+	if rows == nil {
+		return nil
+	}
+	out := toParamInputs(*rows)
+	return &out
+}
+
 func (h *LinkHandler) Delete(c *gin.Context) {
 	id, ok := parseID(c)
 	if !ok {

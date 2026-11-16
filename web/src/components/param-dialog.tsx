@@ -1,0 +1,101 @@
+import { useEffect, useMemo, useState } from 'react'
+import { toast } from 'sonner'
+
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { api, getToken } from '@/lib/api'
+import { fillTemplate, mergedValues, missingRequired } from '@/lib/link-template'
+import { writeLocalValues } from '@/lib/link-template'
+import type { LinkEnv, PublicLink } from '@/lib/types'
+
+export function ParamDialog({
+  link,
+  env,
+  open,
+  onOpenChange,
+}: {
+  link: PublicLink
+  env: LinkEnv | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const [values, setValues] = useState<Record<string, string>>({})
+  useEffect(() => {
+    if (open) setValues(mergedValues(link))
+  }, [open, link])
+  const preview = useMemo(() => (env ? fillTemplate(env.url, values) : ''), [env, values])
+
+  async function openNow() {
+    if (!env) return
+    const missing = missingRequired(link, values)
+    if (missing.length) {
+      toast.error(`请填写${missing.map((item) => item.label || item.key).join('、')}`)
+      return
+    }
+    writeLocalValues(link.id, values)
+    if (getToken()) {
+      try {
+        await api.saveParamValues(link.id, values)
+      } catch {
+        /* 本地已经记住，下次还能用。 */
+      }
+    }
+    window.open(preview, '_blank', 'noopener')
+    onOpenChange(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {link.name}
+            {env ? ` · ${env.name}` : ''}
+          </DialogTitle>
+        </DialogHeader>
+        <form
+          className="grid gap-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void openNow()
+          }}
+        >
+          {(link.params ?? []).map((param) => (
+            <label key={param.key} className="grid gap-1 text-sm">
+              <span>
+                {param.label || param.key}
+                {param.required ? ' *' : ''}
+              </span>
+              {param.type === 'select' ? (
+                <Select value={values[param.key] ?? ''} onValueChange={(value) => setValues((current) => ({ ...current, [param.key]: value }))}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="选择" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {param.options.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {option}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  type={param.type === 'number' ? 'number' : 'text'}
+                  value={values[param.key] ?? ''}
+                  onChange={(event) => setValues((current) => ({ ...current, [param.key]: event.target.value }))}
+                />
+              )}
+            </label>
+          ))}
+          <p className="break-all rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">{preview}</p>
+          <DialogFooter>
+            <Button type="submit">打开</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

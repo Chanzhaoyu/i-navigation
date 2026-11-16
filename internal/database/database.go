@@ -77,8 +77,37 @@ func Migrate(db *gorm.DB) error {
 		&model.CalendarFeed{},
 		&model.FeedItem{},
 		&model.Favorite{},
+		&model.LinkEnv{},
+		&model.LinkParam{},
+		&model.LinkNote{},
+		&model.LinkParamMemory{},
 	); err != nil {
 		return fmt.Errorf("自动迁移: %w", err)
+	}
+	// 老数据只有 links.url。补一行默认环境，不改原来的地址。
+	if err := backfillLinkEnvs(db); err != nil {
+		return err
+	}
+	return nil
+}
+
+func backfillLinkEnvs(db *gorm.DB) error {
+	var links []model.Link
+	if err := db.Find(&links).Error; err != nil {
+		return err
+	}
+	for _, link := range links {
+		var count int64
+		if err := db.Model(&model.LinkEnv{}).Where("link_id = ?", link.ID).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 || link.URL == "" {
+			continue
+		}
+		row := model.LinkEnv{LinkID: link.ID, Name: "正式", URL: link.URL, Color: "#2563eb", IsDefault: true, Sort: 0}
+		if err := db.Create(&row).Error; err != nil {
+			return err
+		}
 	}
 	return nil
 }

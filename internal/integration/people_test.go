@@ -172,6 +172,58 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 	if other.Code != http.StatusNotFound {
 		t.Fatalf("missing link favorite %d", other.Code)
 	}
+
+	_, _, data = do(t, engine, http.MethodGet, "/api/navigation", "", "")
+	var publicNav []model.NavCategory
+	mustJSON(t, data, &publicNav)
+	var publicLink uint
+	for _, cat := range publicNav {
+		if len(cat.Links) > 0 {
+			publicLink = cat.Links[0].ID
+			break
+		}
+	}
+	if publicLink == 0 {
+		t.Fatal("no public link")
+	}
+	denied := request(t, engine, http.MethodPut, "/api/admin/links/"+id(publicLink), user.Token, `{"publicNote":"不该写成"}`)
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("user edit public link %d %s", denied.Code, denied.Body.String())
+	}
+	do(t, engine, http.MethodPut, "/api/me/links/"+id(publicLink)+"/note", user.Token, `{"body":"只有我看见"}`)
+	do(t, engine, http.MethodPut, "/api/me/links/"+id(publicLink)+"/params", user.Token, `{"values":{"id":"7"}}`)
+	_, _, data = do(t, engine, http.MethodGet, "/api/navigation", user.Token, "")
+	var withNote []model.NavCategory
+	mustJSON(t, data, &withNote)
+	foundNote := false
+	for _, cat := range withNote {
+		for _, link := range cat.Links {
+			if link.ID == publicLink && link.PrivateNote == "只有我看见" {
+				foundNote = true
+			}
+		}
+	}
+	if !foundNote {
+		do(t, engine, http.MethodDelete, "/api/me/hidden", user.Token, `{"kind":"category","itemId":`+id(publicCat.ID)+`}`)
+		_, _, data = do(t, engine, http.MethodGet, "/api/navigation", user.Token, "")
+		mustJSON(t, data, &withNote)
+		for _, cat := range withNote {
+			for _, link := range cat.Links {
+				if link.ID == publicLink && link.PrivateNote == "只有我看见" {
+					foundNote = true
+				}
+			}
+		}
+	}
+	if !foundNote {
+		t.Fatalf("private note missing")
+	}
+	_, _, data = do(t, engine, http.MethodGet, "/api/navigation", "", "")
+	var anonAgain []model.NavCategory
+	mustJSON(t, data, &anonAgain)
+	if anonAgain[0].Links[0].PrivateNote != "" {
+		t.Fatal("anonymous saw a private note")
+	}
 }
 
 type serviceAppearance struct {

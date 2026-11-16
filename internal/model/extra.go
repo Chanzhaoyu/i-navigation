@@ -32,6 +32,20 @@ type HiddenItem struct {
 	ItemID uint   `gorm:"primaryKey"`
 }
 
+// LinkNote 是某个用户写在一条链接上的私人备注。别人看不到，包括管理员。
+type LinkNote struct {
+	UserID uint   `gorm:"primaryKey"`
+	LinkID uint   `gorm:"primaryKey"`
+	Body   string `gorm:"type:text"`
+}
+
+// LinkParamMemory 记住这个用户上次打开某条链接时填的变量。
+type LinkParamMemory struct {
+	UserID uint   `gorm:"primaryKey"`
+	LinkID uint   `gorm:"primaryKey"`
+	Values string `gorm:"type:text"`
+}
+
 // Favorite 是用户收藏的一条链接。复合主键等于「这个人收藏了这条」。
 type Favorite struct {
 	UserID    uint `gorm:"primaryKey"`
