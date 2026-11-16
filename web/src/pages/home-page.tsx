@@ -1,15 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, Search } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, LayoutGrid, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { CommandPalette, useCommandPalette } from '@/components/command-palette'
+import { ToolsDialog } from '@/components/tools-dialog'
 import { SiteIcon } from '@/components/site-icon'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { api } from '@/lib/api'
+import { api, getToken } from '@/lib/api'
 import { hostnameOf } from '@/lib/format'
 import { queryKeys } from '@/lib/query'
 import { cn } from '@/lib/utils'
@@ -24,7 +25,12 @@ function useModLabel() {
 
 export function HomePage() {
   const palette = useCommandPalette()
+  const [toolsOpen, setToolsOpen] = useState(false)
   const mod = useModLabel()
+  const loggedIn = !!getToken()
+  const tags = useQuery({ queryKey: ['tags', loggedIn], queryFn: api.tags })
+  const quote = useQuery({ queryKey: ['quote'], queryFn: api.quote })
+  const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me, enabled: loggedIn })
   const [query, setQuery] = useState('')
   const [activeId, setActiveId] = useState<number | null>(null)
   const navigation = useQuery({
@@ -81,9 +87,27 @@ export function HomePage() {
       <div className="bg-dots pointer-events-none fixed inset-0 opacity-80" />
       <header className="sticky top-0 z-40 border-b border-border/80 bg-background/80 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
-          <a href="#top" className="font-heading text-2xl tracking-tight">
+          <a href="#top" className="font-heading shrink-0 text-2xl tracking-tight">
             拾贰
           </a>
+          <div className="hidden max-w-[28%] items-center gap-1 overflow-x-auto lg:flex">
+            {(tags.data ?? []).map((tag) => (
+              <a
+                key={tag.id}
+                href={tag.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="shrink-0 rounded-full border bg-card px-2.5 py-1 text-xs hover:border-primary/40"
+              >
+                {tag.name}
+              </a>
+            ))}
+          </div>
+          {quote.data && (
+            <p className="hidden min-w-0 flex-1 truncate text-sm text-muted-foreground italic xl:block" title={`${quote.data.text} — ${quote.data.from}`}>
+              {quote.data.text}
+            </p>
+          )}
           <button
             type="button"
             onClick={() => palette.setOpen(true)}
@@ -94,10 +118,30 @@ export function HomePage() {
             <kbd className="rounded-md border bg-muted px-1.5 py-0.5 text-[10px]">{mod}K</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2 md:ml-0">
-            <ThemeToggle />
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/admin/links">管理</Link>
+            <Button variant="outline" size="icon" asChild aria-label="日历">
+              <Link to="/calendar">
+                <CalendarDays />
+              </Link>
             </Button>
+            <Button variant="outline" size="sm" onClick={() => setToolsOpen(true)}>
+              <LayoutGrid />
+              应用
+            </Button>
+            <ThemeToggle />
+            {me.data?.role === 'admin' && (
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/admin/links">管理</Link>
+              </Button>
+            )}
+            {loggedIn ? (
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/me">我的</Link>
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/admin/login">登录</Link>
+              </Button>
+            )}
           </div>
         </div>
       </header>
@@ -254,6 +298,7 @@ export function HomePage() {
         </div>
       </main>
       <CommandPalette open={palette.open} onOpenChange={palette.setOpen} categories={categories} />
+      <ToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} />
     </div>
   )
 }

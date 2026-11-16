@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate, Link } from '@tanstack/react-router'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -9,6 +10,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/field'
+import { useQuery } from '@tanstack/react-query'
+
 import { ApiError, api, setToken } from '@/lib/api'
 import { queryClient } from '@/lib/query'
 
@@ -21,6 +24,8 @@ type FormValues = z.infer<typeof schema>
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const registration = useQuery({ queryKey: ['registration'], queryFn: api.registration })
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { username: '', password: '' },
@@ -28,10 +33,13 @@ export function LoginPage() {
 
   async function onSubmit(values: FormValues) {
     try {
-      const result = await api.login(values.username, values.password)
+      const result =
+        mode === 'register'
+          ? await api.register(values.username, values.password)
+          : await api.login(values.username, values.password)
       setToken(result.token)
       await queryClient.invalidateQueries()
-      await navigate({ to: '/admin/links' })
+      await navigate({ to: result.user.role === 'admin' ? '/admin/links' : '/me' })
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : '登录失败')
     }
@@ -71,8 +79,17 @@ export function LoginPage() {
               />
             </Field>
             <Button type="submit" disabled={form.formState.isSubmitting}>
-              {form.formState.isSubmitting ? '正在登录…' : '登录'}
+              {form.formState.isSubmitting ? '请稍候…' : mode === 'register' ? '注册并进入' : '登录'}
             </Button>
+            {registration.data?.enabled && (
+              <button
+                type="button"
+                className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+                onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
+              >
+                {mode === 'login' ? '没有账号？注册' : '已有账号？登录'}
+              </button>
+            )}
             <p className="text-xs text-muted-foreground">
               本地默认账号 admin / admin123，由环境变量 ADMIN_USERNAME 和 ADMIN_PASSWORD 决定。
             </p>

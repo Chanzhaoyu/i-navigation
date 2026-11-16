@@ -5,6 +5,7 @@
 export type User = {
   id: number
   username: string
+  role: 'admin' | 'user'
   createdAt: string
 }
 
@@ -19,6 +20,7 @@ export type Category = {
   icon: string
   sort: number
   enabled: boolean
+  ownerId: number | null
   linkCount: number
   createdAt: string
   updatedAt: string
@@ -34,6 +36,7 @@ export type LinkRecord = {
   icon: string
   sort: number
   enabled: boolean
+  ownerId: number | null
   createdAt: string
   updatedAt: string
 }
@@ -52,7 +55,57 @@ export type PublicCategory = {
   name: string
   icon: string
   sort: number
+  ownerId: number | null
   links: PublicLink[]
+}
+
+export type Tag = {
+  id: number
+  ownerId: number | null
+  name: string
+  url: string
+  sort: number
+  enabled: boolean
+}
+
+export type Quote = {
+  text: string
+  from: string
+  source: string
+  date: string
+}
+
+export type CalendarEvent = {
+  id: number
+  ownerId: number | null
+  title: string
+  notes: string
+  kind: 'birthday' | 'todo' | 'event'
+  allDay: boolean
+  eventDate: string
+  startTime: string
+  endTime: string
+  repeatYearly: boolean
+  calendar: 'gregorian' | 'lunar'
+  month: number
+  day: number
+}
+
+export type FeedItem = {
+  id: number
+  feedId: number
+  date: string
+  title: string
+  isOff: boolean | null
+}
+
+export type CalendarFeed = {
+  id: number
+  name: string
+  url: string
+  kind: string
+  enabled: boolean
+  lastError: string
 }
 
 export type CategoryInput = {

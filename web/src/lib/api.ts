@@ -1,11 +1,16 @@
 import type {
+  CalendarEvent,
+  CalendarFeed,
   Category,
   CategoryInput,
   Envelope,
+  FeedItem,
   LinkInput,
   LinkRecord,
   LoginResult,
   PublicCategory,
+  Quote,
+  Tag,
   User,
 } from '@/lib/types'
 
@@ -51,7 +56,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!response.ok || !body || body.code !== 0) {
-    if (response.status === 401 && !path.endsWith('/api/auth/login')) {
+    if (
+      response.status === 401 &&
+      !path.endsWith('/api/auth/login') &&
+      !path.endsWith('/api/auth/register')
+    ) {
       clearToken()
       if (!window.location.pathname.startsWith('/admin/login')) {
         window.location.assign('/admin/login')
@@ -123,5 +132,125 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ ids }),
     })
+  },
+  register(username: string, password: string) {
+    return request<LoginResult>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    })
+  },
+  registration() {
+    return request<{ enabled: boolean }>('/api/settings/registration')
+  },
+  setRegistration(enabled: boolean) {
+    return request<{ enabled: boolean }>('/api/admin/settings/registration', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    })
+  },
+  users() {
+    return request<User[]>('/api/admin/users')
+  },
+  createUser(input: { username: string; password: string; role: 'admin' | 'user' }) {
+    return request<User>('/api/admin/users', { method: 'POST', body: JSON.stringify(input) })
+  },
+  deleteUser(id: number) {
+    return request<{ id: number }>(`/api/admin/users/${id}`, { method: 'DELETE' })
+  },
+  quote() {
+    return request<Quote>('/api/quote/today')
+  },
+  tags() {
+    return request<Tag[]>('/api/tags')
+  },
+  adminTags() {
+    return request<Tag[]>('/api/admin/tags')
+  },
+  createAdminTag(input: { name: string; url: string; enabled?: boolean }) {
+    return request<Tag>('/api/admin/tags', { method: 'POST', body: JSON.stringify(input) })
+  },
+  updateAdminTag(id: number, input: Partial<{ name: string; url: string; enabled: boolean }>) {
+    return request<Tag>(`/api/admin/tags/${id}`, { method: 'PUT', body: JSON.stringify(input) })
+  },
+  deleteAdminTag(id: number) {
+    return request<{ id: number }>(`/api/admin/tags/${id}`, { method: 'DELETE' })
+  },
+  myTags() {
+    return request<Tag[]>('/api/me/tags')
+  },
+  createMyTag(input: { name: string; url: string; enabled?: boolean }) {
+    return request<Tag>('/api/me/tags', { method: 'POST', body: JSON.stringify(input) })
+  },
+  deleteMyTag(id: number) {
+    return request<{ id: number }>(`/api/me/tags/${id}`, { method: 'DELETE' })
+  },
+  myCategories() {
+    return request<Category[]>('/api/me/categories')
+  },
+  createMyCategory(input: CategoryInput) {
+    return request<Category>('/api/me/categories', { method: 'POST', body: JSON.stringify(input) })
+  },
+  deleteMyCategory(id: number) {
+    return request<{ id: number }>(`/api/me/categories/${id}`, { method: 'DELETE' })
+  },
+  myLinks() {
+    return request<LinkRecord[]>('/api/me/links')
+  },
+  createMyLink(input: LinkInput) {
+    return request<LinkRecord>('/api/me/links', { method: 'POST', body: JSON.stringify(input) })
+  },
+  deleteMyLink(id: number) {
+    return request<{ id: number }>(`/api/me/links/${id}`, { method: 'DELETE' })
+  },
+  hidden() {
+    return request<{ categories: number[]; tags: number[] }>('/api/me/hidden')
+  },
+  catalog() {
+    return request<{ categories: Category[]; tags: Tag[] }>('/api/me/catalog')
+  },
+  hide(kind: 'category' | 'tag', itemId: number) {
+    return request<{ ok: boolean }>('/api/me/hidden', {
+      method: 'POST',
+      body: JSON.stringify({ kind, itemId }),
+    })
+  },
+  unhide(kind: 'category' | 'tag', itemId: number) {
+    return request<{ ok: boolean }>('/api/me/hidden', {
+      method: 'DELETE',
+      body: JSON.stringify({ kind, itemId }),
+    })
+  },
+  calendar(year: number) {
+    return request<{ events: CalendarEvent[]; items: FeedItem[] }>(`/api/calendar?year=${year}`)
+  },
+  myEvents() {
+    return request<CalendarEvent[]>('/api/me/events')
+  },
+  createMyEvent(input: Partial<CalendarEvent> & { title: string; kind: string }) {
+    return request<CalendarEvent>('/api/me/events', { method: 'POST', body: JSON.stringify(input) })
+  },
+  deleteMyEvent(id: number) {
+    return request<{ id: number }>(`/api/me/events/${id}`, { method: 'DELETE' })
+  },
+  adminEvents() {
+    return request<CalendarEvent[]>('/api/admin/events')
+  },
+  createAdminEvent(input: Partial<CalendarEvent> & { title: string; kind: string }) {
+    return request<CalendarEvent>('/api/admin/events', { method: 'POST', body: JSON.stringify(input) })
+  },
+  deleteAdminEvent(id: number) {
+    return request<{ id: number }>(`/api/admin/events/${id}`, { method: 'DELETE' })
+  },
+  feeds() {
+    return request<CalendarFeed[]>('/api/admin/feeds')
+  },
+  createFeed(input: { name: string; url: string; kind: string }) {
+    return request<CalendarFeed>('/api/admin/feeds', { method: 'POST', body: JSON.stringify(input) })
+  },
+  syncFeed(id: number) {
+    return request<{ id: number }>(`/api/admin/feeds/${id}/sync`, { method: 'POST' })
+  },
+  deleteFeed(id: number) {
+    return request<{ id: number }>(`/api/admin/feeds/${id}`, { method: 'DELETE' })
   },
 }

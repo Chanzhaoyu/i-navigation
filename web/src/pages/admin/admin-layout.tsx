@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { FolderTree, Link2, LogOut, Menu } from 'lucide-react'
-import { useState } from 'react'
+import { CalendarDays, FolderTree, Link2, LogOut, Menu, Settings, Tags } from 'lucide-react'
+import { useEffect, useState } from 'react'
 
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,9 @@ import { queryClient, queryKeys } from '@/lib/query'
 const items = [
   { to: '/admin/links', label: '链接', icon: Link2 },
   { to: '/admin/categories', label: '分类', icon: FolderTree },
+  { to: '/admin/tags', label: '标签', icon: Tags },
+  { to: '/admin/calendar', label: '日程', icon: CalendarDays },
+  { to: '/admin/settings', label: '用户与设置', icon: Settings },
 ] as const
 
 function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
@@ -44,7 +47,13 @@ export function AdminLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const [menuOpen, setMenuOpen] = useState(false)
   const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me })
-  const title = pathname.includes('/categories') ? '分类' : '链接'
+  useEffect(() => {
+    if (me.data && me.data.role !== 'admin') {
+      void navigate({ to: '/me' })
+    }
+  }, [me.data, navigate])
+  const title =
+    items.find((item) => pathname.startsWith(item.to))?.label ?? '管理'
 
   function logout() {
     clearToken()

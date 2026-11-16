@@ -8,10 +8,13 @@ import {
 
 import { getToken } from '@/lib/api'
 import { AdminLayout } from '@/pages/admin/admin-layout'
+import { CalendarAdminPage, SettingsPage, TagsAdminPage } from '@/pages/admin/extra-pages'
 import { CategoriesPage } from '@/pages/admin/categories-page'
 import { LinksPage } from '@/pages/admin/links-page'
+import { CalendarPage } from '@/pages/calendar-page'
 import { HomePage } from '@/pages/home-page'
 import { LoginPage } from '@/pages/login-page'
+import { MePage } from '@/pages/me-page'
 import { NotFoundPage } from '@/pages/not-found-page'
 
 const rootRoute = createRootRoute({
@@ -29,9 +32,24 @@ const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/admin/login',
   beforeLoad: () => {
-    if (getToken()) throw redirect({ to: '/admin/links' })
+    if (getToken()) throw redirect({ to: '/' })
   },
   component: LoginPage,
+})
+
+const calendarRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/calendar',
+  component: CalendarPage,
+})
+
+const meRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/me',
+  beforeLoad: () => {
+    if (!getToken()) throw redirect({ to: '/admin/login' })
+  },
+  component: MePage,
 })
 
 const adminRoute = createRoute({
@@ -63,10 +81,37 @@ const linksRoute = createRoute({
   component: LinksPage,
 })
 
+const tagsAdminRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'tags',
+  component: TagsAdminPage,
+})
+
+const settingsRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'settings',
+  component: SettingsPage,
+})
+
+const calendarAdminRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'calendar',
+  component: CalendarAdminPage,
+})
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
-  adminRoute.addChildren([adminIndexRoute, categoriesRoute, linksRoute]),
+  calendarRoute,
+  meRoute,
+  adminRoute.addChildren([
+    adminIndexRoute,
+    categoriesRoute,
+    linksRoute,
+    tagsAdminRoute,
+    settingsRoute,
+    calendarAdminRoute,
+  ]),
 ])
 
 export const router = createRouter({
