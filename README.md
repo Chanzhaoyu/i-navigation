@@ -141,7 +141,20 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 
 角色字段现在只用 `admin` 和 `user`。想以后加编辑，就在 `service` 里集中判断，不要在每个 handler 写死。
 
-顶栏的短标签来自 `GET /api/tags`。每日一句是 `GET /api/quote/today`：先查当天缓存，没有就请求 [hitokoto](https://v1.hitokoto.cn)，失败就用本地句子。
+首页顶栏只放搜索和账号。快捷标签单独一行，来自 `GET /api/tags`，放不下时可以横向滚动，也可以从「更多」里打开。每日一句在问候下面，接口是 `GET /api/quote/today`：先查当天缓存，没有就请求 [hitokoto](https://v1.hitokoto.cn)，失败就用本地句子。
+
+登录后右上角是头像菜单：我的、管理后台（管理员）、退出登录。「我的」是侧边栏：概览、分类与链接、标签、日程、隐藏的公共内容、修改密码。
+
+分类、链接、标签的图标存在一个字符串里，由 `web/src/components/site-icon.tsx` 的 `AppIcon` 统一渲染：
+
+| 值 | 含义 |
+| --- | --- |
+| `lucide:github` | Lucide 图标名。选择器里是一组常用图标，可以按英文名或中文搜索 |
+| `emoji:🚀` | 一个表情 |
+| `favicon` | 用链接地址取网站图标，链接和标签的默认 |
+| `url:https://...` | 图片地址，上传会先缩成小图再存成 `url:data:image/png;...` |
+
+没有前缀的旧数据仍然能显示：`http` 开头当图片，其余当表情。
 
 应用按钮打开的工具全是前端组件，登记表在 `web/src/tools/registry.tsx`。每个工具有 `id`、`name`、`icon`、`description` 和一个 `lazy()` 组件。现在有 JSON 转 TypeScript、二维码、URL 编解码、Base64、随机密码、常用正则、计算器。要给某个工具加后端时：在 `internal/router` 加 `/api/tools/<id>`，在 `web/src/lib/api.ts` 加方法，组件里调用它。
 

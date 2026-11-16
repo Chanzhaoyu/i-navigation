@@ -15,7 +15,8 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { Field } from '@/components/field'
-import { SiteIcon } from '@/components/site-icon'
+import { AppIcon } from '@/components/site-icon'
+import { IconPicker, keepIconPickerOpen } from '@/components/icon-picker'
 import { reorderById, useSortableSensors } from '@/components/sortable'
 import {
   AlertDialog,
@@ -70,7 +71,7 @@ const schema = z.object({
     .min(1, '请填写链接')
     .refine(isHttpUrl, '请填写以 http:// 或 https:// 开头的链接'),
   description: z.string().trim().max(512, '描述最多 512 个字'),
-  icon: z.string().trim().max(1024, '图标太长'),
+  icon: z.string().trim().max(100000, '图标太长'),
   enabled: z.boolean(),
 })
 
@@ -335,7 +336,7 @@ function LinkRow({
       </TableCell>
       <TableCell className="whitespace-normal">
         <span className="flex items-center gap-3">
-          <SiteIcon name={link.name} icon={link.icon} url={link.url} className="size-8 rounded-lg" />
+          <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-8 rounded-lg" />
           <span className="min-w-0">
             <span className="block truncate font-medium">{link.name}</span>
             <span className="block truncate text-xs text-muted-foreground">
@@ -390,7 +391,7 @@ function LinkDialog({
       name: '',
       url: '',
       description: '',
-      icon: '',
+      icon: 'favicon',
       enabled: true,
     },
   })
@@ -404,7 +405,7 @@ function LinkDialog({
             name: editing.name,
             url: editing.url,
             description: editing.description,
-            icon: editing.icon,
+            icon: editing.icon || 'favicon',
             enabled: editing.enabled,
           }
         : {
@@ -412,7 +413,7 @@ function LinkDialog({
             name: '',
             url: '',
             description: '',
-            icon: '',
+            icon: 'favicon',
             enabled: true,
           },
     )
@@ -422,10 +423,15 @@ function LinkDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent
+        className="sm:max-w-lg"
+        onInteractOutside={keepIconPickerOpen}
+        onPointerDownOutside={keepIconPickerOpen}
+        onFocusOutside={keepIconPickerOpen}
+      >
         <DialogHeader>
           <DialogTitle>{editing ? '编辑链接' : '新建链接'}</DialogTitle>
-          <DialogDescription>图标留空时，首页会尝试使用网站自己的图标。</DialogDescription>
+          <DialogDescription>默认使用网站图标。也可以换成 Lucide、表情或自己的图片。</DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={form.handleSubmit(onSubmit)}>
           <Field label="分类" htmlFor="link-category" error={form.formState.errors.categoryId?.message}>
@@ -436,7 +442,7 @@ function LinkDialog({
               <SelectContent>
                 {categories.map((category) => (
                   <SelectItem key={category.id} value={String(category.id)}>
-                    {category.icon} {category.name}
+                    {category.name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -456,13 +462,14 @@ function LinkDialog({
           <Field label="描述" htmlFor="link-description" error={form.formState.errors.description?.message}>
             <Textarea id="link-description" rows={3} {...form.register('description')} />
           </Field>
-          <Field
-            label="图标"
-            htmlFor="link-icon"
-            hint="留空、填 emoji，或填图片地址"
-            error={form.formState.errors.icon?.message}
-          >
-            <Input id="link-icon" {...form.register('icon')} />
+          <Field label="图标" htmlFor="link-icon" error={form.formState.errors.icon?.message}>
+            <IconPicker
+              id="link-icon"
+              value={form.watch('icon')}
+              url={form.watch('url')}
+              allowFavicon
+              onChange={(icon) => form.setValue('icon', icon, { shouldValidate: true })}
+            />
           </Field>
           <div className="flex items-center justify-between rounded-lg border px-3 py-2">
             <span className="text-sm">在首页显示</span>

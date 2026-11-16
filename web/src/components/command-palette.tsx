@@ -49,7 +49,7 @@ export function CommandPalette({
       <CommandList>
         <CommandEmpty>没有匹配的链接</CommandEmpty>
         {categories.map((category) => (
-          <CommandGroup key={category.id} heading={`${category.icon}  ${category.name}`}>
+          <CommandGroup key={category.id} heading={category.name}>
             {category.links.map((link) => (
               <CommandItem
                 key={link.id}

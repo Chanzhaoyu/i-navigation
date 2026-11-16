@@ -14,6 +14,8 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { Field } from '@/components/field'
+import { IconPicker, keepIconPickerOpen } from '@/components/icon-picker'
+import { AppIcon } from '@/components/site-icon'
 import { reorderById, useSortableSensors } from '@/components/sortable'
 import {
   AlertDialog,
@@ -51,7 +53,7 @@ import type { Category } from '@/lib/types'
 
 const schema = z.object({
   name: z.string().trim().min(1, '请填写名称').max(64, '名称最多 64 个字'),
-  icon: z.string().trim().max(64, '图标最多 64 个字'),
+  icon: z.string().trim().max(100000, '图标太长'),
   enabled: z.boolean(),
 })
 
@@ -247,8 +249,10 @@ function CategoryRow({
         </button>
       </TableCell>
       <TableCell>
-        <span className="mr-2">{category.icon || '·'}</span>
-        {category.name}
+        <span className="inline-flex items-center gap-2">
+          <AppIcon name={category.name} icon={category.icon} className="size-7 rounded-lg text-sm" />
+          {category.name}
+        </span>
       </TableCell>
       <TableCell>{category.linkCount}</TableCell>
       <TableCell>
@@ -285,7 +289,7 @@ function CategoryDialog({
 }) {
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { name: '', icon: '', enabled: true },
+    defaultValues: { name: '', icon: 'lucide:folder', enabled: true },
   })
 
   useEffect(() => {
@@ -293,23 +297,32 @@ function CategoryDialog({
     form.reset(
       editing
         ? { name: editing.name, icon: editing.icon, enabled: editing.enabled }
-        : { name: '', icon: '', enabled: true },
+        : { name: '', icon: 'lucide:folder', enabled: true },
     )
   }, [open, editing, form])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onInteractOutside={keepIconPickerOpen}
+        onPointerDownOutside={keepIconPickerOpen}
+        onFocusOutside={keepIconPickerOpen}
+      >
         <DialogHeader>
           <DialogTitle>{editing ? '编辑分类' : '新建分类'}</DialogTitle>
-          <DialogDescription>图标可以是一个符号，比如 ✦。留空也行。</DialogDescription>
+          <DialogDescription>从图标、表情或图片里挑一个。存下来的是 lucide:、emoji: 或 url:。</DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={form.handleSubmit(onSubmit)}>
           <Field label="名称" htmlFor="category-name" error={form.formState.errors.name?.message}>
             <Input id="category-name" aria-invalid={!!form.formState.errors.name} {...form.register('name')} />
           </Field>
-          <Field label="图标" htmlFor="category-icon" hint="一个符号或 emoji" error={form.formState.errors.icon?.message}>
-            <Input id="category-icon" aria-invalid={!!form.formState.errors.icon} {...form.register('icon')} />
+          <Field label="图标" htmlFor="category-icon" error={form.formState.errors.icon?.message}>
+            <IconPicker
+              id="category-icon"
+              value={form.watch('icon')}
+              onChange={(icon) => form.setValue('icon', icon, { shouldValidate: true })}
+            />
           </Field>
           <div className="flex items-center justify-between rounded-lg border px-3 py-2">
             <span className="text-sm">在首页显示</span>

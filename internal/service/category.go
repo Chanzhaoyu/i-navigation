@@ -102,6 +102,7 @@ func (s *CategoryService) ListVisible(viewerID *uint) ([]model.NavCategory, erro
 				Description: link.Description,
 				Icon:        link.Icon,
 				Sort:        link.Sort,
+				OwnerID:     link.OwnerID,
 			})
 		}
 		out = append(out, model.NavCategory{
@@ -121,7 +122,7 @@ func (s *CategoryService) Create(in CategoryInput) (model.CategoryDTO, error) {
 	if err != nil {
 		return model.CategoryDTO{}, err
 	}
-	icon, err := cleanIcon(in.Icon, 64)
+	icon, err := cleanIcon(in.Icon, iconMax)
 	if err != nil {
 		return model.CategoryDTO{}, err
 	}
@@ -170,7 +171,7 @@ func (s *CategoryService) Update(id uint, patch CategoryPatch) (model.CategoryDT
 		updates["name"] = name
 	}
 	if patch.Icon != nil {
-		icon, err := cleanIcon(*patch.Icon, 64)
+		icon, err := cleanIcon(*patch.Icon, iconMax)
 		if err != nil {
 			return model.CategoryDTO{}, err
 		}
@@ -239,6 +240,28 @@ func (s *CategoryService) Reorder(ids []uint) error {
 	})
 }
 
+// ReorderOwned 只重排这个用户自己的分类。公开分类不在这份 id 里。
+func (s *CategoryService) ReorderOwned(userID uint, ids []uint) error {
+	if err := uniqueIDs(ids); err != nil {
+		return err
+	}
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		var count int64
+		if err := tx.Model(&model.Category{}).Where("owner_id = ? AND id IN ?", userID, ids).Count(&count).Error; err != nil {
+			return err
+		}
+		if count != int64(len(ids)) {
+			return ErrNotFound
+		}
+		for i, id := range ids {
+			if err := tx.Model(&model.Category{}).Where("id = ?", id).UpdateColumn("sort", i).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (s *CategoryService) linkCounts() (map[uint]int64, error) {
 	type row struct {
 		CategoryID uint
@@ -281,6 +304,9 @@ func cleanName(raw string, max int) (string, error) {
 	}
 	return name, nil
 }
+
+// iconMax 给 lucide:、emoji:、favicon、url: 和压缩后的 data URL 留位置。
+const iconMax = 100000
 
 func cleanIcon(raw string, max int) (string, error) {
 	icon := strings.TrimSpace(raw)

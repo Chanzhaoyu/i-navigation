@@ -104,7 +104,7 @@ func (s *LinkService) Update(id uint, patch LinkPatch) (model.LinkDTO, error) {
 		updates["description"] = desc
 	}
 	if patch.Icon != nil {
-		icon, err := cleanIcon(*patch.Icon, 1024)
+		icon, err := cleanIcon(*patch.Icon, iconMax)
 		if err != nil {
 			return model.LinkDTO{}, err
 		}
@@ -174,6 +174,28 @@ func (s *LinkService) Reorder(ids []uint) error {
 	})
 }
 
+// ReorderOwned 只重排这个用户自己的链接。
+func (s *LinkService) ReorderOwned(userID uint, ids []uint) error {
+	if err := uniqueIDs(ids); err != nil {
+		return err
+	}
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		var count int64
+		if err := tx.Model(&model.Link{}).Where("owner_id = ? AND id IN ?", userID, ids).Count(&count).Error; err != nil {
+			return err
+		}
+		if count != int64(len(ids)) {
+			return ErrNotFound
+		}
+		for i, id := range ids {
+			if err := tx.Model(&model.Link{}).Where("id = ?", id).UpdateColumn("sort", i).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (s *LinkService) normalizeNew(in LinkInput) (model.Link, model.Category, error) {
 	name, err := cleanName(in.Name, 128)
 	if err != nil {
@@ -187,7 +209,7 @@ func (s *LinkService) normalizeNew(in LinkInput) (model.Link, model.Category, er
 	if utf8.RuneCountInString(desc) > 512 {
 		return model.Link{}, model.Category{}, ErrBadRequest
 	}
-	icon, err := cleanIcon(in.Icon, 1024)
+	icon, err := cleanIcon(in.Icon, iconMax)
 	if err != nil {
 		return model.Link{}, model.Category{}, err
 	}

@@ -17,6 +17,7 @@ func NewTagService(db *gorm.DB) *TagService {
 type TagInput struct {
 	Name    string
 	URL     string
+	Icon    string
 	Enabled *bool
 	OwnerID *uint
 }
@@ -83,6 +84,13 @@ func (s *TagService) Create(in TagInput) (model.Tag, error) {
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
+	icon, err := cleanIcon(in.Icon, iconMax)
+	if err != nil {
+		return model.Tag{}, err
+	}
+	if icon == "" {
+		icon = "favicon"
+	}
 	clause := "owner_id IS NULL"
 	var args []any
 	if in.OwnerID != nil {
@@ -93,14 +101,14 @@ func (s *TagService) Create(in TagInput) (model.Tag, error) {
 	if err != nil {
 		return model.Tag{}, err
 	}
-	tag := model.Tag{Name: name, URL: rawURL, Sort: sort, Enabled: enabled, OwnerID: in.OwnerID}
-	if err := s.db.Select("Name", "URL", "Sort", "Enabled", "OwnerID").Create(&tag).Error; err != nil {
+	tag := model.Tag{Name: name, URL: rawURL, Icon: icon, Sort: sort, Enabled: enabled, OwnerID: in.OwnerID}
+	if err := s.db.Select("Name", "URL", "Icon", "Sort", "Enabled", "OwnerID").Create(&tag).Error; err != nil {
 		return model.Tag{}, err
 	}
 	return tag, nil
 }
 
-func (s *TagService) Update(id uint, ownerID *uint, name, rawURL *string, enabled *bool) (model.Tag, error) {
+func (s *TagService) Update(id uint, ownerID *uint, name, rawURL, icon *string, enabled *bool) (model.Tag, error) {
 	tag, err := s.load(id, ownerID)
 	if err != nil {
 		return model.Tag{}, err
@@ -119,6 +127,16 @@ func (s *TagService) Update(id uint, ownerID *uint, name, rawURL *string, enable
 			return model.Tag{}, err
 		}
 		updates["url"] = parsed
+	}
+	if icon != nil {
+		cleaned, err := cleanIcon(*icon, iconMax)
+		if err != nil {
+			return model.Tag{}, err
+		}
+		if cleaned == "" {
+			cleaned = "favicon"
+		}
+		updates["icon"] = cleaned
 	}
 	if enabled != nil {
 		updates["enabled"] = *enabled

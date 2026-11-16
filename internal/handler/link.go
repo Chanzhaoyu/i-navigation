@@ -22,7 +22,7 @@ type LinkCreateRequest struct {
 	Name        string `json:"name" binding:"required,max=128"`
 	URL         string `json:"url" binding:"required,max=1024"`
 	Description string `json:"description" binding:"max=512"`
-	Icon        string `json:"icon" binding:"max=1024"`
+	Icon        string `json:"icon" binding:"max=100000"`
 	Enabled     *bool  `json:"enabled"`
 }
 
@@ -31,7 +31,7 @@ type LinkUpdateRequest struct {
 	Name        *string `json:"name" binding:"omitempty,max=128"`
 	URL         *string `json:"url" binding:"omitempty,max=1024"`
 	Description *string `json:"description" binding:"omitempty,max=512"`
-	Icon        *string `json:"icon" binding:"omitempty,max=1024"`
+	Icon        *string `json:"icon" binding:"omitempty,max=100000"`
 	Enabled     *bool   `json:"enabled"`
 }
 

@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { CalendarDays, FolderTree, Link2, LogOut, Menu, Settings, Tags } from 'lucide-react'
+import { CalendarDays, FolderTree, Link2, Menu, Settings, Tags } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { ThemeToggle } from '@/components/theme-toggle'
+import { UserMenu } from '@/components/user-menu'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { api, clearToken } from '@/lib/api'
-import { queryClient, queryKeys } from '@/lib/query'
+import { api } from '@/lib/api'
+import { queryKeys } from '@/lib/query'
 
 const items = [
   { to: '/admin/links', label: '链接', icon: Link2 },
@@ -55,12 +56,6 @@ export function AdminLayout() {
   const title =
     items.find((item) => pathname.startsWith(item.to))?.label ?? '管理'
 
-  function logout() {
-    clearToken()
-    queryClient.clear()
-    void navigate({ to: '/admin/login' })
-  }
-
   return (
     <div className="flex min-h-svh bg-background">
       <aside className="hidden w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
@@ -89,10 +84,7 @@ export function AdminLayout() {
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden text-sm text-muted-foreground sm:inline">{me.data?.username}</span>
             <ThemeToggle />
-            <Button variant="ghost" size="sm" onClick={logout}>
-              <LogOut />
-              退出
-            </Button>
+            <UserMenu />
           </div>
         </header>
         <main className="flex-1 p-4 md:p-6">

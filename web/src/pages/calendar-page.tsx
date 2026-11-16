@@ -1,10 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { Solar } from 'lunar-javascript'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { SiteHeader } from '@/components/site-header'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api, getToken } from '@/lib/api'
@@ -85,11 +85,10 @@ export function CalendarPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6">
+    <div>
+      <SiteHeader />
+      <div className="mx-auto max-w-5xl px-4 py-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">
-          返回拾贰
-        </Link>
         <h1 className="font-heading text-3xl">
           {cursor.year} 年 {cursor.month} 月
         </h1>
@@ -146,6 +145,7 @@ export function CalendarPage() {
           <Button type="submit">添加</Button>
         </form>
       )}
+      </div>
     </div>
   )
 }

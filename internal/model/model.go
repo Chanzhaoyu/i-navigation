@@ -34,7 +34,9 @@ type User struct {
 type Category struct {
 	ID   uint   `gorm:"primaryKey" json:"id"`
 	Name string `gorm:"size:64;not null" json:"name"`
-	Icon string `gorm:"size:64" json:"icon"`
+	// 图标是一段带前缀的文本：lucide:github、emoji:✦、favicon、url:https://...
+	// 自定义图片可以是 data URL，不能再用 size:64，否则地址会被截断。
+	Icon string `gorm:"type:text" json:"icon"`
 	Sort int    `gorm:"not null;default:0;index" json:"sort"`
 	// 不要写 default:true。GORM 会把 false 当成「没填」，然后套上默认值，
 	// 创建「关闭的分类」会变成打开。启用与否由 service 显式赋值。
@@ -61,7 +63,7 @@ type Link struct {
 	Name        string    `gorm:"size:128;not null" json:"name"`
 	URL         string    `gorm:"size:1024;not null" json:"url"`
 	Description string    `gorm:"size:512" json:"description"`
-	Icon        string    `gorm:"size:1024" json:"icon"`
+	Icon        string    `gorm:"type:text" json:"icon"`
 	Sort        int       `gorm:"not null;default:0;index" json:"sort"`
 	Enabled     bool      `gorm:"not null" json:"enabled"`
 	CreatedAt   time.Time `json:"createdAt"`

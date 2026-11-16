@@ -234,6 +234,61 @@ func (h *Portal) UpdateMyTag(c *gin.Context) {
 	h.updateTag(c, &user.ID)
 }
 
+func (h *Portal) ReorderMyTags(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	var req ReorderRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+	if err := h.tags.Reorder(req.IDs, &user.ID); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"ids": req.IDs})
+}
+
+func (h *Portal) ReorderMyCategories(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	var req ReorderRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+	if err := h.categories.ReorderOwned(user.ID, req.IDs); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"ids": req.IDs})
+}
+
+func (h *Portal) ReorderMyLinks(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	var req ReorderRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+	if err := h.links.ReorderOwned(user.ID, req.IDs); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"ids": req.IDs})
+}
+
+func (h *Portal) ChangePassword(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	var req struct {
+		Current string `json:"current" binding:"required"`
+		Next    string `json:"next" binding:"required"`
+	}
+	if !bindJSON(c, &req) {
+		return
+	}
+	if err := h.auth.ChangePassword(user.ID, req.Current, req.Next); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"ok": true})
+}
+
 func (h *Portal) DeleteMyTag(c *gin.Context) {
 	user, _ := middleware.CurrentUser(c)
 	id, ok := parseID(c)
@@ -446,6 +501,24 @@ func (h *Portal) CreateMyEvent(c *gin.Context) {
 	response.OK(c, row)
 }
 
+func (h *Portal) UpdateMyEvent(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	in, ok := bindEvent(c)
+	if !ok {
+		return
+	}
+	row, err := h.events.Update(id, &user.ID, in)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, row)
+}
+
 func (h *Portal) DeleteMyEvent(c *gin.Context) {
 	user, _ := middleware.CurrentUser(c)
 	id, ok := parseID(c)
@@ -551,12 +624,13 @@ func (h *Portal) updateTag(c *gin.Context, ownerID *uint) {
 	var req struct {
 		Name    *string `json:"name"`
 		URL     *string `json:"url"`
+		Icon    *string `json:"icon"`
 		Enabled *bool   `json:"enabled"`
 	}
 	if !bindJSON(c, &req) {
 		return
 	}
-	tag, err := h.tags.Update(id, ownerID, req.Name, req.URL, req.Enabled)
+	tag, err := h.tags.Update(id, ownerID, req.Name, req.URL, req.Icon, req.Enabled)
 	if err != nil {
 		writeServiceError(c, err)
 		return
@@ -568,12 +642,13 @@ func bindTag(c *gin.Context) (service.TagInput, bool) {
 	var req struct {
 		Name    string `json:"name" binding:"required"`
 		URL     string `json:"url" binding:"required"`
+		Icon    string `json:"icon"`
 		Enabled *bool  `json:"enabled"`
 	}
 	if !bindJSON(c, &req) {
 		return service.TagInput{}, false
 	}
-	return service.TagInput{Name: req.Name, URL: req.URL, Enabled: req.Enabled}, true
+	return service.TagInput{Name: req.Name, URL: req.URL, Icon: req.Icon, Enabled: req.Enabled}, true
 }
 
 func bindEvent(c *gin.Context) (service.EventInput, bool) {

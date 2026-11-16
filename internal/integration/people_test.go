@@ -109,4 +109,20 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 	if code != 0 || len(quote) == 0 {
 		t.Fatal("quote empty")
 	}
+
+	_, _, data = do(t, engine, http.MethodPost, "/api/me/tags", user.Token, `{"name":"火箭","url":"https://example.org/rocket","icon":"emoji:🚀"}`)
+	var tagged model.Tag
+	mustJSON(t, data, &tagged)
+	if tagged.Icon != "emoji:🚀" {
+		t.Fatalf("icon %q", tagged.Icon)
+	}
+	bad := request(t, engine, http.MethodPut, "/api/me/password", user.Token, `{"current":"nope","next":"secret2"}`)
+	if bad.Code != http.StatusUnauthorized {
+		t.Fatalf("bad password %d %s", bad.Code, bad.Body.String())
+	}
+	do(t, engine, http.MethodPut, "/api/me/password", user.Token, `{"current":"secret1","next":"secret2"}`)
+	relogin := request(t, engine, http.MethodPost, "/api/auth/login", "", `{"username":"ada","password":"secret2"}`)
+	if relogin.Code != http.StatusOK {
+		t.Fatalf("relogin %d %s", relogin.Code, relogin.Body.String())
+	}
 }

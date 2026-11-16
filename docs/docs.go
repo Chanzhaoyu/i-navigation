@@ -600,7 +600,7 @@ const docTemplate = `{
                 },
                 "icon": {
                     "type": "string",
-                    "maxLength": 64
+                    "maxLength": 100000
                 },
                 "name": {
                     "type": "string",
@@ -616,7 +616,7 @@ const docTemplate = `{
                 },
                 "icon": {
                     "type": "string",
-                    "maxLength": 64
+                    "maxLength": 100000
                 },
                 "name": {
                     "type": "string",
@@ -644,7 +644,7 @@ const docTemplate = `{
                 },
                 "icon": {
                     "type": "string",
-                    "maxLength": 1024
+                    "maxLength": 100000
                 },
                 "name": {
                     "type": "string",
@@ -671,7 +671,7 @@ const docTemplate = `{
                 },
                 "icon": {
                     "type": "string",
-                    "maxLength": 1024
+                    "maxLength": 100000
                 },
                 "name": {
                     "type": "string",

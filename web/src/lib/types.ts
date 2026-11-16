@@ -48,6 +48,7 @@ export type PublicLink = {
   description: string
   icon: string
   sort: number
+  ownerId: number | null
 }
 
 export type PublicCategory = {
@@ -64,6 +65,7 @@ export type Tag = {
   ownerId: number | null
   name: string
   url: string
+  icon: string
   sort: number
   enabled: boolean
 }

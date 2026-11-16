@@ -59,6 +59,7 @@ type NavLink struct {
 	Description string `json:"description"`
 	Icon        string `json:"icon"`
 	Sort        int    `json:"sort"`
+	OwnerID     *uint  `json:"ownerId"`
 }
 
 // NavCategory 是公开页的一个分类，里面只有启用的链接。

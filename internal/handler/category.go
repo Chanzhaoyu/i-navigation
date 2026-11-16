@@ -17,13 +17,13 @@ func NewCategoryHandler(categories *service.CategoryService) *CategoryHandler {
 
 type CategoryCreateRequest struct {
 	Name    string `json:"name" binding:"required,max=64"`
-	Icon    string `json:"icon" binding:"max=64"`
+	Icon    string `json:"icon" binding:"max=100000"`
 	Enabled *bool  `json:"enabled"`
 }
 
 type CategoryUpdateRequest struct {
 	Name    *string `json:"name" binding:"omitempty,max=64"`
-	Icon    *string `json:"icon" binding:"omitempty,max=64"`
+	Icon    *string `json:"icon" binding:"omitempty,max=100000"`
 	Enabled *bool   `json:"enabled"`
 }
 

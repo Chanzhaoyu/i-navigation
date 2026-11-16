@@ -31,7 +31,7 @@ func (s *CategoryService) CreateOwned(userID uint, in CategoryInput) (model.Cate
 	if err != nil {
 		return model.CategoryDTO{}, err
 	}
-	icon, err := cleanIcon(in.Icon, 64)
+	icon, err := cleanIcon(in.Icon, iconMax)
 	if err != nil {
 		return model.CategoryDTO{}, err
 	}
@@ -64,7 +64,7 @@ func (s *CategoryService) UpdateOwned(userID, id uint, patch CategoryPatch) (mod
 		updates["name"] = name
 	}
 	if patch.Icon != nil {
-		icon, err := cleanIcon(*patch.Icon, 64)
+		icon, err := cleanIcon(*patch.Icon, iconMax)
 		if err != nil {
 			return model.CategoryDTO{}, err
 		}
@@ -174,7 +174,7 @@ func (s *LinkService) UpdateOwned(userID, id uint, patch LinkPatch) (model.LinkD
 		updates["description"] = *patch.Description
 	}
 	if patch.Icon != nil {
-		icon, err := cleanIcon(*patch.Icon, 1024)
+		icon, err := cleanIcon(*patch.Icon, iconMax)
 		if err != nil {
 			return model.LinkDTO{}, err
 		}

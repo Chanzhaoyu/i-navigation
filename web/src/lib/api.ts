@@ -166,10 +166,10 @@ export const api = {
   adminTags() {
     return request<Tag[]>('/api/admin/tags')
   },
-  createAdminTag(input: { name: string; url: string; enabled?: boolean }) {
+  createAdminTag(input: { name: string; url: string; icon?: string; enabled?: boolean }) {
     return request<Tag>('/api/admin/tags', { method: 'POST', body: JSON.stringify(input) })
   },
-  updateAdminTag(id: number, input: Partial<{ name: string; url: string; enabled: boolean }>) {
+  updateAdminTag(id: number, input: Partial<{ name: string; url: string; icon: string; enabled: boolean }>) {
     return request<Tag>(`/api/admin/tags/${id}`, { method: 'PUT', body: JSON.stringify(input) })
   },
   deleteAdminTag(id: number) {
@@ -178,8 +178,11 @@ export const api = {
   myTags() {
     return request<Tag[]>('/api/me/tags')
   },
-  createMyTag(input: { name: string; url: string; enabled?: boolean }) {
+  createMyTag(input: { name: string; url: string; icon?: string; enabled?: boolean }) {
     return request<Tag>('/api/me/tags', { method: 'POST', body: JSON.stringify(input) })
+  },
+  updateMyTag(id: number, input: Partial<{ name: string; url: string; icon: string; enabled: boolean }>) {
+    return request<Tag>(`/api/me/tags/${id}`, { method: 'PUT', body: JSON.stringify(input) })
   },
   deleteMyTag(id: number) {
     return request<{ id: number }>(`/api/me/tags/${id}`, { method: 'DELETE' })
@@ -190,6 +193,9 @@ export const api = {
   createMyCategory(input: CategoryInput) {
     return request<Category>('/api/me/categories', { method: 'POST', body: JSON.stringify(input) })
   },
+  updateMyCategory(id: number, input: Partial<CategoryInput>) {
+    return request<Category>(`/api/me/categories/${id}`, { method: 'PUT', body: JSON.stringify(input) })
+  },
   deleteMyCategory(id: number) {
     return request<{ id: number }>(`/api/me/categories/${id}`, { method: 'DELETE' })
   },
@@ -198,6 +204,9 @@ export const api = {
   },
   createMyLink(input: LinkInput) {
     return request<LinkRecord>('/api/me/links', { method: 'POST', body: JSON.stringify(input) })
+  },
+  updateMyLink(id: number, input: Partial<LinkInput>) {
+    return request<LinkRecord>(`/api/me/links/${id}`, { method: 'PUT', body: JSON.stringify(input) })
   },
   deleteMyLink(id: number) {
     return request<{ id: number }>(`/api/me/links/${id}`, { method: 'DELETE' })
@@ -229,6 +238,9 @@ export const api = {
   createMyEvent(input: Partial<CalendarEvent> & { title: string; kind: string }) {
     return request<CalendarEvent>('/api/me/events', { method: 'POST', body: JSON.stringify(input) })
   },
+  updateMyEvent(id: number, input: Partial<CalendarEvent> & { title: string; kind: string }) {
+    return request<CalendarEvent>(`/api/me/events/${id}`, { method: 'PUT', body: JSON.stringify(input) })
+  },
   deleteMyEvent(id: number) {
     return request<{ id: number }>(`/api/me/events/${id}`, { method: 'DELETE' })
   },
@@ -252,5 +264,29 @@ export const api = {
   },
   deleteFeed(id: number) {
     return request<{ id: number }>(`/api/admin/feeds/${id}`, { method: 'DELETE' })
+  },
+  changePassword(current: string, next: string) {
+    return request<{ ok: boolean }>('/api/me/password', {
+      method: 'PUT',
+      body: JSON.stringify({ current, next }),
+    })
+  },
+  reorderMyCategories(ids: number[]) {
+    return request<{ ids: number[] }>('/api/me/reorder/categories', {
+      method: 'PUT',
+      body: JSON.stringify({ ids }),
+    })
+  },
+  reorderMyLinks(ids: number[]) {
+    return request<{ ids: number[] }>('/api/me/reorder/links', {
+      method: 'PUT',
+      body: JSON.stringify({ ids }),
+    })
+  },
+  reorderMyTags(ids: number[]) {
+    return request<{ ids: number[] }>('/api/me/reorder/tags', {
+      method: 'PUT',
+      body: JSON.stringify({ ids }),
+    })
   },
 }

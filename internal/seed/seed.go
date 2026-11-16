@@ -204,12 +204,12 @@ func EnsureTags(db *gorm.DB) error {
 		return nil
 	}
 	tags := []model.Tag{
-		{Name: "GitHub", URL: "https://github.com", Sort: 0, Enabled: true},
-		{Name: "MDN", URL: "https://developer.mozilla.org", Sort: 1, Enabled: true},
-		{Name: "Go", URL: "https://go.dev", Sort: 2, Enabled: true},
+		{Name: "GitHub", URL: "https://github.com", Icon: "lucide:github", Sort: 0, Enabled: true},
+		{Name: "MDN", URL: "https://developer.mozilla.org", Icon: "favicon", Sort: 1, Enabled: true},
+		{Name: "Go", URL: "https://go.dev", Icon: "lucide:box", Sort: 2, Enabled: true},
 	}
 	for _, tag := range tags {
-		if err := db.Select("Name", "URL", "Sort", "Enabled", "OwnerID").Create(&tag).Error; err != nil {
+		if err := db.Select("Name", "URL", "Icon", "Sort", "Enabled", "OwnerID").Create(&tag).Error; err != nil {
 			return err
 		}
 	}

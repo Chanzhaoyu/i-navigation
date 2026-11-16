@@ -1,63 +1,91 @@
 import { useState } from 'react'
 
-import { cn } from '@/lib/utils'
+import { lucideIcon } from '@/components/lucide-catalog'
 import { letterTone } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
-type SiteIconProps = {
-  name: string
+export type ParsedIcon =
+  | { kind: 'lucide'; name: string }
+  | { kind: 'emoji'; text: string }
+  | { kind: 'favicon' }
+  | { kind: 'image'; src: string }
+  | { kind: 'empty' }
+
+// 存库格式：lucide:github、emoji:🚀、favicon、url:https://...
+// 旧数据没有前缀：http(s) 和 data: 当图片，其余符号当 emoji。
+export function parseIcon(raw: string | undefined | null): ParsedIcon {
+  const value = (raw ?? '').trim()
+  if (!value || value === 'favicon') return value === 'favicon' ? { kind: 'favicon' } : { kind: 'empty' }
+  if (value.startsWith('lucide:')) return { kind: 'lucide', name: value.slice('lucide:'.length) }
+  if (value.startsWith('emoji:')) return { kind: 'emoji', text: value.slice('emoji:'.length) || '✦' }
+  if (value.startsWith('url:')) return { kind: 'image', src: value.slice('url:'.length) }
+  if (
+    value.startsWith('http://') ||
+    value.startsWith('https://') ||
+    value.startsWith('data:image/') ||
+    value.startsWith('/')
+  ) {
+    return { kind: 'image', src: value }
+  }
+  return { kind: 'emoji', text: value }
+}
+
+export function faviconSrc(url: string) {
+  return `https://www.google.com/s2/favicons?sz=64&domain_url=${encodeURIComponent(url)}`
+}
+
+type AppIconProps = {
+  name?: string
   icon?: string
   url?: string
   className?: string
 }
 
-function isImage(icon: string) {
-  return icon.startsWith('http://') || icon.startsWith('https://') || icon.startsWith('/')
-}
-
-export function SiteIcon({ name, icon = '', url, className }: SiteIconProps) {
+export function AppIcon({ name = '', icon = '', url, className }: AppIconProps) {
+  const parsed = parseIcon(icon)
   const [failed, setFailed] = useState(false)
-  const trimmed = icon.trim()
-  const image = trimmed && isImage(trimmed) ? trimmed : ''
-  const mark = trimmed && !image ? trimmed : ''
-  const favicon =
-    !mark && !image && url
-      ? `https://www.google.com/s2/favicons?sz=64&domain_url=${encodeURIComponent(url)}`
-      : ''
-  const src = image || favicon
+  const box = cn(
+    'grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-secondary text-lg leading-none',
+    className,
+  )
 
-  if (mark) {
+  if (parsed.kind === 'lucide') {
+    const Icon = lucideIcon(parsed.name)
+    if (!Icon) {
+      return (
+        <span className={cn(box, 'text-sm font-semibold', letterTone(name || '?'))}>
+          <Letter name={name} />
+        </span>
+      )
+    }
     return (
-      <span
-        className={cn(
-          'grid size-11 shrink-0 place-items-center rounded-xl bg-secondary text-lg',
-          className,
-        )}
-      >
-        {mark}
+      <span className={box}>
+        <Icon className="size-[58%]" />
       </span>
     )
   }
+
+  if (parsed.kind === 'emoji') {
+    return <span className={box}>{parsed.text}</span>
+  }
+
+  const src =
+    parsed.kind === 'image' ? parsed.src : parsed.kind === 'favicon' || (parsed.kind === 'empty' && url) ? (url ? faviconSrc(url) : '') : ''
 
   if (!src || failed) {
     return (
-      <span
-        className={cn(
-          'grid size-11 shrink-0 place-items-center rounded-xl text-sm font-semibold',
-          letterTone(name),
-          className,
-        )}
-      >
-        {name.slice(0, 1).toUpperCase()}
+      <span className={cn(box, 'text-sm font-semibold', letterTone(name || '?'))}>
+        <Letter name={name} />
       </span>
     )
   }
 
-  return (
-    <img
-      src={src}
-      alt=""
-      className={cn('size-11 shrink-0 rounded-xl bg-secondary object-contain p-2', className)}
-      onError={() => setFailed(true)}
-    />
-  )
+  return <img src={src} alt="" className={cn(box, 'object-contain p-1.5')} onError={() => setFailed(true)} />
 }
+
+function Letter({ name }: { name: string }) {
+  return <>{(name || '?').slice(0, 1).toUpperCase()}</>
+}
+
+// 旧名字。新代码用 AppIcon，渲染规则是同一份。
+export const SiteIcon = AppIcon

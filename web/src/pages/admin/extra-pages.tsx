@@ -2,10 +2,13 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { TagDialog } from '@/pages/me-page'
+import { AppIcon } from '@/components/site-icon'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/api'
+import type { Tag } from '@/lib/types'
 import { queryClient } from '@/lib/query'
 
 export function SettingsPage() {
@@ -82,33 +85,36 @@ export function SettingsPage() {
 
 export function TagsAdminPage() {
   const tags = useQuery({ queryKey: ['admin', 'tags'], queryFn: api.adminTags })
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('https://')
-  const create = useMutation({
-    mutationFn: () => api.createAdminTag({ name, url }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'tags'] })
-      await queryClient.invalidateQueries({ queryKey: ['tags'] })
-    },
-    onError: (error: Error) => toast.error(error.message),
-  })
+  const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState<Tag | null>(null)
   return (
     <div className="mx-auto max-w-3xl space-y-3">
-      <form
-        className="grid gap-2 md:grid-cols-[1fr_1fr_auto]"
-        onSubmit={(event) => {
-          event.preventDefault()
-          create.mutate()
-        }}
-      >
-        <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="标签" />
-        <Input value={url} onChange={(event) => setUrl(event.target.value)} />
-        <Button type="submit">添加公开标签</Button>
-      </form>
+      <div className="flex justify-end">
+        <Button
+          onClick={() => {
+            setEditing(null)
+            setOpen(true)
+          }}
+        >
+          新建公开标签
+        </Button>
+      </div>
       <ul className="rounded-2xl border bg-card text-sm">
         {(tags.data ?? []).map((tag) => (
-          <li key={tag.id} className="flex justify-between border-b px-4 py-2 last:border-0">
+          <li key={tag.id} className="flex items-center gap-2 border-b px-4 py-2 last:border-0">
+            <AppIcon name={tag.name} icon={tag.icon || 'favicon'} url={tag.url} className="size-7 rounded-lg text-sm" />
             <span>{tag.name}</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{tag.url}</span>
+            <button
+              type="button"
+              className="text-sm"
+              onClick={() => {
+                setEditing(tag)
+                setOpen(true)
+              }}
+            >
+              编辑
+            </button>
             <button
               type="button"
               className="text-destructive"
@@ -119,6 +125,7 @@ export function TagsAdminPage() {
           </li>
         ))}
       </ul>
+      <TagDialog open={open} tag={editing} onOpenChange={setOpen} mine={false} />
     </div>
   )
 }

@@ -79,6 +79,25 @@ func (s *AuthService) Register(username, password string) (model.LoginResult, er
 	return model.LoginResult{Token: token, User: dto}, nil
 }
 
+// ChangePassword 先核对当前密码，再写入新的 bcrypt 哈希。
+func (s *AuthService) ChangePassword(id uint, current, next string) error {
+	if len(next) < 6 || len(next) > 128 {
+		return ErrBadRequest
+	}
+	user, err := s.UserByID(id)
+	if err != nil {
+		return err
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(current)); err != nil {
+		return ErrInvalidCredentials
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(next), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return s.db.Model(&user).Update("password_hash", string(hash)).Error
+}
+
 func (s *AuthService) ListUsers() ([]model.UserDTO, error) {
 	var users []model.User
 	if err := s.db.Order("id asc").Find(&users).Error; err != nil {

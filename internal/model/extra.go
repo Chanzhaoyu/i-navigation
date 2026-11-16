@@ -16,6 +16,7 @@ type Tag struct {
 	OwnerID   *uint     `gorm:"index" json:"ownerId"`
 	Name      string    `gorm:"size:32;not null" json:"name"`
 	URL       string    `gorm:"size:1024;not null" json:"url"`
+	Icon      string    `gorm:"type:text" json:"icon"`
 	Sort      int       `gorm:"not null;default:0;index" json:"sort"`
 	Enabled   bool      `gorm:"not null" json:"enabled"`
 	CreatedAt time.Time `json:"createdAt"`
