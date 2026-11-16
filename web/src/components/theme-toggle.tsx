@@ -14,7 +14,7 @@ export function ThemeToggle() {
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="ghost"
       size="icon"
       aria-label={dark ? '切换到浅色' : '切换到深色'}
       onClick={() => setTheme(dark ? 'light' : 'dark')}

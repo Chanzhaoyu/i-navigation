@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { Tag } from '@/lib/types'
 
-export function TagStrip({ tags }: { tags: Tag[] }) {
+export function TagStrip({ tags, bare = false }: { tags: Tag[]; bare?: boolean }) {
   const scroller = useRef<HTMLDivElement>(null)
   const [overflow, setOverflow] = useState(false)
   const publicTags = tags.filter((tag) => tag.ownerId == null)
@@ -31,8 +31,8 @@ export function TagStrip({ tags }: { tags: Tag[] }) {
   if (!tags.length) return null
 
   return (
-    <div className="border-b bg-background/80">
-      <div className="mx-auto flex h-8 max-w-[100rem] items-center gap-2 px-3 md:px-5">
+    <div className={bare ? '' : 'border-b bg-background/80'}>
+      <div className={bare ? 'flex h-8 items-center gap-2' : 'mx-auto flex h-8 max-w-[100rem] items-center gap-2 px-3 md:px-5'}>
         <div ref={scroller} className="flex min-w-0 flex-1 items-center gap-4 overflow-x-auto">
           <TagGroup label="公共" tags={publicTags} />
           {mine.length > 0 && <TagGroup label="我的" tags={mine} />}

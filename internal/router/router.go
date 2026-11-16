@@ -62,6 +62,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	{
 		api.GET("/health", handler.Health)
 		api.GET("/settings/registration", portal.Registration)
+		api.GET("/settings/theme", portal.Theme)
 		api.GET("/quote/today", portal.Quote)
 
 		auth := api.Group("/auth")
@@ -97,6 +98,8 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			me.GET("/events", portal.MyEvents)
 			me.POST("/events", portal.CreateMyEvent)
 			me.DELETE("/events/:id", portal.DeleteMyEvent)
+			me.GET("/preferences", portal.Preferences)
+			me.PUT("/preferences", portal.SavePreferences)
 			me.PUT("/password", portal.ChangePassword)
 			me.PUT("/reorder/categories", portal.ReorderMyCategories)
 			me.PUT("/reorder/links", portal.ReorderMyLinks)
@@ -135,6 +138,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			admin.POST("/users", portal.CreateUser)
 			admin.DELETE("/users/:id", portal.DeleteUser)
 			admin.PUT("/settings/registration", portal.SetRegistration)
+			admin.PUT("/settings/theme", portal.SetTheme)
 
 			admin.GET("/events", portal.AdminEvents)
 			admin.POST("/events", portal.CreateAdminEvent)

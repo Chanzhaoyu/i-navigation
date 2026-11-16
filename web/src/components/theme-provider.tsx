@@ -1,59 +1,111 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
-type Theme = 'light' | 'dark' | 'system'
-type Resolved = 'light' | 'dark'
+import { ThemePanel } from '@/components/theme-panel'
+import { api, getToken } from '@/lib/api'
+import {
+  applyAppearance,
+  defaultAppearance,
+  normalizeAppearance,
+  readStored,
+  resolveMode,
+  writeStored,
+  type Appearance,
+  type ThemeMode,
+} from '@/lib/appearance'
 
 type ThemeContextValue = {
-  theme: Theme
-  resolvedTheme: Resolved
-  setTheme: (theme: Theme) => void
+  appearance: Appearance
+  theme: ThemeMode
+  resolvedTheme: 'light' | 'dark'
+  setTheme: (mode: ThemeMode) => void
+  setAppearance: (patch: Partial<Appearance>) => void
+  openPanel: () => void
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
-function systemTheme(): Resolved {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
-function resolve(theme: Theme): Resolved {
-  return theme === 'system' ? systemTheme() : theme
-}
-
-function apply(theme: Resolved) {
-  document.documentElement.classList.toggle('dark', theme === 'dark')
-}
-
-// 首屏的主题 class 已经由 index.html 里的脚本写好。
-// 这里不再渲染 <script>：React 19 不会执行组件里的 script，还会在控制台报错。
+// 首屏颜色由 index.html 的小脚本先写上。这里同步 React 状态，并在登录后跟服务器对齐。
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const stored = localStorage.getItem('theme')
-    if (stored === 'light' || stored === 'dark' || stored === 'system') return stored
-    return 'system'
-  })
-  const [resolvedTheme, setResolvedTheme] = useState<Resolved>(() => resolve(theme))
+  const stored = readStored()
+  const [appearance, setAppearanceState] = useState<Appearance>(stored?.appearance ?? defaultAppearance)
+  const [panelOpen, setPanelOpen] = useState(false)
+  const source = useRef<'user' | 'site'>(stored?.source ?? 'site')
+  const dirty = useRef(false)
 
   useEffect(() => {
-    const next = resolve(theme)
-    setResolvedTheme(next)
-    apply(next)
-    localStorage.setItem('theme', theme)
-  }, [theme])
+    applyAppearance(appearance)
+    writeStored(appearance, source.current)
+    if (!dirty.current || !getToken()) return
+    const timer = window.setTimeout(() => {
+      void api.savePreferences(appearance).catch(() => {
+        /* 下一轮再试。本地已经记下来了，刷新不会丢。 */
+      })
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [appearance])
 
   useEffect(() => {
-    if (theme !== 'system') return
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = () => {
-      const next = media.matches ? 'dark' : 'light'
-      setResolvedTheme(next)
-      apply(next)
+    let cancel = false
+    async function sync() {
+      if (getToken()) {
+        try {
+          const mine = await api.preferences()
+          if (cancel) return
+          if (mine.saved) {
+            source.current = 'user'
+            setAppearanceState(normalizeAppearance(mine.appearance))
+            return
+          }
+        } catch {
+          return
+        }
+      }
+      if (source.current === 'user') return
+      try {
+        const site = await api.siteTheme()
+        if (cancel) return
+        source.current = 'site'
+        setAppearanceState(normalizeAppearance(site))
+      } catch {
+        /* 站点默认拿不到就继续用本地或内置默认。 */
+      }
     }
+    void sync()
+    return () => {
+      cancel = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (appearance.mode !== 'system') return
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = () => applyAppearance(appearance)
     media.addEventListener('change', onChange)
     return () => media.removeEventListener('change', onChange)
-  }, [theme])
+  }, [appearance])
+
+  function setAppearance(patch: Partial<Appearance>) {
+    dirty.current = true
+    source.current = 'user'
+    setAppearanceState((current) => normalizeAppearance({ ...current, ...patch }))
+  }
 
   return (
-    <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme }}>{children}</ThemeContext.Provider>
+    <ThemeContext.Provider
+      value={{
+        appearance,
+        theme: appearance.mode,
+        resolvedTheme: resolveMode(appearance.mode),
+        setTheme: (mode) => setAppearance({ mode }),
+        setAppearance,
+        openPanel: () => setPanelOpen(true),
+      }}
+    >
+      <div className="theme-backdrop" />
+      <div className="theme-overlay" />
+      {children}
+      <ThemePanel open={panelOpen} onOpenChange={setPanelOpen} />
+    </ThemeContext.Provider>
   )
 }
 

@@ -9,6 +9,7 @@ const (
 )
 
 const SettingRegistration = "registration_enabled"
+const SettingTheme = "theme_default"
 
 // Tag 是顶栏上的短链接，和分类里的书签不是同一张表。
 type Tag struct {
@@ -31,10 +32,11 @@ type HiddenItem struct {
 	ItemID uint   `gorm:"primaryKey"`
 }
 
-// Setting 是一小行一小行的站点开关。现在只用 registration_enabled。
+// Setting 是一小行一小行的站点开关。
+// Value 用 text：外观默认值是一整段 JSON，放不进 255 个字符。
 type Setting struct {
 	Key   string `gorm:"primaryKey;size:64"`
-	Value string `gorm:"size:255;not null"`
+	Value string `gorm:"type:text;not null"`
 }
 
 // DailyQuote 按日期缓存一句文案，避免每次打开首页都打外部接口。

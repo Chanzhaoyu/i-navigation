@@ -1,7 +1,10 @@
 package handler
 
 import (
+	"encoding/json"
+	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/redon-chen/navigation/internal/middleware"
@@ -63,6 +66,59 @@ func (h *Portal) Registration(c *gin.Context) {
 		return
 	}
 	response.OK(c, gin.H{"enabled": enabled})
+}
+
+func (h *Portal) Theme(c *gin.Context) {
+	look, err := h.settings.Theme()
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, look)
+}
+
+func (h *Portal) SetTheme(c *gin.Context) {
+	raw, err := c.GetRawData()
+	if err != nil || !jsonObject(raw) {
+		response.Fail(c, http.StatusBadRequest, "请求参数不合法")
+		return
+	}
+	look, err := h.settings.SetTheme(json.RawMessage(raw))
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, look)
+}
+
+func (h *Portal) Preferences(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	look, saved, err := h.auth.Preferences(user.ID)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"saved": saved, "appearance": look})
+}
+
+func (h *Portal) SavePreferences(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	raw, err := c.GetRawData()
+	if err != nil || !jsonObject(raw) {
+		response.Fail(c, http.StatusBadRequest, "请求参数不合法")
+		return
+	}
+	look, err := h.auth.SavePreferences(user.ID, json.RawMessage(raw))
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, look)
+}
+
+func jsonObject(raw []byte) bool {
+	trimmed := strings.TrimSpace(string(raw))
+	return strings.HasPrefix(trimmed, "{")
 }
 
 func (h *Portal) SetRegistration(c *gin.Context) {

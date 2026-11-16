@@ -1,12 +1,15 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { TagDialog } from '@/pages/me-page'
 import { AppIcon } from '@/components/site-icon'
+import { AppearanceFields } from '@/components/appearance-fields'
+import { useTheme } from '@/components/theme-provider'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { applyAppearance, type Appearance } from '@/lib/appearance'
 import { api } from '@/lib/api'
 import type { Tag } from '@/lib/types'
 import { queryClient } from '@/lib/query'
@@ -36,6 +39,7 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      <SiteThemeSection />
       <section className="flex items-center justify-between rounded-2xl border bg-card p-4">
         <div>
           <h2 className="font-medium">允许自行注册</h2>
@@ -80,6 +84,44 @@ export function SettingsPage() {
         </ul>
       </section>
     </div>
+  )
+}
+
+function SiteThemeSection() {
+  const personal = useTheme()
+  const site = useQuery({ queryKey: ['site-theme'], queryFn: api.siteTheme })
+  const [draft, setDraft] = useState<Appearance | null>(null)
+  useEffect(() => {
+    if (site.data && !draft) setDraft(site.data)
+  }, [site.data, draft])
+  useEffect(() => {
+    if (!draft) return
+    applyAppearance(draft)
+    return () => applyAppearance(personal.appearance)
+  }, [draft, personal.appearance])
+  const save = useMutation({
+    mutationFn: () => api.saveSiteTheme(draft as Appearance),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['site-theme'] })
+      toast.success('已保存站点默认外观')
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+  if (!draft) return null
+  return (
+    <section className="rounded-2xl border bg-card p-4">
+      <h2 className="font-medium">站点默认外观</h2>
+      <p className="mt-1 mb-4 text-sm text-muted-foreground">
+        没有自己保存过外观的访客会看到这份。下面的改动会先出现在当前页面上。
+      </p>
+      <AppearanceFields
+        value={draft}
+        onChange={(patch) => setDraft((current) => (current ? { ...current, ...patch } : current))}
+      />
+      <Button className="mt-4" onClick={() => save.mutate()} disabled={save.isPending}>
+        保存为全站默认
+      </Button>
+    </section>
   )
 }
 

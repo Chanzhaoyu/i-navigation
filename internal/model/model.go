@@ -22,12 +22,15 @@ const (
 type User struct {
 	// uint 是无符号整数。零值是 0，插入前表示「数据库还没分配主键」。
 	// 对比 JS：数字没有 undefined，Go 每个类型都有可用的零值。
-	ID           uint      `gorm:"primaryKey" json:"id"`
-	Username     string    `gorm:"size:64;uniqueIndex;not null" json:"username"`
-	PasswordHash string    `gorm:"size:255;not null" json:"-"` // json:"-"：序列化时丢掉，别把哈希返回给浏览器
-	Role         string    `gorm:"size:16;not null;default:user" json:"role"`
-	CreatedAt    time.Time `json:"createdAt"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	ID           uint   `gorm:"primaryKey" json:"id"`
+	Username     string `gorm:"size:64;uniqueIndex;not null" json:"username"`
+	PasswordHash string `gorm:"size:255;not null" json:"-"` // json:"-"：序列化时丢掉，别把哈希返回给浏览器
+	Role         string `gorm:"size:16;not null;default:user" json:"role"`
+	// Preferences 是这个用户自己的外观。整段 JSON 存在一列里，
+	// 类似 Prisma 的 Json 字段，而不是为每个旋钮单独建列。
+	Preferences string    `gorm:"type:text" json:"-"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
 // Category 是导航分类。Sort 越小越靠前，拖拽排序只改这一列。

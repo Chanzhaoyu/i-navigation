@@ -178,13 +178,16 @@ export function HomePage() {
 
   return (
     <div className="relative min-h-svh">
-      <div className="bg-dots pointer-events-none fixed inset-0 opacity-70" />
-      <div ref={stackRef} className="sticky top-0 z-40 bg-background/90 backdrop-blur-md">
+      <div ref={stackRef} className="sticky top-0 z-40 border-b border-border/70 bg-background/75 backdrop-blur-xl">
         <SiteHeader onSearch={() => palette.setOpen(true)} onTools={() => setToolsOpen(true)} />
-        <TagStrip tags={tags.data ?? []} />
-        <p className="mx-auto h-7 max-w-[100rem] truncate px-3 text-[12px] leading-7 text-muted-foreground md:px-5" title={meta}>
-          {meta}
-        </p>
+        <div className="mx-auto flex h-8 max-w-[100rem] items-center gap-3 px-3 md:px-5">
+          <div className="min-w-0 flex-1">
+            <TagStrip tags={tags.data ?? []} bare />
+          </div>
+          <p className="hidden max-w-[34%] shrink-0 truncate text-xs text-muted-foreground md:block" title={meta}>
+            {meta}
+          </p>
+        </div>
         {ordered.length > 0 && (
           <div className="flex gap-1.5 overflow-x-auto border-t px-3 py-1.5 md:hidden">
             {ordered.map((category) => (
@@ -196,7 +199,7 @@ export function HomePage() {
                 onClick={() => jumpTo(category.id)}
                 className={cn(
                   'inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs',
-                  activeId === category.id ? 'border-primary bg-primary text-primary-foreground' : 'bg-card text-muted-foreground',
+                  activeId === category.id ? 'border-transparent bg-primary/12 text-primary' : 'border-transparent bg-muted/70 text-muted-foreground',
                 )}
               >
                 <AppIcon name={category.name} icon={category.icon} className="size-4 rounded bg-transparent p-0 text-[10px]" />
@@ -229,7 +232,7 @@ export function HomePage() {
               {ordered.length} 个分类 · {linkCount} 个链接
             </p>
             {loggedIn && (
-              <div className="ml-auto flex rounded-full border bg-card p-0.5">
+              <div className="ml-auto flex rounded-full bg-muted p-0.5">
                 {(
                   [
                     ['all', '全部'],
@@ -243,7 +246,7 @@ export function HomePage() {
                     onClick={() => setScope(id)}
                     className={cn(
                       'rounded-full px-2.5 py-0.5 text-xs',
-                      scope === id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground',
+                      scope === id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
                     )}
                   >
                     {label}
@@ -282,14 +285,14 @@ export function HomePage() {
             </div>
           )}
 
-          <div className="space-y-6">
+          <div className="space-y-7">
             {ordered.map((category) => (
               <section
                 key={category.id}
                 id={`cat-${category.id}`}
                 style={{ scrollMarginTop: offset + 8 }}
               >
-                <h2 className="mb-2 flex items-center gap-2 border-b pb-1.5 text-sm font-medium">
+                <h2 className="mb-2.5 flex items-center gap-2 text-base font-semibold tracking-tight">
                   <AppIcon name={category.name} icon={category.icon} className="size-5 rounded-md text-[11px]" />
                   {category.name}
                   {category.ownerId != null && (
@@ -302,14 +305,14 @@ export function HomePage() {
                 {category.links.length === 0 ? (
                   <p className="text-sm text-muted-foreground">这个分类还没有启用的链接。</p>
                 ) : (
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-[1600px]:grid-cols-5">
+                  <div className="nav-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-[1600px]:grid-cols-5">
                     {category.links.map((link) => (
                       <a
                         key={link.id}
                         href={link.url}
                         target="_blank"
                         rel="noreferrer noopener"
-                        className="group flex min-w-0 items-center gap-2.5 rounded-lg border bg-card px-2.5 py-2 transition duration-150 hover:border-primary/50 hover:bg-accent/40"
+                        className="nav-card group flex min-w-0 items-center gap-2.5 rounded-lg px-2.5"
                       >
                         <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-8 rounded-lg text-sm" />
                         <span className="min-w-0">
@@ -321,7 +324,7 @@ export function HomePage() {
                               </Badge>
                             )}
                           </span>
-                          <span className="block truncate text-xs text-muted-foreground">
+                          <span className="block truncate text-[12px] text-muted-foreground">
                             {link.description || hostnameOf(link.url)}
                           </span>
                         </span>
@@ -368,7 +371,7 @@ function SideGroup({
               onClick={() => onJump(category.id)}
               className={cn(
                 'flex h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 text-left text-sm',
-                active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-card hover:text-foreground',
+                active ? 'bg-primary/12 font-medium text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >
               <span className="flex min-w-0 items-center gap-1.5">

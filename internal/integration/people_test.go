@@ -125,4 +125,36 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 	if relogin.Code != http.StatusOK {
 		t.Fatalf("relogin %d %s", relogin.Code, relogin.Body.String())
 	}
+
+	badLook := request(t, engine, http.MethodPut, "/api/me/preferences", user.Token, `{"preset":"rose","accent":"red"}`)
+	if badLook.Code != http.StatusBadRequest {
+		t.Fatalf("bad theme %d %s", badLook.Code, badLook.Body.String())
+	}
+	_, _, data = do(t, engine, http.MethodPut, "/api/me/preferences", user.Token, `{"preset":"rose","mode":"dark","radius":"lg","density":"compact","card":"glass","background":"solid"}`)
+	var saved serviceAppearance
+	mustJSON(t, data, &saved)
+	if saved.Preset != "rose" || saved.Mode != "dark" {
+		t.Fatalf("saved %#v", saved)
+	}
+	_, _, data = do(t, engine, http.MethodGet, "/api/me/preferences", user.Token, "")
+	var minePref struct {
+		Saved      bool              `json:"saved"`
+		Appearance serviceAppearance `json:"appearance"`
+	}
+	mustJSON(t, data, &minePref)
+	if !minePref.Saved || minePref.Appearance.Preset != "rose" {
+		t.Fatalf("prefs %#v", minePref)
+	}
+	do(t, engine, http.MethodPut, "/api/admin/settings/theme", admin.Token, `{"preset":"moss","mode":"system"}`)
+	_, _, data = do(t, engine, http.MethodGet, "/api/settings/theme", "", "")
+	var site serviceAppearance
+	mustJSON(t, data, &site)
+	if site.Preset != "moss" {
+		t.Fatalf("site theme %#v", site)
+	}
+}
+
+type serviceAppearance struct {
+	Preset string `json:"preset"`
+	Mode   string `json:"mode"`
 }

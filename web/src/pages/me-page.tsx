@@ -3,10 +3,11 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { CalendarDays, EyeOff, FolderTree, GripVertical, KeyRound, LayoutDashboard, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
+import { CalendarDays, EyeOff, FolderTree, GripVertical, KeyRound, LayoutDashboard, Palette, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
+import { AppearanceFields } from '@/components/appearance-fields'
 import { IconPicker, keepIconPickerOpen } from '@/components/icon-picker'
 import { reorderById, useSortableSensors } from '@/components/sortable'
 import { AppIcon } from '@/components/site-icon'
@@ -31,7 +32,7 @@ import { queryClient, queryKeys } from '@/lib/query'
 import type { CalendarEvent, Category, LinkRecord, Tag } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-type Section = 'overview' | 'library' | 'tags' | 'events' | 'hidden' | 'account'
+type Section = 'overview' | 'library' | 'tags' | 'events' | 'hidden' | 'appearance' | 'account'
 
 const sections: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: '概览', icon: LayoutDashboard },
@@ -39,6 +40,7 @@ const sections: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
   { id: 'tags', label: '我的标签', icon: Tags },
   { id: 'events', label: '我的日程', icon: CalendarDays },
   { id: 'hidden', label: '隐藏的公共内容', icon: EyeOff },
+  { id: 'appearance', label: '外观', icon: Palette },
   { id: 'account', label: '账号设置', icon: KeyRound },
 ]
 
@@ -95,6 +97,11 @@ export function MePage() {
               {section === 'tags' && <TagsSection />}
               {section === 'events' && <EventsSection />}
               {section === 'hidden' && <HiddenSection />}
+              {section === 'appearance' && (
+                <div className="mx-auto max-w-md">
+                  <AppearanceFields />
+                </div>
+              )}
               {section === 'account' && <AccountSection username={me.data?.username ?? ''} />}
             </>
           )}

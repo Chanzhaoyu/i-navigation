@@ -1,3 +1,4 @@
+import type { Appearance } from '@/lib/appearance'
 import type {
   CalendarEvent,
   CalendarFeed,
@@ -141,6 +142,24 @@ export const api = {
   },
   registration() {
     return request<{ enabled: boolean }>('/api/settings/registration')
+  },
+  siteTheme() {
+    return request<Appearance>('/api/settings/theme')
+  },
+  saveSiteTheme(appearance: Appearance) {
+    return request<Appearance>('/api/admin/settings/theme', {
+      method: 'PUT',
+      body: JSON.stringify(appearance),
+    })
+  },
+  preferences() {
+    return request<{ saved: boolean; appearance: Appearance }>('/api/me/preferences')
+  },
+  savePreferences(appearance: Appearance) {
+    return request<Appearance>('/api/me/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(appearance),
+    })
   },
   setRegistration(enabled: boolean) {
     return request<{ enabled: boolean }>('/api/admin/settings/registration', {

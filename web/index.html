@@ -7,14 +7,38 @@
     <meta name="description" content="拾贰，一个安静的个人导航页。" />
     <title>拾贰</title>
     <script>
+      // 在 React 启动前先把外观写到 <html>，避免先闪默认色再跳到用户的皮肤。
+      // 字段和 web/src/lib/appearance.ts 一致。这里不发请求。
       ;(function () {
         try {
-          var t = localStorage.getItem('theme')
+          var stored = null
+          var raw = localStorage.getItem('nav.appearance')
+          if (raw) stored = JSON.parse(raw).appearance
+          var legacy = localStorage.getItem('theme')
+          var mode = (stored && stored.mode) || legacy || 'system'
           var dark =
-            t === 'dark' ||
-            ((t === null || t === 'system') &&
-              window.matchMedia('(prefers-color-scheme: dark)').matches)
-          if (dark) document.documentElement.classList.add('dark')
+            mode === 'dark' ||
+            (mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          var root = document.documentElement
+          if (dark) root.classList.add('dark')
+          if (!stored) return
+          if (stored.preset) root.dataset.preset = stored.preset
+          if (stored.radius) root.dataset.radius = stored.radius
+          if (stored.density) root.dataset.density = stored.density
+          if (stored.card) root.dataset.card = stored.card
+          if (stored.background) root.dataset.bg = stored.background
+          if (stored.accent && /^#[0-9a-fA-F]{6}$/.test(stored.accent)) {
+            root.dataset.accent = 'custom'
+            root.style.setProperty('--accent-custom', stored.accent)
+            var n = parseInt(stored.accent.slice(1), 16)
+            var luma = (((n >> 16) & 255) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000
+            root.style.setProperty('--accent-foreground-custom', luma > 160 ? '#18181b' : '#ffffff')
+          }
+          if (stored.background === 'image' && stored.backgroundImage) {
+            root.style.setProperty('--bg-image', 'url("' + String(stored.backgroundImage).replace(/"/g, '') + '")')
+            root.style.setProperty('--bg-blur', (stored.backgroundBlur || 0) + 'px')
+            root.style.setProperty('--bg-overlay', String((stored.backgroundOverlay || 0) / 100))
+          }
         } catch (e) {}
       })()
     </script>

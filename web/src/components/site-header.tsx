@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router'
-import { CalendarDays, LayoutGrid, Search } from 'lucide-react'
+import { CalendarDays, LayoutGrid, Palette, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { ThemeToggle } from '@/components/theme-toggle'
+import { useTheme } from '@/components/theme-provider'
 import { UserMenu } from '@/components/user-menu'
 import { Button } from '@/components/ui/button'
 
@@ -22,9 +23,10 @@ export function SiteHeader({
   onTools?: () => void
 }) {
   const mod = useModLabel()
+  const { openPanel } = useTheme()
 
   return (
-    <header className="border-b border-border/80 bg-background/90 backdrop-blur-md">
+    <header className="border-b border-border/70 bg-background/80 backdrop-blur-xl">
       <div className="mx-auto flex h-12 max-w-[100rem] items-center gap-2 px-3 md:px-5">
         <Link to="/" className="font-heading shrink-0 text-xl tracking-tight">
           拾贰
@@ -33,7 +35,7 @@ export function SiteHeader({
           <button
             type="button"
             onClick={onSearch}
-            className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full border bg-card px-3 text-sm text-muted-foreground shadow-sm md:mx-6 md:max-w-xl"
+            className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full bg-muted/80 px-3 text-sm text-muted-foreground md:mx-6 md:max-w-xl"
           >
             <Search className="size-4 shrink-0" />
             <span className="flex-1 truncate text-left">搜索链接</span>
@@ -52,6 +54,9 @@ export function SiteHeader({
             </Button>
           )}
           <ThemeToggle />
+          <Button variant="ghost" size="icon" aria-label="外观" onClick={openPanel}>
+            <Palette />
+          </Button>
           <UserMenu />
         </div>
       </div>
