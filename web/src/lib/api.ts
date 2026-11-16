@@ -227,6 +227,21 @@ export const api = {
   updateMyLink(id: number, input: Partial<LinkInput>) {
     return request<LinkRecord>(`/api/me/links/${id}`, { method: 'PUT', body: JSON.stringify(input) })
   },
+  favorites() {
+    return request<{ ids: number[] }>('/api/me/favorites')
+  },
+  addFavorite(linkId: number) {
+    return request<{ linkId: number }>('/api/me/favorites', {
+      method: 'POST',
+      body: JSON.stringify({ linkId }),
+    })
+  },
+  removeFavorite(linkId: number) {
+    return request<{ linkId: number }>('/api/me/favorites', {
+      method: 'DELETE',
+      body: JSON.stringify({ linkId }),
+    })
+  },
   deleteMyLink(id: number) {
     return request<{ id: number }>(`/api/me/links/${id}`, { method: 'DELETE' })
   },
@@ -268,6 +283,9 @@ export const api = {
   },
   createAdminEvent(input: Partial<CalendarEvent> & { title: string; kind: string }) {
     return request<CalendarEvent>('/api/admin/events', { method: 'POST', body: JSON.stringify(input) })
+  },
+  updateAdminEvent(id: number, input: Partial<CalendarEvent> & { title: string; kind: string }) {
+    return request<CalendarEvent>(`/api/admin/events/${id}`, { method: 'PUT', body: JSON.stringify(input) })
   },
   deleteAdminEvent(id: number) {
     return request<{ id: number }>(`/api/admin/events/${id}`, { method: 'DELETE' })

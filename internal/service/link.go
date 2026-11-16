@@ -272,6 +272,47 @@ func nextSort(db *gorm.DB, modelRef any, query string, args ...any) (int, error)
 	return *maxSort + 1, nil
 }
 
+// ListFavoriteIDs 返回这个用户收藏的链接 id，新的在前。
+func (s *LinkService) ListFavoriteIDs(userID uint) ([]uint, error) {
+	var rows []model.Favorite
+	if err := s.db.Where("user_id = ?", userID).Order("created_at desc").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	ids := make([]uint, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.LinkID)
+	}
+	return ids, nil
+}
+
+// AddFavorite 只能收藏自己看得到的链接：公开的，或自己的。
+func (s *LinkService) AddFavorite(userID, linkID uint) error {
+	var link model.Link
+	err := s.db.First(&link, linkID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if link.OwnerID != nil && *link.OwnerID != userID {
+		return ErrNotFound
+	}
+	row := model.Favorite{UserID: userID, LinkID: linkID}
+	var count int64
+	if err := s.db.Model(&model.Favorite{}).Where("user_id = ? AND link_id = ?", userID, linkID).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	return s.db.Create(&row).Error
+}
+
+func (s *LinkService) RemoveFavorite(userID, linkID uint) error {
+	return s.db.Where("user_id = ? AND link_id = ?", userID, linkID).Delete(&model.Favorite{}).Error
+}
+
 func normalizeURL(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || utf8.RuneCountInString(raw) > 1024 {

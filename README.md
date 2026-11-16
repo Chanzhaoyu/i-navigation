@@ -158,7 +158,7 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 
 没有前缀的旧数据仍然能显示：`http` 开头当图片，其余当表情。
 
-应用按钮打开的工具全是前端组件，登记表在 `web/src/tools/registry.tsx`。每个工具有 `id`、`name`、`icon`、`description` 和一个 `lazy()` 组件。现在有 JSON 转 TypeScript、二维码、URL 编解码、Base64、随机密码、常用正则、计算器。要给某个工具加后端时：在 `internal/router` 加 `/api/tools/<id>`，在 `web/src/lib/api.ts` 加方法，组件里调用它。
+应用中心在 `/apps`，单个工具在 `/apps/<id>`。首页的应用按钮只打开钉住的快捷启动。登记表在 `web/src/tools/registry.tsx`。每个工具有 `id`、`name`、`category`、`icon`、`description` 和一个 `lazy()` 组件。现在有 JSON 转 TypeScript、二维码、URL 编解码、Base64、随机密码、常用正则、计算器。要给某个工具加后端时：在 `internal/router` 加 `/api/tools/<id>`，在 `web/src/lib/api.ts` 加方法，组件里调用它。收藏的链接走 `GET/POST/DELETE /api/me/favorites`。
 
 日历在 `/calendar`。格子里的农历用前端的 `lunar-javascript`（6tail）。生日可以按公历或农历每年重复。节假日订阅默认是 [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn)，地址 `https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master`，同步时再拼 `/2026.json`。`isOffDay: true` 显示「休」，`false` 显示「班」。也可以再加 ICS。`main` 里用 goroutine 每 6 小时拉一次，进程退出时通过 `context` 停掉。这就是 Go 里的 `setInterval`。
 

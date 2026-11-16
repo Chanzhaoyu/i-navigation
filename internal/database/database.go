@@ -76,6 +76,7 @@ func Migrate(db *gorm.DB) error {
 		&model.CalendarEvent{},
 		&model.CalendarFeed{},
 		&model.FeedItem{},
+		&model.Favorite{},
 	); err != nil {
 		return fmt.Errorf("自动迁移: %w", err)
 	}

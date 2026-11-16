@@ -32,6 +32,13 @@ type HiddenItem struct {
 	ItemID uint   `gorm:"primaryKey"`
 }
 
+// Favorite 是用户收藏的一条链接。复合主键等于「这个人收藏了这条」。
+type Favorite struct {
+	UserID    uint `gorm:"primaryKey"`
+	LinkID    uint `gorm:"primaryKey"`
+	CreatedAt time.Time
+}
+
 // Setting 是一小行一小行的站点开关。
 // Value 用 text：外观默认值是一整段 JSON，放不进 255 个字符。
 type Setting struct {

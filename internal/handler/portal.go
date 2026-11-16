@@ -329,6 +329,46 @@ func (h *Portal) ReorderMyLinks(c *gin.Context) {
 	response.OK(c, gin.H{"ids": req.IDs})
 }
 
+func (h *Portal) Favorites(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	ids, err := h.links.ListFavoriteIDs(user.ID)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"ids": ids})
+}
+
+func (h *Portal) AddFavorite(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	var req struct {
+		LinkID uint `json:"linkId" binding:"required"`
+	}
+	if !bindJSON(c, &req) {
+		return
+	}
+	if err := h.links.AddFavorite(user.ID, req.LinkID); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"linkId": req.LinkID})
+}
+
+func (h *Portal) RemoveFavorite(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	var req struct {
+		LinkID uint `json:"linkId" binding:"required"`
+	}
+	if !bindJSON(c, &req) {
+		return
+	}
+	if err := h.links.RemoveFavorite(user.ID, req.LinkID); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"linkId": req.LinkID})
+}
+
 func (h *Portal) ChangePassword(c *gin.Context) {
 	user, _ := middleware.CurrentUser(c)
 	var req struct {
@@ -603,6 +643,23 @@ func (h *Portal) CreateAdminEvent(c *gin.Context) {
 		return
 	}
 	row, err := h.events.Create(in)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, row)
+}
+
+func (h *Portal) UpdateAdminEvent(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	in, ok := bindEvent(c)
+	if !ok {
+		return
+	}
+	row, err := h.events.Update(id, nil, in)
 	if err != nil {
 		writeServiceError(c, err)
 		return

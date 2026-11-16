@@ -152,6 +152,26 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 	if site.Preset != "moss" {
 		t.Fatalf("site theme %#v", site)
 	}
+
+	_, _, data = do(t, engine, http.MethodGet, "/api/me/links", user.Token, "")
+	var mineLinks []model.LinkDTO
+	mustJSON(t, data, &mineLinks)
+	if len(mineLinks) == 0 {
+		t.Fatal("expected a personal link")
+	}
+	do(t, engine, http.MethodPost, "/api/me/favorites", user.Token, `{"linkId":`+id(mineLinks[0].ID)+`}`)
+	_, _, data = do(t, engine, http.MethodGet, "/api/me/favorites", user.Token, "")
+	var favs struct {
+		IDs []uint `json:"ids"`
+	}
+	mustJSON(t, data, &favs)
+	if len(favs.IDs) != 1 || favs.IDs[0] != mineLinks[0].ID {
+		t.Fatalf("favorites %#v", favs)
+	}
+	other := request(t, engine, http.MethodPost, "/api/me/favorites", user.Token, `{"linkId":99999}`)
+	if other.Code != http.StatusNotFound {
+		t.Fatalf("missing link favorite %d", other.Code)
+	}
 }
 
 type serviceAppearance struct {

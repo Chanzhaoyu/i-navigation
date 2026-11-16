@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 
 import { useTheme } from '@/components/theme-provider'
+import { ColorPicker } from '@/components/color-picker'
 import { Input } from '@/components/ui/input'
+import { Slider } from '@/components/ui/slider'
 import {
   accentSwatches,
   presets,
@@ -77,13 +79,7 @@ export function AppearanceFields({
               style={{ background: color }}
             />
           ))}
-          <input
-            type="color"
-            aria-label="自定义强调色"
-            value={look.accent || '#2563eb'}
-            onChange={(event) => update({ accent: event.target.value })}
-            className="size-7 cursor-pointer bg-transparent"
-          />
+          <ColorPicker value={look.accent || '#2563eb'} onChange={(accent) => update({ accent })} />
         </div>
       </Block>
       <Block label="圆角">
@@ -137,26 +133,24 @@ export function AppearanceFields({
               aria-label="背景图片地址"
               onChange={(event) => update({ backgroundImage: event.target.value })}
             />
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              模糊
-              <input
-                type="range"
+            <label className="grid gap-2 text-xs text-muted-foreground">
+              模糊 {look.backgroundBlur}
+              <Slider
                 min={0}
                 max={24}
-                value={look.backgroundBlur}
-                onChange={(event) => update({ backgroundBlur: Number(event.target.value) })}
-                className="flex-1"
+                value={[look.backgroundBlur]}
+                onValueChange={(next) => update({ backgroundBlur: next[0] ?? 0 })}
+                aria-label="背景模糊"
               />
             </label>
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              遮罩
-              <input
-                type="range"
+            <label className="grid gap-2 text-xs text-muted-foreground">
+              遮罩 {look.backgroundOverlay}
+              <Slider
                 min={0}
                 max={90}
-                value={look.backgroundOverlay}
-                onChange={(event) => update({ backgroundOverlay: Number(event.target.value) })}
-                className="flex-1"
+                value={[look.backgroundOverlay]}
+                onValueChange={(next) => update({ backgroundOverlay: next[0] ?? 0 })}
+                aria-label="背景遮罩"
               />
             </label>
           </div>

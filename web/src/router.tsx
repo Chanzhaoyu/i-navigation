@@ -11,6 +11,7 @@ import { AdminLayout } from '@/pages/admin/admin-layout'
 import { CalendarAdminPage, SettingsPage, TagsAdminPage } from '@/pages/admin/extra-pages'
 import { CategoriesPage } from '@/pages/admin/categories-page'
 import { LinksPage } from '@/pages/admin/links-page'
+import { AppsPage } from '@/pages/apps-page'
 import { CalendarPage } from '@/pages/calendar-page'
 import { HomePage } from '@/pages/home-page'
 import { LoginPage } from '@/pages/login-page'
@@ -31,10 +32,27 @@ const indexRoute = createRoute({
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/admin/login',
-  beforeLoad: () => {
-    if (getToken()) throw redirect({ to: '/' })
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } => {
+    const target = typeof search.redirect === 'string' ? search.redirect : ''
+    if (target.startsWith('/') && !target.startsWith('//')) return { redirect: target }
+    return {}
+  },
+  beforeLoad: ({ search }) => {
+    if (getToken()) throw redirect({ to: search.redirect || '/' })
   },
   component: LoginPage,
+})
+
+const appsIndexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/apps',
+  component: AppsPage,
+})
+
+const appsToolRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/apps/$toolId',
+  component: AppsPage,
 })
 
 const calendarRoute = createRoute({
@@ -102,6 +120,8 @@ const calendarAdminRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
+  appsIndexRoute,
+  appsToolRoute,
   calendarRoute,
   meRoute,
   adminRoute.addChildren([

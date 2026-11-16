@@ -1,22 +1,29 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Solar } from 'lunar-javascript'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { CommandPalette, useCommandPalette } from '@/components/command-palette'
+import { LinkCard } from '@/components/link-card'
 import { AppIcon } from '@/components/site-icon'
 import { SiteHeader } from '@/components/site-header'
 import { TagStrip } from '@/components/tag-strip'
 import { ToolsDialog } from '@/components/tools-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Textarea } from '@/components/ui/textarea'
 import { api, getToken } from '@/lib/api'
-import { hostnameOf } from '@/lib/format'
-import { queryKeys } from '@/lib/query'
-import type { PublicCategory } from '@/lib/types'
+import { isHttpUrl } from '@/lib/format'
+import { queryClient, queryKeys } from '@/lib/query'
+import type { PublicCategory, PublicLink } from '@/lib/types'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 
-type Scope = 'all' | 'public' | 'mine'
+type Scope = 'all' | 'public' | 'mine' | 'saved'
+type SortMode = 'default' | 'name'
 
 function greeting(name?: string) {
   const hour = new Date().getHours()
@@ -47,6 +54,10 @@ export function HomePage() {
     queryFn: api.navigation,
   })
   const [scope, setScope] = useState<Scope>('all')
+  const [sortMode, setSortMode] = useState<SortMode>('default')
+  const [editing, setEditing] = useState<(PublicLink & { categoryId: number }) | null>(null)
+  const favorites = useQuery({ queryKey: ['favorites'], queryFn: api.favorites, enabled: loggedIn })
+  const favoriteIds = useMemo(() => new Set(favorites.data?.ids ?? []), [favorites.data])
   const [activeId, setActiveId] = useState<number | null>(null)
   const [offset, setOffset] = useState(96)
   const stackRef = useRef<HTMLDivElement>(null)
@@ -60,12 +71,14 @@ export function HomePage() {
       .map((category) => ({
         ...category,
         links: category.links.filter((link) => {
+          if (scope === 'saved') return favoriteIds.has(link.id)
           if (scope === 'public') return link.ownerId == null
           if (scope === 'mine') return link.ownerId != null
           return true
         }),
       }))
       .filter((category) => {
+        if (scope === 'saved') return category.links.length > 0
         if (scope === 'public') return category.ownerId == null
         if (scope === 'mine') return category.ownerId != null || category.links.length > 0
         return true
@@ -73,7 +86,7 @@ export function HomePage() {
     const mine = prepared.filter((category) => category.ownerId != null)
     const shared = prepared.filter((category) => category.ownerId == null)
     return loggedIn ? [...mine, ...shared] : shared
-  }, [categories, loggedIn, scope])
+  }, [categories, favoriteIds, loggedIn, scope])
   const linkCount = ordered.reduce((sum, category) => sum + category.links.length, 0)
 
   useEffect(() => {
@@ -219,10 +232,23 @@ export function HomePage() {
             aria-label="分类"
           >
             {loggedIn && (
-              <SideGroup label="我的" categories={mineCategories} activeId={activeId} onJump={jumpTo} />
+              <button
+                type="button"
+                onClick={() => setScope(scope === 'saved' ? 'all' : 'saved')}
+                className={cn(
+                  'mb-2 flex h-8 w-full items-center justify-between rounded-md px-2.5 text-left text-sm',
+                  scope === 'saved' ? 'bg-primary/12 font-medium text-primary' : 'text-muted-foreground hover:bg-muted',
+                )}
+              >
+                收藏
+                <span className="text-[11px] tabular-nums opacity-70">{favoriteIds.size}</span>
+              </button>
+            )}
+            {loggedIn && (
+              <SideGroup label="我的" categories={mineCategories} activeId={scope === 'saved' ? null : activeId} onJump={jumpTo} />
             )}
             {loggedIn && mineCategories.length > 0 && publicCategories.length > 0 && <div className="my-2 border-t" />}
-            <SideGroup label="公共" categories={publicCategories} activeId={activeId} onJump={jumpTo} />
+            <SideGroup label="公共" categories={publicCategories} activeId={scope === 'saved' ? null : activeId} onJump={jumpTo} />
           </nav>
         </aside>
 
@@ -231,13 +257,23 @@ export function HomePage() {
             <p className="text-xs text-muted-foreground">
               {ordered.length} 个分类 · {linkCount} 个链接
             </p>
+            <Select value={sortMode} onValueChange={(value) => setSortMode(value as SortMode)}>
+              <SelectTrigger className="ml-auto h-7 w-28" aria-label="排序">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="default">默认排序</SelectItem>
+                <SelectItem value="name">按名称</SelectItem>
+              </SelectContent>
+            </Select>
             {loggedIn && (
-              <div className="ml-auto flex rounded-full bg-muted p-0.5">
+              <div className="flex rounded-full bg-muted p-0.5">
                 {(
                   [
                     ['all', '全部'],
                     ['public', '公共'],
                     ['mine', '我的'],
+                    ['saved', '收藏'],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -306,29 +342,20 @@ export function HomePage() {
                   <p className="text-sm text-muted-foreground">这个分类还没有启用的链接。</p>
                 ) : (
                   <div className="nav-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-[1600px]:grid-cols-5">
-                    {category.links.map((link) => (
-                      <a
+                    {sortedLinks(category.links, sortMode).map((link) => (
+                      <LinkCard
                         key={link.id}
-                        href={link.url}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="nav-card group flex min-w-0 items-center gap-2.5 rounded-lg px-2.5"
-                      >
-                        <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-8 rounded-lg text-sm" />
-                        <span className="min-w-0">
-                          <span className="flex items-center gap-1">
-                            <span className="truncate text-sm font-medium">{link.name}</span>
-                            {link.ownerId != null && category.ownerId == null && (
-                              <Badge variant="outline" className="h-4 px-1 text-[10px]">
-                                我的
-                              </Badge>
-                            )}
-                          </span>
-                          <span className="block truncate text-[12px] text-muted-foreground">
-                            {link.description || hostnameOf(link.url)}
-                          </span>
-                        </span>
-                      </a>
+                        link={link}
+                        favorited={favoriteIds.has(link.id)}
+                        owned={me.data != null && link.ownerId === me.data.id}
+                        onToggleFavorite={() => {
+                          const run = favoriteIds.has(link.id) ? api.removeFavorite(link.id) : api.addFavorite(link.id)
+                          void run
+                            .then(() => queryClient.invalidateQueries({ queryKey: ['favorites'] }))
+                            .catch((error: Error) => toast.error(error.message))
+                        }}
+                        onEdit={() => setEditing({ ...link, categoryId: category.id })}
+                      />
                     ))}
                   </div>
                 )}
@@ -338,9 +365,78 @@ export function HomePage() {
           <div style={{ height: `calc(100vh - ${offset}px)` }} aria-hidden />
         </div>
       </main>
+      <OwnedLinkDialog link={editing} onOpenChange={(open) => !open && setEditing(null)} />
       <CommandPalette open={palette.open} onOpenChange={palette.setOpen} categories={categories} />
       <ToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} />
     </div>
+  )
+}
+
+function sortedLinks<T extends { name: string; sort: number }>(links: T[], sortMode: SortMode) {
+  if (sortMode === 'name') return [...links].sort((a, b) => a.name.localeCompare(b.name, 'zh'))
+  return [...links].sort((a, b) => a.sort - b.sort)
+}
+
+function OwnedLinkDialog({
+  link,
+  onOpenChange,
+}: {
+  link: (PublicLink & { categoryId: number }) | null
+  onOpenChange: (open: boolean) => void
+}) {
+  const [name, setName] = useState('')
+  const [url, setUrl] = useState('')
+  const [description, setDescription] = useState('')
+  useEffect(() => {
+    if (!link) return
+    setName(link.name)
+    setUrl(link.url)
+    setDescription(link.description)
+  }, [link])
+  const save = useMutation({
+    mutationFn: () => {
+      if (!link) throw new Error('没有要编辑的链接')
+      if (!isHttpUrl(url)) throw new Error('请填写以 http:// 或 https:// 开头的链接')
+      return api.updateMyLink(link.id, {
+        categoryId: link.categoryId,
+        name,
+        url,
+        description,
+        icon: link.icon,
+        enabled: true,
+      })
+    },
+    onSuccess: async () => {
+      toast.success('已保存')
+      onOpenChange(false)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+  return (
+    <Dialog open={link != null} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>编辑链接</DialogTitle>
+        </DialogHeader>
+        <form
+          className="grid gap-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            save.mutate()
+          }}
+        >
+          <Input value={name} onChange={(event) => setName(event.target.value)} aria-label="名称" />
+          <Input value={url} onChange={(event) => setUrl(event.target.value)} aria-label="链接" />
+          <Textarea value={description} onChange={(event) => setDescription(event.target.value)} aria-label="描述" rows={2} />
+          <DialogFooter>
+            <Button type="submit" disabled={save.isPending}>
+              保存
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

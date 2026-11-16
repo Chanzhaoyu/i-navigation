@@ -23,6 +23,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
@@ -473,18 +474,18 @@ function LinkDialog({
             save.mutate()
           }}
         >
-          <select
-            className="h-9 rounded-lg border bg-transparent px-2 text-sm"
-            value={categoryId}
-            onChange={(event) => setCategoryId(event.target.value)}
-            aria-label="分类"
-          >
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
+          <Select value={categoryId} onValueChange={setCategoryId}>
+            <SelectTrigger aria-label="分类">
+              <SelectValue placeholder="选择分类" />
+            </SelectTrigger>
+            <SelectContent>
+              {categories.map((category) => (
+                <SelectItem key={category.id} value={String(category.id)}>
+                  {category.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="名称" aria-label="名称" />
           <Input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" aria-label="链接" />
           <Textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={2} placeholder="描述，可空" aria-label="描述" />
@@ -725,15 +726,25 @@ function EventDialog({
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
           <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="标题" aria-label="标题" />
           <div className="grid grid-cols-2 gap-2">
-            <select className="h-9 rounded-lg border bg-transparent px-2 text-sm" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label="类型">
-              <option value="event">日程</option>
-              <option value="todo">待办</option>
-              <option value="birthday">生日</option>
-            </select>
-            <select className="h-9 rounded-lg border bg-transparent px-2 text-sm" value={calendar} onChange={(e) => setCalendar(e.target.value as typeof calendar)} aria-label="历法">
-              <option value="gregorian">公历</option>
-              <option value="lunar">农历</option>
-            </select>
+            <Select value={kind} onValueChange={(value) => setKind(value as typeof kind)}>
+              <SelectTrigger aria-label="类型">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="event">日程</SelectItem>
+                <SelectItem value="todo">待办</SelectItem>
+                <SelectItem value="birthday">生日</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={calendar} onValueChange={(value) => setCalendar(value as typeof calendar)}>
+              <SelectTrigger aria-label="历法">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="gregorian">公历</SelectItem>
+                <SelectItem value="lunar">农历</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           {yearly ? (
             <div className="grid grid-cols-2 gap-2">

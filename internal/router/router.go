@@ -98,6 +98,9 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			me.GET("/events", portal.MyEvents)
 			me.POST("/events", portal.CreateMyEvent)
 			me.DELETE("/events/:id", portal.DeleteMyEvent)
+			me.GET("/favorites", portal.Favorites)
+			me.POST("/favorites", portal.AddFavorite)
+			me.DELETE("/favorites", portal.RemoveFavorite)
 			me.GET("/preferences", portal.Preferences)
 			me.PUT("/preferences", portal.SavePreferences)
 			me.PUT("/password", portal.ChangePassword)
@@ -142,6 +145,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 
 			admin.GET("/events", portal.AdminEvents)
 			admin.POST("/events", portal.CreateAdminEvent)
+			admin.PUT("/events/:id", portal.UpdateAdminEvent)
 			admin.DELETE("/events/:id", portal.DeleteAdminEvent)
 			admin.GET("/feeds", portal.Feeds)
 			admin.POST("/feeds", portal.CreateFeed)
