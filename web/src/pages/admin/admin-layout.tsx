@@ -1,0 +1,95 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { FolderTree, Link2, LogOut, Menu } from 'lucide-react'
+import { useState } from 'react'
+
+import { ThemeToggle } from '@/components/theme-toggle'
+import { Button } from '@/components/ui/button'
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { api, clearToken } from '@/lib/api'
+import { queryClient, queryKeys } from '@/lib/query'
+
+const items = [
+  { to: '/admin/links', label: '链接', icon: Link2 },
+  { to: '/admin/categories', label: '分类', icon: FolderTree },
+] as const
+
+function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <nav className="grid gap-1 px-3">
+      {items.map((item) => (
+        <Link
+          key={item.to}
+          to={item.to}
+          onClick={onNavigate}
+          className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-sidebar-accent-foreground"
+        >
+          <item.icon className="size-4" />
+          {item.label}
+        </Link>
+      ))}
+      <Link
+        to="/"
+        onClick={onNavigate}
+        className="mt-4 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+      >
+        返回首页
+      </Link>
+    </nav>
+  )
+}
+
+export function AdminLayout() {
+  const navigate = useNavigate()
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const [menuOpen, setMenuOpen] = useState(false)
+  const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me })
+  const title = pathname.includes('/categories') ? '分类' : '链接'
+
+  function logout() {
+    clearToken()
+    queryClient.clear()
+    void navigate({ to: '/admin/login' })
+  }
+
+  return (
+    <div className="flex min-h-svh bg-background">
+      <aside className="hidden w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
+        <Link to="/" className="font-heading flex h-16 items-center px-5 text-2xl tracking-tight">
+          拾光
+        </Link>
+        <AdminNav />
+        <p className="mt-auto px-5 py-4 text-xs text-muted-foreground">本地导航</p>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-16 items-center gap-2 border-b px-3 md:px-6">
+          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+            <SheetTrigger asChild>
+              <Button variant="ghost" size="icon" className="md:hidden" aria-label="打开菜单">
+                <Menu />
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="bg-sidebar p-0">
+              <SheetHeader className="px-5 pt-5">
+                <SheetTitle className="font-heading text-2xl">拾光</SheetTitle>
+              </SheetHeader>
+              <AdminNav onNavigate={() => setMenuOpen(false)} />
+            </SheetContent>
+          </Sheet>
+          <h1 className="font-heading text-2xl">{title}</h1>
+          <div className="ml-auto flex items-center gap-2">
+            <span className="hidden text-sm text-muted-foreground sm:inline">{me.data?.username}</span>
+            <ThemeToggle />
+            <Button variant="ghost" size="sm" onClick={logout}>
+              <LogOut />
+              退出
+            </Button>
+          </div>
+        </header>
+        <main className="flex-1 p-4 md:p-6">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,290 @@
+package service
+
+import (
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/redon-chen/navigation/internal/model"
+	"gorm.io/gorm"
+)
+
+// CategoryService 管分类的增删改查和排序。
+// db 字段是指针，多个 service 可以共用同一个连接，不用做成全局变量。
+type CategoryService struct {
+	db *gorm.DB
+}
+
+func NewCategoryService(db *gorm.DB) *CategoryService {
+	return &CategoryService{db: db}
+}
+
+// CategoryInput 是创建分类时服务层要的字段。
+// HTTP 的 JSON 结构留在 handler，service 不 import gin，这样换框架不用改业务。
+// 对比 Express：router 解析 req.body，service 只收一个普通对象。
+type CategoryInput struct {
+	Name string
+	Icon string
+	// *bool 才能区分「JSON 没传 enabled」和「传了 false」。
+	// bool 的零值是 false，如果用值类型，缺省和关闭长得一样。
+	// JS 里你会写 enabled === undefined。Go 里可选值常用指针，nil 表示没传。
+	Enabled *bool
+}
+
+// CategoryPatch 是局部更新。每个字段都是指针，nil 表示这次不改。
+type CategoryPatch struct {
+	Name    *string
+	Icon    *string
+	Enabled *bool
+}
+
+func (s *CategoryService) List() ([]model.CategoryDTO, error) {
+	var cats []model.Category
+	if err := s.db.Order("sort asc, id asc").Find(&cats).Error; err != nil {
+		return nil, err
+	}
+	counts, err := s.linkCounts()
+	if err != nil {
+		return nil, err
+	}
+	// make 的第三个参数是容量。提前分配，append 时少一次扩容。
+	// 用空切片而不是 nil：encoding/json 会把 nil 切片编成 null，空切片才是 []。
+	out := make([]model.CategoryDTO, 0, len(cats))
+	for _, cat := range cats {
+		out = append(out, toCategoryDTO(cat, counts[cat.ID]))
+	}
+	return out, nil
+}
+
+// ListPublic 给首页用：只要启用的分类，以及其中启用的链接，都按 sort 排。
+func (s *CategoryService) ListPublic() ([]model.NavCategory, error) {
+	var cats []model.Category
+	err := s.db.
+		Where("enabled = ?", true).
+		Order("sort asc, id asc").
+		// Preload 相当于 Prisma 的 include: { links: { where, orderBy } }。
+		// 回调里的 db 是关联查询自己的会话，不是外面那个。
+		Preload("Links", func(db *gorm.DB) *gorm.DB {
+			return db.Where("enabled = ?", true).Order("sort asc, id asc")
+		}).
+		Find(&cats).Error
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]model.NavCategory, 0, len(cats))
+	for _, cat := range cats {
+		links := make([]model.NavLink, 0, len(cat.Links))
+		for _, link := range cat.Links {
+			links = append(links, model.NavLink{
+				ID:          link.ID,
+				Name:        link.Name,
+				URL:         link.URL,
+				Description: link.Description,
+				Icon:        link.Icon,
+				Sort:        link.Sort,
+			})
+		}
+		out = append(out, model.NavCategory{
+			ID:    cat.ID,
+			Name:  cat.Name,
+			Icon:  cat.Icon,
+			Sort:  cat.Sort,
+			Links: links,
+		})
+	}
+	return out, nil
+}
+
+func (s *CategoryService) Create(in CategoryInput) (model.CategoryDTO, error) {
+	name, err := cleanName(in.Name, 64)
+	if err != nil {
+		return model.CategoryDTO{}, err
+	}
+	icon, err := cleanIcon(in.Icon, 64)
+	if err != nil {
+		return model.CategoryDTO{}, err
+	}
+	enabled := true
+	if in.Enabled != nil {
+		enabled = *in.Enabled
+	}
+
+	sort, err := nextSort(s.db, &model.Category{}, "1 = 1")
+	if err != nil {
+		return model.CategoryDTO{}, err
+	}
+	cat := model.Category{
+		Name:    name,
+		Icon:    icon,
+		Sort:    sort,
+		Enabled: enabled,
+	}
+	// Select 把零值也写进去。否则 Enabled=false 配上 gorm default:true 时，
+	// GORM 会当成「没填」而用默认值 true。Prisma 的 data: { enabled: false } 没有这个坑。
+	if err := s.db.Select("Name", "Icon", "Sort", "Enabled").Create(&cat).Error; err != nil {
+		return model.CategoryDTO{}, err
+	}
+	return toCategoryDTO(cat, 0), nil
+}
+
+func (s *CategoryService) Update(id uint, patch CategoryPatch) (model.CategoryDTO, error) {
+	var cat model.Category
+	err := s.db.First(&cat, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.CategoryDTO{}, ErrNotFound
+	}
+	if err != nil {
+		return model.CategoryDTO{}, err
+	}
+
+	// 用 map 而不是 struct 做更新。GORM 的 Updates(struct) 会跳过零值，
+	// 于是 enabled=false 会被悄悄丢掉。map 里的 false 会写进数据库。
+	// 这是从 Prisma 转过来时最容易踩的坑：Prisma 的 data: { enabled: false } 一定会写。
+	updates := map[string]any{}
+	if patch.Name != nil {
+		name, err := cleanName(*patch.Name, 64)
+		if err != nil {
+			return model.CategoryDTO{}, err
+		}
+		updates["name"] = name
+	}
+	if patch.Icon != nil {
+		icon, err := cleanIcon(*patch.Icon, 64)
+		if err != nil {
+			return model.CategoryDTO{}, err
+		}
+		updates["icon"] = icon
+	}
+	if patch.Enabled != nil {
+		updates["enabled"] = *patch.Enabled
+	}
+	if len(updates) > 0 {
+		if err := s.db.Model(&cat).Updates(updates).Error; err != nil {
+			return model.CategoryDTO{}, err
+		}
+	}
+	if err := s.db.First(&cat, id).Error; err != nil {
+		return model.CategoryDTO{}, err
+	}
+	counts, err := s.linkCounts()
+	if err != nil {
+		return model.CategoryDTO{}, err
+	}
+	return toCategoryDTO(cat, counts[cat.ID]), nil
+}
+
+// Delete 删分类，并显式删掉它的链接。
+// 表上还有 ON DELETE CASCADE，这里再删一次是为了：即使某次连接没打开 foreign_keys，行为也不变。
+func (s *CategoryService) Delete(id uint) error {
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		// Transaction 的回调如果返回 error，GORM 会回滚，相当于 prisma.$transaction。
+		// 不需要手动 BEGIN/COMMIT。
+		var cat model.Category
+		err := tx.First(&cat, id).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if err := tx.Where("category_id = ?", id).Delete(&model.Link{}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&cat).Error
+	})
+}
+
+// Reorder 按传入的 id 顺序重写 sort，从 0 开始。拖拽结束后前端把整列 id 发过来。
+func (s *CategoryService) Reorder(ids []uint) error {
+	if err := uniqueIDs(ids); err != nil {
+		return err
+	}
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		var count int64
+		// IN ? 会展开成占位符，不要自己拼 SQL 字符串。和 Prisma 的 { id: { in: ids } } 一样。
+		if err := tx.Model(&model.Category{}).Where("id IN ?", ids).Count(&count).Error; err != nil {
+			return err
+		}
+		if count != int64(len(ids)) {
+			return ErrNotFound
+		}
+		for i, id := range ids {
+			// UpdateColumn 会写入 0。普通 Updates(struct) 会把 0 当成空值跳过，排序第一项就会丢。
+			if err := tx.Model(&model.Category{}).Where("id = ?", id).UpdateColumn("sort", i).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (s *CategoryService) linkCounts() (map[uint]int64, error) {
+	type row struct {
+		CategoryID uint
+		Cnt        int64
+	}
+	var rows []row
+	err := s.db.Model(&model.Link{}).
+		Select("category_id, COUNT(*) as cnt").
+		Group("category_id").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uint]int64, len(rows))
+	for _, row := range rows {
+		out[row.CategoryID] = row.Cnt
+	}
+	return out, nil
+}
+
+func toCategoryDTO(cat model.Category, count int64) model.CategoryDTO {
+	return model.CategoryDTO{
+		ID:        cat.ID,
+		Name:      cat.Name,
+		Icon:      cat.Icon,
+		Sort:      cat.Sort,
+		Enabled:   cat.Enabled,
+		LinkCount: count,
+		CreatedAt: cat.CreatedAt,
+		UpdatedAt: cat.UpdatedAt,
+	}
+}
+
+func cleanName(raw string, max int) (string, error) {
+	name := strings.TrimSpace(raw)
+	if name == "" || utf8.RuneCountInString(name) > max {
+		return "", ErrBadRequest
+	}
+	return name, nil
+}
+
+func cleanIcon(raw string, max int) (string, error) {
+	icon := strings.TrimSpace(raw)
+	// len(string) 是字节数。中文一个字通常 3 个字节，用 RuneCount 才是「字符数」，
+	// 接近 JS 里 Array.from(str).length。
+	if utf8.RuneCountInString(icon) > max {
+		return "", ErrBadRequest
+	}
+	return icon, nil
+}
+
+func uniqueIDs(ids []uint) error {
+	if len(ids) == 0 {
+		return ErrBadRequest
+	}
+	// map[uint]struct{} 是集合。struct{} 不占空间，比 map[uint]bool 更常见。
+	// JS 里同样的东西是 new Set()。
+	seen := make(map[uint]struct{}, len(ids))
+	for _, id := range ids {
+		if id == 0 {
+			return ErrBadRequest
+		}
+		if _, ok := seen[id]; ok {
+			return ErrBadRequest
+		}
+		seen[id] = struct{}{}
+	}
+	return nil
+}

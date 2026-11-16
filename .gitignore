@@ -1,0 +1,28 @@
+.DS_Store
+
+# Go
+bin/
+*.exe
+*.test
+coverage.out
+
+# 本地数据库
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# 环境变量
+.env
+.env.local
+
+# 前端
+web/node_modules/
+web/dist/
+
+# Vite 构建进嵌入目录的哈希资源。占位 index.html 仍提交，保证没装 Node 时 go build 也能过。
+internal/static/dist/assets/
+
+# 编辑器
+.idea/
+.vscode/

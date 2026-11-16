@@ -1,0 +1,30 @@
+export function isHttpUrl(value: string) {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+export function hostnameOf(value: string) {
+  try {
+    return new URL(value).hostname.replace(/^www\./, '')
+  } catch {
+    return value
+  }
+}
+
+const tones = [
+  'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100',
+  'bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100',
+  'bg-sky-100 text-sky-950 dark:bg-sky-950 dark:text-sky-100',
+  'bg-rose-100 text-rose-950 dark:bg-rose-950 dark:text-rose-100',
+  'bg-violet-100 text-violet-950 dark:bg-violet-950 dark:text-violet-100',
+]
+
+export function letterTone(name: string) {
+  let hash = 0
+  for (const char of name) hash = (hash + char.charCodeAt(0)) % tones.length
+  return tones[hash] ?? tones[0]
+}

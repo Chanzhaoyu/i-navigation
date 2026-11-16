@@ -1,0 +1,8 @@
+.git
+.idea
+.vscode
+bin
+data
+*.db
+web/node_modules
+internal/static/dist/assets

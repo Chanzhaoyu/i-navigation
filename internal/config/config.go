@@ -1,0 +1,90 @@
+// Package config 读取进程配置。
+//
+// 对比 Node：这里没有 dotenv 的魔法注入，也没有把配置散落在 process.env 各处。
+// Load 在启动时读一次环境变量（可选地先加载项目根目录的 .env），装进一个普通 struct。
+// 之后函数通过参数拿到 *Config，而不是随时 process.env.XXX。依赖显式传递，测试也好做。
+package config
+
+import (
+	"log/slog"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/joho/godotenv"
+)
+
+// Config 是整个进程的配置。字段全是值，读出来就不会再被外面改掉（调用方拿到的是指针，约定只读）。
+type Config struct {
+	// Port 不带冒号，例如 "8791"。监听地址在 main 里拼成 ":8791"。
+	Port           string
+	Env            string
+	DatabasePath   string
+	JWTSecret      string
+	JWTExpireHours int
+	AdminUsername  string
+	AdminPassword  string
+	CORSOrigins    []string
+}
+
+// Load 读取配置。没有 .env 文件不是错误：生产环境通常直接注入环境变量，和 Node 一样。
+func Load() *Config {
+	// godotenv.Load 默认读当前工作目录的 .env。文件不存在时返回错误，这里故意忽略。
+	_ = godotenv.Load()
+
+	cfg := &Config{
+		Port:           getenv("APP_PORT", "8791"),
+		Env:            getenv("APP_ENV", "development"),
+		DatabasePath:   getenv("DATABASE_PATH", "data/nav.db"),
+		JWTSecret:      getenv("JWT_SECRET", "dev-only-change-me"),
+		JWTExpireHours: getenvInt("JWT_EXPIRE_HOURS", 72),
+		AdminUsername:  getenv("ADMIN_USERNAME", "admin"),
+		AdminPassword:  getenv("ADMIN_PASSWORD", "admin123"),
+		CORSOrigins: splitCSV(getenv(
+			"CORS_ORIGINS",
+			"http://localhost:4317,http://127.0.0.1:4317",
+		)),
+	}
+
+	if cfg.JWTSecret == "dev-only-change-me" {
+		slog.Warn("JWT_SECRET 还是示例值，部署前一定要换成足够长的随机串")
+	}
+	if cfg.JWTExpireHours <= 0 {
+		cfg.JWTExpireHours = 72
+	}
+	return cfg
+}
+
+// getenv 等价于 process.env[key] || fallback。
+// Go 的 os.Getenv 在变量不存在时返回空字符串，不会返回 undefined。
+func getenv(key, fallback string) string {
+	if v, ok := os.LookupEnv(key); ok && strings.TrimSpace(v) != "" {
+		return strings.TrimSpace(v)
+	}
+	return fallback
+}
+
+func getenvInt(key string, fallback int) int {
+	raw := getenv(key, "")
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		slog.Warn("环境变量不是整数，已使用默认值", "key", key, "value", raw, "default", fallback)
+		return fallback
+	}
+	return n
+}
+
+func splitCSV(raw string) []string {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}

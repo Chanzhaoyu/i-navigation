@@ -1,0 +1,472 @@
+basePath: /
+definitions:
+  handler.CategoryCreateRequest:
+    properties:
+      enabled:
+        type: boolean
+      icon:
+        maxLength: 64
+        type: string
+      name:
+        maxLength: 64
+        type: string
+    required:
+    - name
+    type: object
+  handler.CategoryUpdateRequest:
+    properties:
+      enabled:
+        type: boolean
+      icon:
+        maxLength: 64
+        type: string
+      name:
+        maxLength: 64
+        type: string
+    type: object
+  handler.LinkCreateRequest:
+    properties:
+      categoryId:
+        type: integer
+      description:
+        maxLength: 512
+        type: string
+      enabled:
+        type: boolean
+      icon:
+        maxLength: 1024
+        type: string
+      name:
+        maxLength: 128
+        type: string
+      url:
+        maxLength: 1024
+        type: string
+    required:
+    - categoryId
+    - name
+    - url
+    type: object
+  handler.LinkUpdateRequest:
+    properties:
+      categoryId:
+        type: integer
+      description:
+        maxLength: 512
+        type: string
+      enabled:
+        type: boolean
+      icon:
+        maxLength: 1024
+        type: string
+      name:
+        maxLength: 128
+        type: string
+      url:
+        maxLength: 1024
+        type: string
+    type: object
+  handler.LoginRequest:
+    properties:
+      password:
+        maxLength: 128
+        minLength: 1
+        type: string
+      username:
+        maxLength: 64
+        minLength: 1
+        type: string
+    required:
+    - password
+    - username
+    type: object
+  handler.ReorderRequest:
+    properties:
+      ids:
+        items:
+          type: integer
+        minItems: 1
+        type: array
+    required:
+    - ids
+    type: object
+  response.Envelope:
+    properties:
+      code:
+        type: integer
+      data: {}
+      message:
+        type: string
+    type: object
+host: localhost:8791
+info:
+  contact: {}
+  description: 个人书签导航。GET /api/navigation 公开可读；/api/admin 下的接口需要登录后拿到的 JWT。
+  title: 拾光导航 API
+  version: "1.0"
+paths:
+  /api/admin/categories:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 分类列表
+      tags:
+      - admin-categories
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 分类
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.CategoryCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 新建分类
+      tags:
+      - admin-categories
+  /api/admin/categories/{id}:
+    delete:
+      parameters:
+      - description: 分类 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 删除分类
+      tags:
+      - admin-categories
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 分类 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 要改的字段
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.CategoryUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 更新分类
+      tags:
+      - admin-categories
+  /api/admin/links:
+    get:
+      parameters:
+      - description: 按分类过滤
+        in: query
+        name: categoryId
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 链接列表
+      tags:
+      - admin-links
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 链接
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.LinkCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 新建链接
+      tags:
+      - admin-links
+  /api/admin/links/{id}:
+    delete:
+      parameters:
+      - description: 链接 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 删除链接
+      tags:
+      - admin-links
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 链接 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 要改的字段
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.LinkUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 更新链接
+      tags:
+      - admin-links
+  /api/admin/reorder/categories:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 新顺序
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.ReorderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 分类排序
+      tags:
+      - admin-categories
+  /api/admin/reorder/links:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 新顺序
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.ReorderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 链接排序
+      tags:
+      - admin-links
+  /api/auth/login:
+    post:
+      consumes:
+      - application/json
+      description: 用用户名和密码换 JWT。没有公开注册接口。
+      parameters:
+      - description: 凭证
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      summary: 管理员登录
+      tags:
+      - auth
+  /api/auth/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 当前用户
+      tags:
+      - auth
+  /api/navigation:
+    get:
+      description: 首页用。只包含 enabled 的分类和链接，按 sort 升序。
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      summary: 公开导航
+      tags:
+      - navigation
+securityDefinitions:
+  BearerAuth:
+    description: 值为 "Bearer {token}"，token 来自 POST /api/auth/login。
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

@@ -1,3 +1,291 @@
-# New repo
+# 拾光
 
-This repo was created by a Cursor cloud agent.
+一个个人导航站：首页按分类展示书签，管理员登录后可以增删改、开关、拖拽排序。
+
+这是从零重写的全栈项目，只保留导航这一块。旧的 Next.js 应用只作功能参考，没有数据迁移，也没有接口兼容。后端是 Go，前端是 Vite + React。生产环境把前端构建结果嵌进 Go 二进制，一个进程同时提供 API 和页面。
+
+代码按「Node 开发者第一次写 Go」来组织：分层直白，少抽象，关键处用中文注释对照 Express / Prisma。建议边读边自己再写一遍，不要只是把仓库跑起来。
+
+## 技术栈
+
+**后端**
+
+- Go 1.27（`go.mod` 写的是 `go 1.27.4`，和本机 `go1.27.4` 对齐）
+- [Gin](https://gin-gonic.com/docs/)：HTTP 路由，角色接近 Express
+- [GORM](https://gorm.io/docs/) + [github.com/glebarez/sqlite](https://github.com/glebarez/sqlite)：SQLite，纯 Go 驱动，**不需要 CGO，也不需要 gcc**。Apple Silicon 上可以直接 `CGO_ENABLED=0 go build`
+- JWT（`github.com/golang-jwt/jwt/v5`）+ bcrypt（`golang.org/x/crypto/bcrypt`）
+- 配置来自环境变量，本地可用 `.env`（`github.com/joho/godotenv`）
+- OpenAPI：`swag` 根据注释生成 `docs/`，界面在 `/swagger/index.html`
+
+**前端**
+
+- Vite、React、TypeScript
+- Tailwind CSS v4、[shadcn/ui](https://ui.shadcn.com)（Radix Nova）
+- TanStack Router、TanStack Query
+- lucide-react、dnd-kit、react-hook-form、zod
+- 深色模式（`next-themes`，给 `<html>` 加 `dark` class）
+
+API 客户端是手写的，在 `web/src/lib/api.ts`。没有用 orval：接口很少，类型和 `fetch` 放在一起，对照 Go 的 handler 更容易读。规格仍在 `docs/swagger.json`，以后想生成客户端可以从这里接 orval。
+
+## 目录
+
+```
+cmd/server/main.go          程序入口。只负责读配置、打开数据库、启动 HTTP
+internal/config             环境变量 → Config 结构体
+internal/database           打开 SQLite、AutoMigrate
+internal/model              表结构（User / Category / Link）和返回给前端的 DTO
+internal/seed               第一次启动时创建管理员和示例导航
+internal/service            业务：登录、分类、链接。不 import gin
+internal/handler            读 JSON、调 service、写统一响应
+internal/middleware         访问日志、JWT
+internal/router             组装路由。相当于 Express 的 app.use
+internal/response           {"code","message","data"}
+internal/static             go:embed 前端产物，并做 SPA 回退
+internal/integration        用 httptest 打完整条 API（登录、CRUD、排序、级联删除）
+docs                        swag 生成的 OpenAPI，会编译进二进制
+web                         Vite + React
+```
+
+`internal/` 是 Go 的硬性边界：本模块以外的代码不能 import 它，不是约定，是编译错误。
+
+## macOS 快速开始
+
+本机是 darwin/arm64。Go 用 1.27 或更新即可（仓库按 1.27.4 写）。
+
+安装 Go（二选一）：
+
+```bash
+brew install go
+# 或从 https://go.dev/dl/ 下载 pkg
+go version
+```
+
+安装 pnpm（需要 Node 22 左右）：
+
+```bash
+corepack enable
+corepack prepare pnpm@10.33.4 --activate
+```
+
+拉起开发环境。开两个终端，都在仓库根目录：
+
+```bash
+cp .env.example .env   # 可选。不复制也能跑，用下面的默认值
+go run ./cmd/server
+```
+
+```bash
+cd web
+pnpm install
+pnpm dev
+```
+
+或者一条命令同时起两边：`make dev`。
+
+- 页面：<http://127.0.0.1:4317>
+- API：<http://127.0.0.1:8791>
+- Swagger：<http://127.0.0.1:8791/swagger/index.html>
+
+Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同源 `/api/...`。
+
+默认管理员（只在用户表为空时创建一次，改 `.env` 不会重置已有密码）：
+
+| 变量 | 默认 |
+| --- | --- |
+| 用户名 | `admin` |
+| 密码 | `admin123` |
+
+分类表为空时会写入一组示例链接（日常、前端、Go、设计、阅读）。已有数据就不会再写。
+
+## 环境变量
+
+见 `.env.example`。
+
+| 变量 | 默认 | 作用 |
+| --- | --- | --- |
+| `APP_PORT` | `8791` | HTTP 端口 |
+| `APP_ENV` | `development` | `production` 时关掉 Gin 调试输出，SQL 只打警告 |
+| `DATABASE_PATH` | `data/nav.db` | SQLite 文件。目录不存在会创建 |
+| `JWT_SECRET` | `dev-only-change-me` | 签名密钥。部署前换成一段长随机串 |
+| `JWT_EXPIRE_HOURS` | `72` | token 有效期 |
+| `ADMIN_USERNAME` | `admin` | 初始管理员，仅首次 |
+| `ADMIN_PASSWORD` | `admin123` | 初始密码，仅首次 |
+| `CORS_ORIGINS` | Vite 的两个本地源 | 逗号分隔。生产环境同源，可以不改 |
+
+没有公开注册接口。
+
+## API
+
+成功一律 HTTP 200，正文：
+
+```json
+{ "code": 0, "message": "ok", "data": {} }
+```
+
+失败时 `code` 等于 HTTP 状态，`data` 为 `null`，例如 401 `未登录或登录已过期`。
+
+| 方法 | 路径 | 谁能调 |
+| --- | --- | --- |
+| POST | `/api/auth/login` | 公开。body：`{username, password}`，返回 `{token, user}` |
+| GET | `/api/auth/me` | 登录 |
+| GET | `/api/navigation` | 公开。只含启用的分类和其中启用的链接，按 `sort` 升序 |
+| GET/POST | `/api/admin/categories` | 登录 |
+| PUT/DELETE | `/api/admin/categories/:id` | 登录。PUT 是局部更新，可以只传 `{"enabled": false}` |
+| GET/POST | `/api/admin/links` | 登录。列表可用 `?categoryId=` |
+| PUT/DELETE | `/api/admin/links/:id` | 登录 |
+| PUT | `/api/admin/reorder/categories` | 登录。body：`{"ids":[3,1,2]}` |
+| PUT | `/api/admin/reorder/links` | 登录。同分类内的新顺序 |
+
+排序没有放在 `/categories/reorder`。Gin 用的 httprouter 不允许同一层同时有 `/categories/:id` 和 `/categories/reorder`，进程会在启动时 panic。
+
+删除分类会删掉它的链接：service 里显式删，表上也有 `ON DELETE CASCADE`（SQLite 还要打开 `PRAGMA foreign_keys`，见 `internal/database`）。
+
+管理接口带请求头 `Authorization: Bearer <token>`。
+
+## 构建和部署
+
+```bash
+make test     # Go 集成测试
+make vet
+make swagger  # 改了 handler 注释之后重生成 docs/
+make build    # pnpm build + 把页面嵌进 bin/navigation
+make run      # 构建并启动
+```
+
+`make build` 把前端写到 `internal/static/dist`，再 `go build`。`go:embed` 在编译时把这个目录打进二进制。仓库里的 `internal/static/dist/index.html` 只是占位页，这样没装 Node 时 `go build` 也能通过；要页面就先 `make build`。
+
+Docker（多阶段：Node 构建前端，Go 编译，最终镜像只有一个二进制）：
+
+```bash
+docker build -t navigation .
+docker run --rm -p 8080:8080 \
+  -v nav-data:/data \
+  -e JWT_SECRET="$(openssl rand -hex 32)" \
+  -e ADMIN_PASSWORD='换成你的密码' \
+  navigation
+```
+
+容器里数据库在 `/data/nav.db`，端口 8080。镜像以非 root 用户运行。SQLite 是纯 Go 实现，所以构建阶段 `CGO_ENABLED=0`。
+
+刷新 `/admin/links` 不会 404：找不到静态文件时回退到 `index.html`，由前端路由接手。`/api` 仍然返回 JSON 404。
+
+## Go 上手指南 / 学习路线
+
+下面假设你写过 Node（Express 或 Koa、Prisma），没怎么写过 Go。先跑通 `go run`，再按这个顺序读，比从语法书第一章开始快。
+
+### 建议阅读顺序
+
+1. `go.mod`  
+   这是依赖清单，接近 `package.json`，但没有 `node_modules` 查找算法。`module` 那一行是所有 import 的前缀。`require` 是直接依赖，下面带 `// indirect` 的是传递依赖，类似锁文件里你没直接 import 的包。版本在 `go.sum` 里锁定。
+
+2. `cmd/server/main.go`  
+   只有 `package main` 且有 `func main()` 的目录能变成可执行文件。其他包都是库。启动顺序：读配置 → 打开数据库 → 迁移 → 种子数据 → 组装路由 → 监听。收到 Ctrl+C 后 `Shutdown`，对应 Node 的 `server.close()`。文件顶部的 `@title` 注释是给 swag 的，不是运行时逻辑。
+
+3. `internal/config/config.go`  
+   启动时读一次环境变量，装进结构体，后面通过参数传递。不要在业务里到处 `os.Getenv`，那和到处读 `process.env` 一样难测。
+
+4. `internal/model/model.go` 和 `dto.go`  
+   表是你写的 struct，不是 Prisma schema 生成的类型。反引号里的 `` `gorm:"..." json:"..."` `` 叫 struct tag，只是字符串，库用反射读。大写字段才能被别的包和 `encoding/json` 看到，相当于 export。`json:"-"` 用来丢掉密码哈希。
+
+5. `internal/database/database.go`  
+   `AutoMigrate` 接近 `prisma db push`：缺表缺列就补上，不删除旧列，也没有迁移历史。连接池设成 1，因为 SQLite 写锁和 `better-sqlite3` 的单连接习惯更接近。
+
+6. `internal/seed/seed.go`  
+   用户表空才创建管理员，分类表空才写示例。重启不会覆盖你改过的数据，也不会把密码重置回环境变量。
+
+7. `internal/service/errors.go`，然后 `auth.go`、`category.go`、`link.go`  
+   业务失败用 `return err`，不用 throw。`errors.Is` 判断是哪一种。GORM 的 `Updates(struct)` 会跳过零值，所以 `enabled: false` 必须用 map 写，这是从 Prisma 过来最容易踩的坑。注释里写了。
+
+8. `internal/middleware/jwt.go`  
+   对照 Express 中间件看。`c.Next()` 是 `next()`，`c.Abort()` 之后还要 `return`，否则函数会继续跑。这是 Gin 新手最常见的 bug。
+
+9. `internal/handler`  
+   只做 HTTP：绑定 JSON、调 service、写成统一响应。`binding` 标签接近 zod。
+
+10. `internal/router/router.go`  
+    `Group` 就是 `express.Router()`。JWT 挂在 `/api/admin` 这一组上，不用每条路由再包一次。
+
+11. `internal/static/static.go`  
+    `//go:embed` 在编译时把文件打进二进制。开发时不要走这里，用 Vite。
+
+12. `internal/integration/api_test.go`  
+    `httptest` 直接调用 `http.Handler`，不听端口。接近 supertest。想知道某条接口的约定，先看这个测试。
+
+前端再看：`web/src/lib/api.ts` → `web/src/router.tsx` → `web/src/pages/home-page.tsx` → `web/src/pages/admin/`。
+
+### 和 JavaScript / Node 的对照
+
+**模块。** Node 一个文件一个模块，`import` 相对路径。Go 一个目录一个包，目录里所有 `.go` 文件 `package` 名相同，互相能看见对方的大写名字。import 写的是模块路径加目录，例如 `github.com/redon-chen/navigation/internal/config`，不是 `../config`。
+
+**结构体和对象。** 没有 class。`struct` 是字段的集合，方法写在外面：`func (s *AuthService) Login(...)`。`*AuthService` 是指针接收者，方法改的是原对象，接近 `this`。`NewAuthService` 是构造函数，Go 没有 `new` 这个关键字的类语法，社区用 `NewXxx` 返回指针。
+
+**错误。** 没有 try/catch。函数多返回一个 `error`，调用方必须看它。可预期的失败（密码错、找不到）返回哨兵错误；`panic` 留给不该发生的程序员错误，`gin.Recovery()` 会接住它，避免进程退出。不要用 panic 做校验失败。包装错误用 `fmt.Errorf("打开数据库: %w", err)`，`%w` 才能被 `errors.Is` 剥开。
+
+**指针。** `*T` 是指向 T 的指针，`&x` 取地址，和 C 一样，但没有指针运算。GORM 的 `First(&user)` 要把结果写进你给的变量，所以必须传指针。JS 的对象本来就是引用，Go 的 struct 赋值是复制。`*bool` 用来表示「可以不传」：`bool` 的零值是 `false`，分不出「没传」和「传了 false」。
+
+**接口。** 接口是一组方法，隐式实现，不用写 `implements`。你已经在用两个：`error`（任何有 `Error() string` 的值），以及 `http.Handler`（Gin 的引擎就实现了它，所以能交给 `http.Server` 和测试）。不要为了「面向接口」先声明一堆 interface。这个项目让 handler 依赖具体的 `*service.Xxx`，够小，测试直接打 HTTP。
+
+**goroutine。** `go func() { ... }()` 把函数丢到后台。`main` 里用它跑 `ListenAndServe`，自己堵住等退出信号。goroutine 很便宜，但这个项目没有共享可变状态的并发业务，先不要上 channel。SQLite 那边已经把连接收成 1，避免多个 goroutine 一起写。
+
+**Gin 和 Express。**
+
+| Express | Gin |
+| --- | --- |
+| `express()` | `gin.New()` |
+| `app.use(mw)` | `r.Use(mw)` |
+| `express.Router()` | `r.Group("/api")` |
+| `req.params.id` | `c.Param("id")` |
+| `req.body` | `c.ShouldBindJSON(&dst)` |
+| `res.json(obj)` | `c.JSON(status, obj)` |
+| `res.locals.user` | `c.Set` / `c.Get` |
+| `next()` | `c.Next()` |
+
+**GORM 和 Prisma。**
+
+| Prisma | GORM |
+| --- | --- |
+| `schema.prisma` 里的 model | Go struct + tag |
+| `prisma db push` | `AutoMigrate` |
+| `findFirst` / `findMany` | `First` / `Find`，结果写进指针 |
+| `include` | `Preload` |
+| `where: { id: { in: ids } }` | `Where("id IN ?", ids)`，不要自己拼 SQL |
+| `$transaction` | `db.Transaction(func(tx *gorm.DB) error { ... })` |
+| `data: { enabled: false }` 一定会写 | `Updates(struct)` 会跳过零值，用 map |
+
+### 建议自己再写一遍的顺序
+
+每一步都先让 `go test ./internal/integration` 里对应的行为变绿，再往下。前端可以等 API 稳定。
+
+1. `go mod init`，一个 Gin 进程，只有 `GET /api/health`。
+2. 加上配置和 `.env`。确认没有 `.env` 也能启动。
+3. 定义三个 struct，用纯 Go 的 SQLite 驱动打开文件，`AutoMigrate`。用 `sqlite3 data/nav.db .schema` 看表。
+4. 种子：空库创建管理员。用 bcrypt，不要存明文。
+5. `POST /api/auth/login` 和 `GET /api/auth/me`。先不写中间件，在 handler 里解析 token，跑通再抽出去。
+6. 把校验抽成中间件，挂到一个 `/api/admin` 组上。用错 token 看 401。
+7. 分类的列表、创建、局部更新、删除。记住 `enabled: false` 那个零值坑。
+8. 链接 CRUD。创建时 `sort = max + 1`。删除分类后链接消失。
+9. `PUT /api/admin/reorder/...`，用事务按数组下标写 `sort`。第一项的 sort 是 0，确认 0 真的写进去了。
+10. `GET /api/navigation`：只要启用的，带上链接，按 sort 排序。
+11. 给 handler 补 swag 注释，`make swagger`，打开 `/swagger`。
+12. `pnpm create vite`，接 Tailwind 和 shadcn。开发服务器代理 `/api`。
+13. 首页：拉公开接口，侧边分类，卡片，⌘K 命令面板。
+14. 登录页和管理页。表格、对话框、zod、开关、dnd-kit。token 放 `localStorage`。
+15. `go:embed`、SPA 回退、Makefile、Dockerfile。用 `curl` 打二进制的 `/`、`/admin/links` 和带哈希的 `/assets/*.js`。
+
+做完第 7 步之前先不要碰前端。Go 的手感来自错误处理和「值是复制的」，这两件事只在自己写 service 时会碰到。
+
+### 链接
+
+- [A Tour of Go](https://go.dev/tour/)：语法，几个晚上能点完
+- [Effective Go](https://go.dev/doc/effective_go)：惯用法。Tour 之后看，比再买一本语法书有用
+- [Go by Example](https://gobyexample.com/)：想查「slice 怎么切」「map 怎么建」时用
+- [Gin 文档](https://gin-gonic.com/docs/)
+- [GORM 文档](https://gorm.io/docs/)
+- [jwt-go v5](https://pkg.go.dev/github.com/golang-jwt/jwt/v5)
+- [swag](https://github.com/swaggo/swag)
+- [TanStack Router](https://tanstack.com/router/latest)
+- [TanStack Query](https://tanstack.com/query/latest)
+- [shadcn/ui](https://ui.shadcn.com/docs)
+- [Tailwind CSS v4](https://tailwindcss.com/docs)
+
+标准库里这个项目用到的，值得单独打开看一眼：`net/http`、`log/slog`、`embed`、`errors`、`context`。

@@ -1,0 +1,487 @@
+import {
+  DndContext,
+  closestCenter,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { toast } from 'sonner'
+import { z } from 'zod'
+
+import { Field } from '@/components/field'
+import { SiteIcon } from '@/components/site-icon'
+import { reorderById, useSortableSensors } from '@/components/sortable'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { Textarea } from '@/components/ui/textarea'
+import { api } from '@/lib/api'
+import { hostnameOf, isHttpUrl } from '@/lib/format'
+import { queryClient, queryKeys } from '@/lib/query'
+import { cn } from '@/lib/utils'
+import type { Category, LinkRecord } from '@/lib/types'
+
+const schema = z.object({
+  categoryId: z.string().min(1, '请选择分类'),
+  name: z.string().trim().min(1, '请填写名称').max(128, '名称最多 128 个字'),
+  url: z
+    .string()
+    .trim()
+    .min(1, '请填写链接')
+    .refine(isHttpUrl, '请填写以 http:// 或 https:// 开头的链接'),
+  description: z.string().trim().max(512, '描述最多 512 个字'),
+  icon: z.string().trim().max(1024, '图标太长'),
+  enabled: z.boolean(),
+})
+
+type FormValues = z.infer<typeof schema>
+
+export function LinksPage() {
+  const sensors = useSortableSensors()
+  const categories = useQuery({ queryKey: queryKeys.categories, queryFn: api.categories })
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [rows, setRows] = useState<LinkRecord[]>([])
+  const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState<LinkRecord | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<LinkRecord | null>(null)
+
+  useEffect(() => {
+    const list = categories.data
+    if (!list?.length) return
+    if (selectedId == null || !list.some((item) => item.id === selectedId)) {
+      setSelectedId(list[0].id)
+    }
+  }, [categories.data, selectedId])
+
+  const links = useQuery({
+    queryKey: queryKeys.linksByCategory(selectedId ?? 0),
+    queryFn: () => api.links(selectedId ?? undefined),
+    enabled: selectedId != null,
+  })
+
+  useEffect(() => {
+    setRows(links.data ?? [])
+  }, [links.data])
+
+  const saveOrder = useMutation({
+    mutationFn: api.reorderLinks,
+    onError: (error: Error) => {
+      toast.error(error.message)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.links })
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.links })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+    },
+  })
+
+  const save = useMutation({
+    mutationFn: (values: FormValues) => {
+      const input = {
+        categoryId: Number(values.categoryId),
+        name: values.name,
+        url: values.url,
+        description: values.description,
+        icon: values.icon,
+        enabled: values.enabled,
+      }
+      return editing ? api.updateLink(editing.id, input) : api.createLink(input)
+    },
+    onSuccess: async () => {
+      toast.success(editing ? '链接已保存' : '链接已创建')
+      setOpen(false)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.links })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+
+  const remove = useMutation({
+    mutationFn: api.deleteLink,
+    onSuccess: async () => {
+      toast.success('链接已删除')
+      setPendingDelete(null)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.links })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+
+  const toggle = useMutation({
+    mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => api.updateLink(id, { enabled }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.links })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+
+  function onDragEnd(event: DragEndEvent) {
+    const next = reorderById(rows, event)
+    if (!next) return
+    setRows(next)
+    saveOrder.mutate(next.map((item) => item.id))
+  }
+
+  const selected = categories.data?.find((item) => item.id === selectedId) ?? null
+
+  return (
+    <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <aside className="h-fit rounded-xl border bg-card p-2">
+        <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">分类</p>
+        {categories.isLoading && <Skeleton className="h-24" />}
+        {categories.data?.length === 0 && (
+          <p className="px-2 py-3 text-sm text-muted-foreground">
+            还没有分类。
+            <Link to="/admin/categories" className="ml-1 text-primary underline-offset-4 hover:underline">
+              去创建
+            </Link>
+          </p>
+        )}
+        <div className="grid gap-1">
+          {categories.data?.map((category) => (
+            <button
+              key={category.id}
+              type="button"
+              onClick={() => setSelectedId(category.id)}
+              className={cn(
+                'flex items-center justify-between rounded-lg px-2 py-2 text-left text-sm',
+                category.id === selectedId ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
+              )}
+            >
+              <span className="truncate">
+                <span className="mr-1.5">{category.icon || '·'}</span>
+                {category.name}
+              </span>
+              <span className="text-xs opacity-70">{category.linkCount}</span>
+            </button>
+          ))}
+        </div>
+      </aside>
+
+      <section className="min-w-0">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">
+            {selected ? `正在排列「${selected.name}」` : '选择一个分类'}
+          </p>
+          <Button
+            onClick={() => {
+              if (!categories.data?.length) {
+                toast.error('先创建一个分类')
+                return
+              }
+              setEditing(null)
+              setOpen(true)
+            }}
+          >
+            <Plus />
+            新建链接
+          </Button>
+        </div>
+
+        {links.isLoading && <Skeleton className="h-64 rounded-xl" />}
+        {links.isError && (
+          <div className="rounded-xl border bg-card p-6">
+            <p>{(links.error as Error).message}</p>
+            <Button className="mt-3" variant="outline" onClick={() => links.refetch()}>
+              重试
+            </Button>
+          </div>
+        )}
+        {links.isSuccess && rows.length === 0 && (
+          <div className="rounded-xl border border-dashed bg-card p-10 text-center">
+            <p className="font-heading text-2xl">这个分类还是空的</p>
+            <p className="mt-2 text-sm text-muted-foreground">添加第一条常去的链接。</p>
+          </div>
+        )}
+        {rows.length > 0 && (
+          <div className="rounded-xl border bg-card">
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-10" />
+                    <TableHead>链接</TableHead>
+                    <TableHead className="hidden md:table-cell">地址</TableHead>
+                    <TableHead className="w-20">启用</TableHead>
+                    <TableHead className="w-28 text-right">操作</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <SortableContext items={rows.map((row) => row.id)} strategy={verticalListSortingStrategy}>
+                    {rows.map((row) => (
+                      <LinkRow
+                        key={row.id}
+                        link={row}
+                        onEdit={() => {
+                          setEditing(row)
+                          setOpen(true)
+                        }}
+                        onDelete={() => setPendingDelete(row)}
+                        onToggle={(enabled) => toggle.mutate({ id: row.id, enabled })}
+                      />
+                    ))}
+                  </SortableContext>
+                </TableBody>
+              </Table>
+            </DndContext>
+          </div>
+        )}
+      </section>
+
+      <LinkDialog
+        open={open}
+        editing={editing}
+        categories={categories.data ?? []}
+        defaultCategoryId={selectedId}
+        pending={save.isPending}
+        onOpenChange={setOpen}
+        onSubmit={(values) => save.mutate(values)}
+      />
+
+      <AlertDialog open={pendingDelete !== null} onOpenChange={(next) => !next && setPendingDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>删除「{pendingDelete?.name}」？</AlertDialogTitle>
+            <AlertDialogDescription>只删除这一条链接。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => pendingDelete && remove.mutate(pendingDelete.id)}
+            >
+              删除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}
+
+function LinkRow({
+  link,
+  onEdit,
+  onDelete,
+  onToggle,
+}: {
+  link: LinkRecord
+  onEdit: () => void
+  onDelete: () => void
+  onToggle: (enabled: boolean) => void
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: link.id,
+  })
+  return (
+    <TableRow
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={isDragging ? 'bg-muted' : undefined}
+    >
+      <TableCell>
+        <button
+          type="button"
+          className="cursor-grab rounded-md p-1 text-muted-foreground hover:bg-muted active:cursor-grabbing"
+          aria-label={`拖动 ${link.name}`}
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="size-4" />
+        </button>
+      </TableCell>
+      <TableCell className="whitespace-normal">
+        <span className="flex items-center gap-3">
+          <SiteIcon name={link.name} icon={link.icon} url={link.url} className="size-8 rounded-lg" />
+          <span className="min-w-0">
+            <span className="block truncate font-medium">{link.name}</span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {link.description || '没有描述'}
+            </span>
+          </span>
+        </span>
+      </TableCell>
+      <TableCell className="hidden max-w-48 truncate text-muted-foreground md:table-cell">
+        {hostnameOf(link.url)}
+      </TableCell>
+      <TableCell>
+        <Switch
+          checked={link.enabled}
+          onCheckedChange={onToggle}
+          aria-label={`${link.enabled ? '关闭' : '启用'} ${link.name}`}
+        />
+      </TableCell>
+      <TableCell className="text-right">
+        <Button variant="ghost" size="icon-sm" aria-label="编辑" onClick={onEdit}>
+          <Pencil />
+        </Button>
+        <Button variant="ghost" size="icon-sm" aria-label="删除" onClick={onDelete}>
+          <Trash2 />
+        </Button>
+      </TableCell>
+    </TableRow>
+  )
+}
+
+function LinkDialog({
+  open,
+  editing,
+  categories,
+  defaultCategoryId,
+  pending,
+  onOpenChange,
+  onSubmit,
+}: {
+  open: boolean
+  editing: LinkRecord | null
+  categories: Category[]
+  defaultCategoryId: number | null
+  pending: boolean
+  onOpenChange: (open: boolean) => void
+  onSubmit: (values: FormValues) => void
+}) {
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      categoryId: '',
+      name: '',
+      url: '',
+      description: '',
+      icon: '',
+      enabled: true,
+    },
+  })
+
+  useEffect(() => {
+    if (!open) return
+    form.reset(
+      editing
+        ? {
+            categoryId: String(editing.categoryId),
+            name: editing.name,
+            url: editing.url,
+            description: editing.description,
+            icon: editing.icon,
+            enabled: editing.enabled,
+          }
+        : {
+            categoryId: defaultCategoryId ? String(defaultCategoryId) : '',
+            name: '',
+            url: '',
+            description: '',
+            icon: '',
+            enabled: true,
+          },
+    )
+  }, [open, editing, defaultCategoryId, form])
+
+  const categoryId = form.watch('categoryId')
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{editing ? '编辑链接' : '新建链接'}</DialogTitle>
+          <DialogDescription>图标留空时，首页会尝试使用网站自己的图标。</DialogDescription>
+        </DialogHeader>
+        <form className="grid gap-4" onSubmit={form.handleSubmit(onSubmit)}>
+          <Field label="分类" htmlFor="link-category" error={form.formState.errors.categoryId?.message}>
+            <Select value={categoryId} onValueChange={(value) => form.setValue('categoryId', value, { shouldValidate: true })}>
+              <SelectTrigger id="link-category" className="w-full" aria-invalid={!!form.formState.errors.categoryId}>
+                <SelectValue placeholder="选择分类" />
+              </SelectTrigger>
+              <SelectContent>
+                {categories.map((category) => (
+                  <SelectItem key={category.id} value={String(category.id)}>
+                    {category.icon} {category.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="名称" htmlFor="link-name" error={form.formState.errors.name?.message}>
+            <Input id="link-name" aria-invalid={!!form.formState.errors.name} {...form.register('name')} />
+          </Field>
+          <Field label="链接" htmlFor="link-url" error={form.formState.errors.url?.message}>
+            <Input
+              id="link-url"
+              placeholder="https://"
+              aria-invalid={!!form.formState.errors.url}
+              {...form.register('url')}
+            />
+          </Field>
+          <Field label="描述" htmlFor="link-description" error={form.formState.errors.description?.message}>
+            <Textarea id="link-description" rows={3} {...form.register('description')} />
+          </Field>
+          <Field
+            label="图标"
+            htmlFor="link-icon"
+            hint="留空、填 emoji，或填图片地址"
+            error={form.formState.errors.icon?.message}
+          >
+            <Input id="link-icon" {...form.register('icon')} />
+          </Field>
+          <div className="flex items-center justify-between rounded-lg border px-3 py-2">
+            <span className="text-sm">在首页显示</span>
+            <Switch
+              checked={form.watch('enabled')}
+              onCheckedChange={(checked) => form.setValue('enabled', checked)}
+              aria-label="在首页显示"
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
+            <Button type="submit" disabled={pending}>
+              保存
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

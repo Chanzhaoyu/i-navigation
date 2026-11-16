@@ -1,0 +1,74 @@
+package handler
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/redon-chen/navigation/internal/middleware"
+	"github.com/redon-chen/navigation/internal/response"
+	"github.com/redon-chen/navigation/internal/service"
+)
+
+// AuthHandler 的方法挂在结构体上，只是为了带上 *AuthService，不是 OOP 继承。
+// 你也可以写成普通函数再闭包住 service，Gin 不关心。结构体方法读起来更像 controller class。
+type AuthHandler struct {
+	auth *service.AuthService
+}
+
+func NewAuthHandler(auth *service.AuthService) *AuthHandler {
+	return &AuthHandler{auth: auth}
+}
+
+// LoginRequest 是登录体。binding 标签在 ShouldBindJSON 时生效。
+type LoginRequest struct {
+	Username string `json:"username" binding:"required,min=1,max=64"`
+	Password string `json:"password" binding:"required,min=1,max=128"`
+}
+
+// Login 管理员登录。
+//
+//	@Summary		管理员登录
+//	@Description	用用户名和密码换 JWT。没有公开注册接口。
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		LoginRequest	true	"凭证"
+//	@Success		200		{object}	response.Envelope
+//	@Failure		400		{object}	response.Envelope
+//	@Failure		401		{object}	response.Envelope
+//	@Router			/api/auth/login [post]
+func (h *AuthHandler) Login(c *gin.Context) {
+	var req LoginRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+	result, err := h.auth.Login(req.Username, req.Password)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+// Me 返回当前登录的管理员。
+//
+//	@Summary		当前用户
+//	@Tags			auth
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	response.Envelope
+//	@Failure		401	{object}	response.Envelope
+//	@Router			/api/auth/me [get]
+func (h *AuthHandler) Me(c *gin.Context) {
+	id, ok := middleware.CurrentUserID(c)
+	if !ok {
+		response.Fail(c, http.StatusUnauthorized, "未登录或登录已过期")
+		return
+	}
+	user, err := h.auth.CurrentUser(id)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, user)
+}

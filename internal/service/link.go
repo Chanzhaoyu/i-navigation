@@ -1,0 +1,262 @@
+package service
+
+import (
+	"errors"
+	"net/url"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/redon-chen/navigation/internal/model"
+	"gorm.io/gorm"
+)
+
+// LinkService 管书签。排序在各自的分类内部独立计算。
+type LinkService struct {
+	db *gorm.DB
+}
+
+func NewLinkService(db *gorm.DB) *LinkService {
+	return &LinkService{db: db}
+}
+
+type LinkInput struct {
+	CategoryID  uint
+	Name        string
+	URL         string
+	Description string
+	Icon        string
+	Enabled     *bool
+}
+
+type LinkPatch struct {
+	CategoryID  *uint
+	Name        *string
+	URL         *string
+	Description *string
+	Icon        *string
+	Enabled     *bool
+}
+
+// List 返回管理端链接。categoryID 为 0 表示全部分类。
+func (s *LinkService) List(categoryID uint) ([]model.LinkDTO, error) {
+	q := s.db.Preload("Category").Order("sort asc, id asc")
+	if categoryID > 0 {
+		q = q.Where("category_id = ?", categoryID)
+	}
+	var links []model.Link
+	if err := q.Find(&links).Error; err != nil {
+		return nil, err
+	}
+	out := make([]model.LinkDTO, 0, len(links))
+	for _, link := range links {
+		out = append(out, toLinkDTO(link))
+	}
+	return out, nil
+}
+
+func (s *LinkService) Create(in LinkInput) (model.LinkDTO, error) {
+	link, cat, err := s.normalizeNew(in)
+	if err != nil {
+		return model.LinkDTO{}, err
+	}
+	sort, err := nextLinkSort(s.db, link.CategoryID)
+	if err != nil {
+		return model.LinkDTO{}, err
+	}
+	link.Sort = sort
+	if err := s.db.Select("CategoryID", "Name", "URL", "Description", "Icon", "Sort", "Enabled").Create(&link).Error; err != nil {
+		return model.LinkDTO{}, err
+	}
+	link.Category = cat
+	return toLinkDTO(link), nil
+}
+
+func (s *LinkService) Update(id uint, patch LinkPatch) (model.LinkDTO, error) {
+	var link model.Link
+	err := s.db.First(&link, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.LinkDTO{}, ErrNotFound
+	}
+	if err != nil {
+		return model.LinkDTO{}, err
+	}
+
+	updates := map[string]any{}
+	if patch.Name != nil {
+		name, err := cleanName(*patch.Name, 128)
+		if err != nil {
+			return model.LinkDTO{}, err
+		}
+		updates["name"] = name
+	}
+	if patch.URL != nil {
+		raw, err := normalizeURL(*patch.URL)
+		if err != nil {
+			return model.LinkDTO{}, err
+		}
+		updates["url"] = raw
+	}
+	if patch.Description != nil {
+		desc := strings.TrimSpace(*patch.Description)
+		if utf8.RuneCountInString(desc) > 512 {
+			return model.LinkDTO{}, ErrBadRequest
+		}
+		updates["description"] = desc
+	}
+	if patch.Icon != nil {
+		icon, err := cleanIcon(*patch.Icon, 1024)
+		if err != nil {
+			return model.LinkDTO{}, err
+		}
+		updates["icon"] = icon
+	}
+	if patch.Enabled != nil {
+		updates["enabled"] = *patch.Enabled
+	}
+	if patch.CategoryID != nil && *patch.CategoryID != link.CategoryID {
+		var cat model.Category
+		err := s.db.First(&cat, *patch.CategoryID).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return model.LinkDTO{}, ErrCategoryMissing
+		}
+		if err != nil {
+			return model.LinkDTO{}, err
+		}
+		sort, err := nextLinkSort(s.db, cat.ID)
+		if err != nil {
+			return model.LinkDTO{}, err
+		}
+		updates["category_id"] = cat.ID
+		updates["sort"] = sort
+	}
+	if len(updates) > 0 {
+		if err := s.db.Model(&link).Updates(updates).Error; err != nil {
+			return model.LinkDTO{}, err
+		}
+	}
+	if err := s.db.Preload("Category").First(&link, id).Error; err != nil {
+		return model.LinkDTO{}, err
+	}
+	return toLinkDTO(link), nil
+}
+
+func (s *LinkService) Delete(id uint) error {
+	res := s.db.Delete(&model.Link{}, id)
+	if res.Error != nil {
+		return res.Error
+	}
+	// Delete 按主键删不到行时不会返回 ErrRecordNotFound，要自己看 RowsAffected。
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Reorder 重写这些链接的 sort。前端一次只提交同一个分类里的 id。
+func (s *LinkService) Reorder(ids []uint) error {
+	if err := uniqueIDs(ids); err != nil {
+		return err
+	}
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		var count int64
+		if err := tx.Model(&model.Link{}).Where("id IN ?", ids).Count(&count).Error; err != nil {
+			return err
+		}
+		if count != int64(len(ids)) {
+			return ErrNotFound
+		}
+		for i, id := range ids {
+			if err := tx.Model(&model.Link{}).Where("id = ?", id).UpdateColumn("sort", i).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (s *LinkService) normalizeNew(in LinkInput) (model.Link, model.Category, error) {
+	name, err := cleanName(in.Name, 128)
+	if err != nil {
+		return model.Link{}, model.Category{}, err
+	}
+	rawURL, err := normalizeURL(in.URL)
+	if err != nil {
+		return model.Link{}, model.Category{}, err
+	}
+	desc := strings.TrimSpace(in.Description)
+	if utf8.RuneCountInString(desc) > 512 {
+		return model.Link{}, model.Category{}, ErrBadRequest
+	}
+	icon, err := cleanIcon(in.Icon, 1024)
+	if err != nil {
+		return model.Link{}, model.Category{}, err
+	}
+	if in.CategoryID == 0 {
+		return model.Link{}, model.Category{}, ErrCategoryMissing
+	}
+	var cat model.Category
+	err = s.db.First(&cat, in.CategoryID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.Link{}, model.Category{}, ErrCategoryMissing
+	}
+	if err != nil {
+		return model.Link{}, model.Category{}, err
+	}
+	enabled := true
+	if in.Enabled != nil {
+		enabled = *in.Enabled
+	}
+	return model.Link{
+		CategoryID:  cat.ID,
+		Name:        name,
+		URL:         rawURL,
+		Description: desc,
+		Icon:        icon,
+		Enabled:     enabled,
+	}, cat, nil
+}
+
+func toLinkDTO(link model.Link) model.LinkDTO {
+	return model.LinkDTO{
+		ID:           link.ID,
+		CategoryID:   link.CategoryID,
+		CategoryName: link.Category.Name,
+		Name:         link.Name,
+		URL:          link.URL,
+		Description:  link.Description,
+		Icon:         link.Icon,
+		Sort:         link.Sort,
+		Enabled:      link.Enabled,
+		CreatedAt:    link.CreatedAt,
+		UpdatedAt:    link.UpdatedAt,
+	}
+}
+
+func nextLinkSort(db *gorm.DB, categoryID uint) (int, error) {
+	return nextSort(db, &model.Link{}, "category_id = ?", categoryID)
+}
+
+// nextSort 取当前最大 sort + 1。没有任何行时从 0 开始。
+func nextSort(db *gorm.DB, modelRef any, query string, args ...any) (int, error) {
+	var maxSort *int
+	err := db.Model(modelRef).Where(query, args...).Select("MAX(sort)").Scan(&maxSort).Error
+	if err != nil {
+		return 0, err
+	}
+	if maxSort == nil {
+		return 0, nil
+	}
+	return *maxSort + 1, nil
+}
+
+func normalizeURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || utf8.RuneCountInString(raw) > 1024 {
+		return "", ErrInvalidURL
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return "", ErrInvalidURL
+	}
+	return raw, nil
+}

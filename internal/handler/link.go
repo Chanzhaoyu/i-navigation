@@ -1,0 +1,181 @@
+package handler
+
+import (
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+	"github.com/redon-chen/navigation/internal/response"
+	"github.com/redon-chen/navigation/internal/service"
+)
+
+// LinkHandler 是管理端书签接口。
+type LinkHandler struct {
+	links *service.LinkService
+}
+
+func NewLinkHandler(links *service.LinkService) *LinkHandler {
+	return &LinkHandler{links: links}
+}
+
+type LinkCreateRequest struct {
+	CategoryID  uint   `json:"categoryId" binding:"required,gt=0"`
+	Name        string `json:"name" binding:"required,max=128"`
+	URL         string `json:"url" binding:"required,max=1024"`
+	Description string `json:"description" binding:"max=512"`
+	Icon        string `json:"icon" binding:"max=1024"`
+	Enabled     *bool  `json:"enabled"`
+}
+
+type LinkUpdateRequest struct {
+	CategoryID  *uint   `json:"categoryId" binding:"omitempty,gt=0"`
+	Name        *string `json:"name" binding:"omitempty,max=128"`
+	URL         *string `json:"url" binding:"omitempty,max=1024"`
+	Description *string `json:"description" binding:"omitempty,max=512"`
+	Icon        *string `json:"icon" binding:"omitempty,max=1024"`
+	Enabled     *bool   `json:"enabled"`
+}
+
+// List 管理端链接。可以用 ?categoryId= 过滤。
+//
+//	@Summary		链接列表
+//	@Tags			admin-links
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			categoryId	query		int	false	"按分类过滤"
+//	@Success		200			{object}	response.Envelope
+//	@Failure		401			{object}	response.Envelope
+//	@Router			/api/admin/links [get]
+func (h *LinkHandler) List(c *gin.Context) {
+	var categoryID uint
+	if raw := c.Query("categoryId"); raw != "" {
+		id64, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil || id64 == 0 {
+			response.Fail(c, 400, "请求参数不合法")
+			return
+		}
+		categoryID = uint(id64)
+	}
+	items, err := h.links.List(categoryID)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, items)
+}
+
+// Create 新建链接，sort 排到该分类末尾。
+//
+//	@Summary		新建链接
+//	@Tags			admin-links
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			body	body		LinkCreateRequest	true	"链接"
+//	@Success		200		{object}	response.Envelope
+//	@Failure		400		{object}	response.Envelope
+//	@Failure		401		{object}	response.Envelope
+//	@Router			/api/admin/links [post]
+func (h *LinkHandler) Create(c *gin.Context) {
+	var req LinkCreateRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+	item, err := h.links.Create(service.LinkInput{
+		CategoryID:  req.CategoryID,
+		Name:        req.Name,
+		URL:         req.URL,
+		Description: req.Description,
+		Icon:        req.Icon,
+		Enabled:     req.Enabled,
+	})
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, item)
+}
+
+// Update 局部更新链接。改分类时 sort 会移到新分类的末尾。
+//
+//	@Summary		更新链接
+//	@Tags			admin-links
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		int					true	"链接 ID"
+//	@Param			body	body		LinkUpdateRequest	true	"要改的字段"
+//	@Success		200		{object}	response.Envelope
+//	@Failure		400		{object}	response.Envelope
+//	@Failure		401		{object}	response.Envelope
+//	@Failure		404		{object}	response.Envelope
+//	@Router			/api/admin/links/{id} [put]
+func (h *LinkHandler) Update(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	var req LinkUpdateRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+	item, err := h.links.Update(id, service.LinkPatch{
+		CategoryID:  req.CategoryID,
+		Name:        req.Name,
+		URL:         req.URL,
+		Description: req.Description,
+		Icon:        req.Icon,
+		Enabled:     req.Enabled,
+	})
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, item)
+}
+
+// Delete 删除一条链接。
+//
+//	@Summary		删除链接
+//	@Tags			admin-links
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		int	true	"链接 ID"
+//	@Success		200	{object}	response.Envelope
+//	@Failure		401	{object}	response.Envelope
+//	@Failure		404	{object}	response.Envelope
+//	@Router			/api/admin/links/{id} [delete]
+func (h *LinkHandler) Delete(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	if err := h.links.Delete(id); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"id": id})
+}
+
+// Reorder 按 ids 重写链接的 sort。
+//
+//	@Summary		链接排序
+//	@Tags			admin-links
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			body	body		ReorderRequest	true	"新顺序"
+//	@Success		200		{object}	response.Envelope
+//	@Failure		400		{object}	response.Envelope
+//	@Failure		401		{object}	response.Envelope
+//	@Router			/api/admin/reorder/links [put]
+func (h *LinkHandler) Reorder(c *gin.Context) {
+	var req ReorderRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+	if err := h.links.Reorder(req.IDs); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"ids": req.IDs})
+}
