@@ -33,14 +33,25 @@ definitions:
         type: string
       enabled:
         type: boolean
+      envs:
+        items:
+          $ref: '#/definitions/handler.envRequest'
+        type: array
       icon:
         maxLength: 100000
         type: string
       name:
         maxLength: 128
         type: string
+      params:
+        items:
+          $ref: '#/definitions/handler.paramRequest'
+        type: array
+      publicNote:
+        maxLength: 4000
+        type: string
       url:
-        maxLength: 1024
+        maxLength: 2048
         type: string
     required:
     - categoryId
@@ -56,14 +67,25 @@ definitions:
         type: string
       enabled:
         type: boolean
+      envs:
+        items:
+          $ref: '#/definitions/handler.envRequest'
+        type: array
       icon:
         maxLength: 100000
         type: string
       name:
         maxLength: 128
         type: string
+      params:
+        items:
+          $ref: '#/definitions/handler.paramRequest'
+        type: array
+      publicNote:
+        maxLength: 4000
+        type: string
       url:
-        maxLength: 1024
+        maxLength: 2048
         type: string
     type: object
   handler.LoginRequest:
@@ -89,6 +111,34 @@ definitions:
         type: array
     required:
     - ids
+    type: object
+  handler.envRequest:
+    properties:
+      color:
+        type: string
+      isDefault:
+        type: boolean
+      name:
+        type: string
+      url:
+        type: string
+    type: object
+  handler.paramRequest:
+    properties:
+      defaultValue:
+        type: string
+      key:
+        type: string
+      label:
+        type: string
+      options:
+        items:
+          type: string
+        type: array
+      required:
+        type: boolean
+      type:
+        type: string
     type: object
   response.Envelope:
     properties:

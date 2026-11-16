@@ -642,6 +642,12 @@ const docTemplate = `{
                 "enabled": {
                     "type": "boolean"
                 },
+                "envs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handler.envRequest"
+                    }
+                },
                 "icon": {
                     "type": "string",
                     "maxLength": 100000
@@ -650,9 +656,19 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 128
                 },
+                "params": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handler.paramRequest"
+                    }
+                },
+                "publicNote": {
+                    "type": "string",
+                    "maxLength": 4000
+                },
                 "url": {
                     "type": "string",
-                    "maxLength": 1024
+                    "maxLength": 2048
                 }
             }
         },
@@ -669,6 +685,12 @@ const docTemplate = `{
                 "enabled": {
                     "type": "boolean"
                 },
+                "envs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handler.envRequest"
+                    }
+                },
                 "icon": {
                     "type": "string",
                     "maxLength": 100000
@@ -677,9 +699,19 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 128
                 },
+                "params": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handler.paramRequest"
+                    }
+                },
+                "publicNote": {
+                    "type": "string",
+                    "maxLength": 4000
+                },
                 "url": {
                     "type": "string",
-                    "maxLength": 1024
+                    "maxLength": 2048
                 }
             }
         },
@@ -714,6 +746,49 @@ const docTemplate = `{
                     "items": {
                         "type": "integer"
                     }
+                }
+            }
+        },
+        "handler.envRequest": {
+            "type": "object",
+            "properties": {
+                "color": {
+                    "type": "string"
+                },
+                "isDefault": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "handler.paramRequest": {
+            "type": "object",
+            "properties": {
+                "defaultValue": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "required": {
+                    "type": "boolean"
+                },
+                "type": {
+                    "type": "string"
                 }
             }
         },
