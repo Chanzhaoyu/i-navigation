@@ -39,7 +39,7 @@ type LinkPatch struct {
 
 // List 返回管理端链接。categoryID 为 0 表示全部分类。
 func (s *LinkService) List(categoryID uint) ([]model.LinkDTO, error) {
-	q := s.db.Preload("Category").Order("sort asc, id asc")
+	q := s.db.Where("owner_id IS NULL").Preload("Category").Order("sort asc, id asc")
 	if categoryID > 0 {
 		q = q.Where("category_id = ?", categoryID)
 	}
@@ -73,7 +73,7 @@ func (s *LinkService) Create(in LinkInput) (model.LinkDTO, error) {
 
 func (s *LinkService) Update(id uint, patch LinkPatch) (model.LinkDTO, error) {
 	var link model.Link
-	err := s.db.First(&link, id).Error
+	err := s.db.Where("owner_id IS NULL").First(&link, id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return model.LinkDTO{}, ErrNotFound
 	}
@@ -141,7 +141,7 @@ func (s *LinkService) Update(id uint, patch LinkPatch) (model.LinkDTO, error) {
 }
 
 func (s *LinkService) Delete(id uint) error {
-	res := s.db.Delete(&model.Link{}, id)
+	res := s.db.Where("owner_id IS NULL").Delete(&model.Link{}, id)
 	if res.Error != nil {
 		return res.Error
 	}
@@ -159,7 +159,7 @@ func (s *LinkService) Reorder(ids []uint) error {
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var count int64
-		if err := tx.Model(&model.Link{}).Where("id IN ?", ids).Count(&count).Error; err != nil {
+		if err := tx.Model(&model.Link{}).Where("owner_id IS NULL AND id IN ?", ids).Count(&count).Error; err != nil {
 			return err
 		}
 		if count != int64(len(ids)) {
@@ -227,6 +227,7 @@ func toLinkDTO(link model.Link) model.LinkDTO {
 		Icon:         link.Icon,
 		Sort:         link.Sort,
 		Enabled:      link.Enabled,
+		OwnerID:      link.OwnerID,
 		CreatedAt:    link.CreatedAt,
 		UpdatedAt:    link.UpdatedAt,
 	}

@@ -45,26 +45,66 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	authSvc := service.NewAuthService(db, cfg)
 	categories := service.NewCategoryService(db)
 	links := service.NewLinkService(db)
+	tags := service.NewTagService(db)
+	settings := service.NewSettingService(db)
+	hides := service.NewHideService(db)
+	events := service.NewCalendarService(db)
+	feeds := service.NewFeedService(db)
+	quotes := service.NewQuoteService(db)
 
 	authH := handler.NewAuthHandler(authSvc)
 	categoryH := handler.NewCategoryHandler(categories)
 	linkH := handler.NewLinkHandler(links)
 	navH := handler.NewNavigationHandler(categories)
+	portal := handler.NewPortal(authSvc, settings, categories, links, tags, hides, events, feeds, quotes)
 
 	api := r.Group("/api")
 	{
 		api.GET("/health", handler.Health)
+		api.GET("/settings/registration", portal.Registration)
+		api.GET("/quote/today", portal.Quote)
 
 		auth := api.Group("/auth")
 		{
 			auth.POST("/login", authH.Login)
-			auth.GET("/me", middleware.RequireAuth(cfg.JWTSecret), authH.Me)
+			auth.POST("/register", portal.Register)
+			auth.GET("/me", middleware.RequireAuth(authSvc), authH.Me)
 		}
 
-		api.GET("/navigation", navH.List)
+		// 带了 token 就按登录用户合并私人数据；没有 token 只看公开的。
+		visible := api.Group("", middleware.OptionalAuth(authSvc))
+		{
+			visible.GET("/navigation", navH.List)
+			visible.GET("/tags", portal.Tags)
+			visible.GET("/calendar", portal.Calendar)
+		}
 
-		// 这一组全部要登录。中间件写在 Group 上，不用每条路由再包一次。
-		admin := api.Group("/admin", middleware.RequireAuth(cfg.JWTSecret))
+		// 普通用户的私人数据。公开记录在这里改会得到 403。
+		me := api.Group("/me", middleware.RequireAuth(authSvc))
+		{
+			me.GET("/categories", portal.MyCategories)
+			me.POST("/categories", portal.CreateMyCategory)
+			me.PUT("/categories/:id", portal.UpdateMyCategory)
+			me.DELETE("/categories/:id", portal.DeleteMyCategory)
+			me.GET("/links", portal.MyLinks)
+			me.POST("/links", portal.CreateMyLink)
+			me.PUT("/links/:id", portal.UpdateMyLink)
+			me.DELETE("/links/:id", portal.DeleteMyLink)
+			me.GET("/tags", portal.MyTags)
+			me.POST("/tags", portal.CreateMyTag)
+			me.PUT("/tags/:id", portal.UpdateMyTag)
+			me.DELETE("/tags/:id", portal.DeleteMyTag)
+			me.GET("/events", portal.MyEvents)
+			me.POST("/events", portal.CreateMyEvent)
+			me.DELETE("/events/:id", portal.DeleteMyEvent)
+			me.GET("/hidden", portal.Hidden)
+			me.GET("/catalog", portal.Catalog)
+			me.POST("/hidden", portal.Hide)
+			me.DELETE("/hidden", portal.Unhide)
+		}
+
+		// 这一组只有超级管理员。普通用户打进来是 403，不是 404。
+		admin := api.Group("/admin", middleware.RequireAdmin(authSvc))
 		{
 			admin.GET("/categories", categoryH.List)
 			admin.POST("/categories", categoryH.Create)
@@ -79,6 +119,25 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			// 排序不放在 /categories/reorder：和 /categories/:id 在同一段路径上会冲突。
 			admin.PUT("/reorder/categories", categoryH.Reorder)
 			admin.PUT("/reorder/links", linkH.Reorder)
+
+			admin.GET("/tags", portal.AdminTags)
+			admin.POST("/tags", portal.CreateAdminTag)
+			admin.PUT("/tags/:id", portal.UpdateAdminTag)
+			admin.DELETE("/tags/:id", portal.DeleteAdminTag)
+			admin.PUT("/reorder/tags", portal.ReorderAdminTags)
+
+			admin.GET("/users", portal.ListUsers)
+			admin.POST("/users", portal.CreateUser)
+			admin.DELETE("/users/:id", portal.DeleteUser)
+			admin.PUT("/settings/registration", portal.SetRegistration)
+
+			admin.GET("/events", portal.AdminEvents)
+			admin.POST("/events", portal.CreateAdminEvent)
+			admin.DELETE("/events/:id", portal.DeleteAdminEvent)
+			admin.GET("/feeds", portal.Feeds)
+			admin.POST("/feeds", portal.CreateFeed)
+			admin.DELETE("/feeds/:id", portal.DeleteFeed)
+			admin.POST("/feeds/:id/sync", portal.SyncFeed)
 		}
 	}
 

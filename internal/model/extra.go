@@ -1,0 +1,88 @@
+package model
+
+import "time"
+
+// HideCategory / HideTag 是 HiddenItem.Kind 的取值。
+const (
+	HideCategory = "category"
+	HideTag      = "tag"
+)
+
+const SettingRegistration = "registration_enabled"
+
+// Tag 是顶栏上的短链接，和分类里的书签不是同一张表。
+type Tag struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	OwnerID   *uint     `gorm:"index" json:"ownerId"`
+	Name      string    `gorm:"size:32;not null" json:"name"`
+	URL       string    `gorm:"size:1024;not null" json:"url"`
+	Sort      int       `gorm:"not null;default:0;index" json:"sort"`
+	Enabled   bool      `gorm:"not null" json:"enabled"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// HiddenItem 记录某个用户不想在自己的首页看到的公开分类或公开标签。
+// 复合主键等于 Prisma 的 @@id([userId, kind, itemId])。
+type HiddenItem struct {
+	UserID uint   `gorm:"primaryKey"`
+	Kind   string `gorm:"primaryKey;size:16"`
+	ItemID uint   `gorm:"primaryKey"`
+}
+
+// Setting 是一小行一小行的站点开关。现在只用 registration_enabled。
+type Setting struct {
+	Key   string `gorm:"primaryKey;size:64"`
+	Value string `gorm:"size:255;not null"`
+}
+
+// DailyQuote 按日期缓存一句文案，避免每次打开首页都打外部接口。
+type DailyQuote struct {
+	Date   string `gorm:"primaryKey;size:10"`
+	Text   string `gorm:"size:512;not null"`
+	From   string `gorm:"size:128"`
+	Source string `gorm:"size:32"`
+}
+
+// CalendarEvent 是日程。公开事件 OwnerID 为空。
+// 生日用 Month/Day 加 RepeatYearly，农历生日的月日是农历。
+type CalendarEvent struct {
+	ID           uint      `gorm:"primaryKey" json:"id"`
+	OwnerID      *uint     `gorm:"index" json:"ownerId"`
+	Title        string    `gorm:"size:128;not null" json:"title"`
+	Notes        string    `gorm:"size:512" json:"notes"`
+	Kind         string    `gorm:"size:16;not null" json:"kind"` // birthday, todo, event
+	AllDay       bool      `gorm:"not null" json:"allDay"`
+	EventDate    string    `gorm:"size:10;index" json:"eventDate"` // 非重复事件的公历日期
+	StartTime    string    `gorm:"size:5" json:"startTime"`        // HH:MM，可空
+	EndTime      string    `gorm:"size:5" json:"endTime"`
+	RepeatYearly bool      `gorm:"not null" json:"repeatYearly"`
+	Calendar     string    `gorm:"size:16;not null" json:"calendar"` // gregorian, lunar
+	Month        int       `json:"month"`
+	Day          int       `json:"day"`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
+}
+
+// CalendarFeed 是管理员添加的订阅。Kind 为 holiday-cn 或 ics。
+type CalendarFeed struct {
+	ID            uint       `gorm:"primaryKey" json:"id"`
+	Name          string     `gorm:"size:64;not null" json:"name"`
+	URL           string     `gorm:"size:1024;not null" json:"url"`
+	Kind          string     `gorm:"size:16;not null" json:"kind"`
+	Enabled       bool       `gorm:"not null" json:"enabled"`
+	LastFetchedAt *time.Time `json:"lastFetchedAt"`
+	LastError     string     `gorm:"size:512" json:"lastError"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	UpdatedAt     time.Time  `json:"updatedAt"`
+}
+
+// FeedItem 是订阅拉下来的缓存。IsOff 为空表示普通 ICS 事件；
+// true 是放假（休），false 是调休上班（班）。
+type FeedItem struct {
+	ID     uint   `gorm:"primaryKey" json:"id"`
+	FeedID uint   `gorm:"index;not null" json:"feedId"`
+	Date   string `gorm:"size:10;index;not null" json:"date"`
+	Title  string `gorm:"size:128;not null" json:"title"`
+	IsOff  *bool  `json:"isOff"`
+}

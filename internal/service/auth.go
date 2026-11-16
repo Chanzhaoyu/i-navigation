@@ -75,6 +75,7 @@ func toUserDTO(user model.User) model.UserDTO {
 	return model.UserDTO{
 		ID:        user.ID,
 		Username:  user.Username,
+		Role:      user.Role,
 		CreatedAt: user.CreatedAt,
 	}
 }
@@ -86,6 +87,11 @@ type TokenClaims struct {
 	UserID   uint   `json:"uid"`
 	Username string `json:"username"`
 	jwt.RegisteredClaims
+}
+
+// Secret 给中间件校验 token。字段本身是小写的，包外不能直接读。
+func (s *AuthService) Secret() []byte {
+	return s.secret
 }
 
 func signToken(secret []byte, ttl time.Duration, user model.User) (string, error) {

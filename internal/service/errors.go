@@ -17,4 +17,7 @@ var (
 	ErrBadRequest         = errors.New("请求参数不合法")
 	ErrInvalidURL         = errors.New("链接需要以 http:// 或 https:// 开头")
 	ErrCategoryMissing    = errors.New("分类不存在")
+	ErrForbidden          = errors.New("没有权限修改这条公开数据")
+	ErrConflict           = errors.New("用户名已存在")
+	ErrRegistrationClosed = errors.New("已经关闭注册")
 )

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/redon-chen/navigation/internal/middleware"
 	"github.com/redon-chen/navigation/internal/response"
 	"github.com/redon-chen/navigation/internal/service"
 )
@@ -24,7 +25,11 @@ func NewNavigationHandler(categories *service.CategoryService) *NavigationHandle
 //	@Success		200	{object}	response.Envelope
 //	@Router			/api/navigation [get]
 func (h *NavigationHandler) List(c *gin.Context) {
-	items, err := h.categories.ListPublic()
+	var viewer *uint
+	if user, ok := middleware.CurrentUser(c); ok {
+		viewer = &user.ID
+	}
+	items, err := h.categories.ListVisible(viewer)
 	if err != nil {
 		writeServiceError(c, err)
 		return

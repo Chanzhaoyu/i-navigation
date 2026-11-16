@@ -12,6 +12,7 @@ import "time"
 type UserDTO struct {
 	ID        uint      `json:"id"`
 	Username  string    `json:"username"`
+	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
@@ -28,6 +29,7 @@ type CategoryDTO struct {
 	Icon      string    `json:"icon"`
 	Sort      int       `json:"sort"`
 	Enabled   bool      `json:"enabled"`
+	OwnerID   *uint     `json:"ownerId"`
 	LinkCount int64     `json:"linkCount"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
@@ -44,6 +46,7 @@ type LinkDTO struct {
 	Icon         string    `json:"icon"`
 	Sort         int       `json:"sort"`
 	Enabled      bool      `json:"enabled"`
+	OwnerID      *uint     `json:"ownerId"`
 	CreatedAt    time.Time `json:"createdAt"`
 	UpdatedAt    time.Time `json:"updatedAt"`
 }
@@ -60,9 +63,10 @@ type NavLink struct {
 
 // NavCategory 是公开页的一个分类，里面只有启用的链接。
 type NavCategory struct {
-	ID    uint      `json:"id"`
-	Name  string    `json:"name"`
-	Icon  string    `json:"icon"`
-	Sort  int       `json:"sort"`
-	Links []NavLink `json:"links"`
+	ID      uint      `json:"id"`
+	Name    string    `json:"name"`
+	Icon    string    `json:"icon"`
+	Sort    int       `json:"sort"`
+	OwnerID *uint     `json:"ownerId"`
+	Links   []NavLink `json:"links"`
 }

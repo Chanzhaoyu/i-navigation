@@ -40,7 +40,7 @@ type CategoryPatch struct {
 
 func (s *CategoryService) List() ([]model.CategoryDTO, error) {
 	var cats []model.Category
-	if err := s.db.Order("sort asc, id asc").Find(&cats).Error; err != nil {
+	if err := s.db.Where("owner_id IS NULL").Order("sort asc, id asc").Find(&cats).Error; err != nil {
 		return nil, err
 	}
 	counts, err := s.linkCounts()
@@ -56,16 +56,35 @@ func (s *CategoryService) List() ([]model.CategoryDTO, error) {
 	return out, nil
 }
 
-// ListPublic 给首页用：只要启用的分类，以及其中启用的链接，都按 sort 排。
-func (s *CategoryService) ListPublic() ([]model.NavCategory, error) {
+// ListVisible 给首页用。viewerID 为空时只返回公开数据。
+// 登录用户还能看到自己的分类和链接，并去掉他隐藏的公开分类。
+func (s *CategoryService) ListVisible(viewerID *uint) ([]model.NavCategory, error) {
+	hidden, err := s.hiddenIDs(viewerID, model.HideCategory)
+	if err != nil {
+		return nil, err
+	}
+	q := s.db.Where("enabled = ?", true)
+	if viewerID == nil {
+		q = q.Where("owner_id IS NULL")
+	} else {
+		q = q.Where("owner_id IS NULL OR owner_id = ?", *viewerID)
+		if len(hidden) > 0 {
+			// 只藏公开分类。自己的分类不在 hidden 里。
+			q = q.Where("NOT (owner_id IS NULL AND id IN ?)", hidden)
+		}
+	}
 	var cats []model.Category
-	err := s.db.
-		Where("enabled = ?", true).
-		Order("sort asc, id asc").
+	err = q.Order("sort asc, id asc").
 		// Preload 相当于 Prisma 的 include: { links: { where, orderBy } }。
 		// 回调里的 db 是关联查询自己的会话，不是外面那个。
 		Preload("Links", func(db *gorm.DB) *gorm.DB {
-			return db.Where("enabled = ?", true).Order("sort asc, id asc")
+			linkQ := db.Where("enabled = ?", true)
+			if viewerID == nil {
+				linkQ = linkQ.Where("owner_id IS NULL")
+			} else {
+				linkQ = linkQ.Where("owner_id IS NULL OR owner_id = ?", *viewerID)
+			}
+			return linkQ.Order("sort asc, id asc")
 		}).
 		Find(&cats).Error
 	if err != nil {
@@ -86,11 +105,12 @@ func (s *CategoryService) ListPublic() ([]model.NavCategory, error) {
 			})
 		}
 		out = append(out, model.NavCategory{
-			ID:    cat.ID,
-			Name:  cat.Name,
-			Icon:  cat.Icon,
-			Sort:  cat.Sort,
-			Links: links,
+			ID:      cat.ID,
+			Name:    cat.Name,
+			Icon:    cat.Icon,
+			Sort:    cat.Sort,
+			OwnerID: cat.OwnerID,
+			Links:   links,
 		})
 	}
 	return out, nil
@@ -110,7 +130,7 @@ func (s *CategoryService) Create(in CategoryInput) (model.CategoryDTO, error) {
 		enabled = *in.Enabled
 	}
 
-	sort, err := nextSort(s.db, &model.Category{}, "1 = 1")
+	sort, err := nextSort(s.db, &model.Category{}, "owner_id IS NULL")
 	if err != nil {
 		return model.CategoryDTO{}, err
 	}
@@ -130,7 +150,7 @@ func (s *CategoryService) Create(in CategoryInput) (model.CategoryDTO, error) {
 
 func (s *CategoryService) Update(id uint, patch CategoryPatch) (model.CategoryDTO, error) {
 	var cat model.Category
-	err := s.db.First(&cat, id).Error
+	err := s.db.Where("owner_id IS NULL").First(&cat, id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return model.CategoryDTO{}, ErrNotFound
 	}
@@ -181,7 +201,7 @@ func (s *CategoryService) Delete(id uint) error {
 		// Transaction 的回调如果返回 error，GORM 会回滚，相当于 prisma.$transaction。
 		// 不需要手动 BEGIN/COMMIT。
 		var cat model.Category
-		err := tx.First(&cat, id).Error
+		err := tx.Where("owner_id IS NULL").First(&cat, id).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrNotFound
 		}
@@ -203,7 +223,7 @@ func (s *CategoryService) Reorder(ids []uint) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var count int64
 		// IN ? 会展开成占位符，不要自己拼 SQL 字符串。和 Prisma 的 { id: { in: ids } } 一样。
-		if err := tx.Model(&model.Category{}).Where("id IN ?", ids).Count(&count).Error; err != nil {
+		if err := tx.Model(&model.Category{}).Where("owner_id IS NULL AND id IN ?", ids).Count(&count).Error; err != nil {
 			return err
 		}
 		if count != int64(len(ids)) {
@@ -226,6 +246,7 @@ func (s *CategoryService) linkCounts() (map[uint]int64, error) {
 	}
 	var rows []row
 	err := s.db.Model(&model.Link{}).
+		Where("owner_id IS NULL").
 		Select("category_id, COUNT(*) as cnt").
 		Group("category_id").
 		Scan(&rows).Error
@@ -246,6 +267,7 @@ func toCategoryDTO(cat model.Category, count int64) model.CategoryDTO {
 		Icon:      cat.Icon,
 		Sort:      cat.Sort,
 		Enabled:   cat.Enabled,
+		OwnerID:   cat.OwnerID,
 		LinkCount: count,
 		CreatedAt: cat.CreatedAt,
 		UpdatedAt: cat.UpdatedAt,

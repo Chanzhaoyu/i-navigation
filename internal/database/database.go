@@ -65,7 +65,18 @@ func Open(cfg *config.Config) (*gorm.DB, error) {
 // Migrate 按 struct 补齐表结构。已经有的列不会删，也不会改名。
 // 项目还小，所以没用迁移文件；以后表稳定了再引入版本化迁移也不迟。
 func Migrate(db *gorm.DB) error {
-	if err := db.AutoMigrate(&model.User{}, &model.Category{}, &model.Link{}); err != nil {
+	if err := db.AutoMigrate(
+		&model.User{},
+		&model.Category{},
+		&model.Link{},
+		&model.Tag{},
+		&model.HiddenItem{},
+		&model.Setting{},
+		&model.DailyQuote{},
+		&model.CalendarEvent{},
+		&model.CalendarFeed{},
+		&model.FeedItem{},
+	); err != nil {
 		return fmt.Errorf("自动迁移: %w", err)
 	}
 	return nil

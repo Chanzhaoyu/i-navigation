@@ -11,13 +11,21 @@ package model
 
 import "time"
 
-// User 是管理员账号。没有公开注册，首次启动时按环境变量种一个。
+// 角色先只认这两种。字段用字符串而不是布尔，是为了以后加 editor 时不用改表。
+// 授权判断集中在 service.CanWrite，不要在每个 handler 里写 if role == "editor"。
+const (
+	RoleAdmin = "admin" // 超级管理员：管理公开数据、用户、订阅
+	RoleUser  = "user"
+)
+
+// User 是可以登录的账号。首次启动会按环境变量种一个超级管理员。
 type User struct {
 	// uint 是无符号整数。零值是 0，插入前表示「数据库还没分配主键」。
 	// 对比 JS：数字没有 undefined，Go 每个类型都有可用的零值。
 	ID           uint      `gorm:"primaryKey" json:"id"`
 	Username     string    `gorm:"size:64;uniqueIndex;not null" json:"username"`
 	PasswordHash string    `gorm:"size:255;not null" json:"-"` // json:"-"：序列化时丢掉，别把哈希返回给浏览器
+	Role         string    `gorm:"size:16;not null;default:user" json:"role"`
 	CreatedAt    time.Time `json:"createdAt"`
 	UpdatedAt    time.Time `json:"updatedAt"`
 }
@@ -31,6 +39,10 @@ type Category struct {
 	// 不要写 default:true。GORM 会把 false 当成「没填」，然后套上默认值，
 	// 创建「关闭的分类」会变成打开。启用与否由 service 显式赋值。
 	Enabled bool `gorm:"not null" json:"enabled"`
+	// OwnerID 为空表示公开数据，只有超级管理员能改。
+	// *uint 才能表示 NULL：uint 的零值是 0，分不出「没主人」和「用户 0」。
+	// 这和 JS 里 ownerId: number | null 是一回事。
+	OwnerID *uint `gorm:"index" json:"ownerId"`
 	// 级联删除写在「一」这边。GORM 根据这个标签给 links.category_id 建外键，
 	// 并带上 ON DELETE CASCADE。json:"-" 避免和 Link 来回嵌套时编码死循环。
 	Links     []Link    `gorm:"constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"-"`
@@ -41,9 +53,11 @@ type Category struct {
 // Link 是一条书签。CategoryID 上的级联删除见 service 和数据库约束：
 // 删分类时，属于它的链接一起删。
 type Link struct {
-	ID          uint      `gorm:"primaryKey" json:"id"`
-	CategoryID  uint      `gorm:"not null;index" json:"categoryId"`
-	Category    Category  `json:"-"`
+	ID         uint     `gorm:"primaryKey" json:"id"`
+	CategoryID uint     `gorm:"not null;index" json:"categoryId"`
+	Category   Category `json:"-"`
+	// 公开链接 OwnerID 为空。普通用户加在自己名下的链接 OwnerID 是他自己，可以挂在公开分类下。
+	OwnerID     *uint     `gorm:"index" json:"ownerId"`
 	Name        string    `gorm:"size:128;not null" json:"name"`
 	URL         string    `gorm:"size:1024;not null" json:"url"`
 	Description string    `gorm:"size:512" json:"description"`

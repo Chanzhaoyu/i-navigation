@@ -52,6 +52,10 @@ func writeServiceError(c *gin.Context, err error) {
 		errors.Is(err, service.ErrInvalidURL),
 		errors.Is(err, service.ErrCategoryMissing):
 		response.Fail(c, http.StatusBadRequest, err.Error())
+	case errors.Is(err, service.ErrForbidden), errors.Is(err, service.ErrRegistrationClosed):
+		response.Fail(c, http.StatusForbidden, err.Error())
+	case errors.Is(err, service.ErrConflict):
+		response.Fail(c, http.StatusConflict, err.Error())
 	default:
 		// 预期外的错误只打日志，响应里不带 SQL。和 Express 里不要把 err.stack 发给前端一样。
 		slog.Error("unhandled", "err", err, "path", c.Request.URL.Path)

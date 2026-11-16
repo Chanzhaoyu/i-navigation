@@ -1,0 +1,112 @@
+package integration
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/redon-chen/navigation/internal/model"
+	"github.com/redon-chen/navigation/internal/router"
+	"github.com/redon-chen/navigation/internal/seed"
+)
+
+func TestPublicAndPersonalAccess(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cfg, db := openTestDB(t)
+	if err := seed.EnsureAdmin(db, cfg.AdminUsername, cfg.AdminPassword); err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.EnsureRoles(db, cfg.AdminUsername); err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.EnsureSettings(db); err != nil {
+		t.Fatal(err)
+	}
+	engine := router.New(cfg, db)
+
+	_, _, data := do(t, engine, http.MethodPost, "/api/auth/login", "", `{"username":"admin","password":"admin123"}`)
+	var admin model.LoginResult
+	mustJSON(t, data, &admin)
+	if admin.User.Role != model.RoleAdmin {
+		t.Fatalf("role %s", admin.User.Role)
+	}
+
+	_, _, data = do(t, engine, http.MethodPost, "/api/admin/categories", admin.Token, `{"name":"公开","icon":"✦"}`)
+	var publicCat model.CategoryDTO
+	mustJSON(t, data, &publicCat)
+	do(t, engine, http.MethodPost, "/api/admin/links", admin.Token, `{
+		"categoryId": `+id(publicCat.ID)+`,
+		"name": "公开链接",
+		"url": "https://example.com"
+	}`)
+
+	_, _, data = do(t, engine, http.MethodPost, "/api/auth/register", "", `{"username":"ada","password":"secret1"}`)
+	var user model.LoginResult
+	mustJSON(t, data, &user)
+
+	forbidden := request(t, engine, http.MethodPut, "/api/admin/categories/"+id(publicCat.ID), user.Token, `{"name":"改公开"}`)
+	if forbidden.Code != http.StatusForbidden {
+		t.Fatalf("user edit public status %d body %s", forbidden.Code, forbidden.Body.String())
+	}
+	mineForbidden := request(t, engine, http.MethodPut, "/api/me/categories/"+id(publicCat.ID), user.Token, `{"name":"改公开"}`)
+	if mineForbidden.Code != http.StatusForbidden {
+		t.Fatalf("me edit public status %d body %s", mineForbidden.Code, mineForbidden.Body.String())
+	}
+
+	_, _, data = do(t, engine, http.MethodPost, "/api/me/categories", user.Token, `{"name":"私人","icon":"·"}`)
+	var mine model.CategoryDTO
+	mustJSON(t, data, &mine)
+	do(t, engine, http.MethodPost, "/api/me/links", user.Token, `{
+		"categoryId": `+id(mine.ID)+`,
+		"name": "只有我能看",
+		"url": "https://example.org"
+	}`)
+	do(t, engine, http.MethodPost, "/api/me/tags", user.Token, `{"name":"笔记","url":"https://example.org/notes"}`)
+	do(t, engine, http.MethodPost, "/api/me/events", user.Token, `{
+		"title": "农历生日",
+		"kind": "birthday",
+		"calendar": "lunar",
+		"month": 8,
+		"day": 15,
+		"allDay": true
+	}`)
+
+	_, _, data = do(t, engine, http.MethodGet, "/api/navigation", "", "")
+	var anon []model.NavCategory
+	mustJSON(t, data, &anon)
+	if len(anon) != 1 || anon[0].Name != "公开" {
+		t.Fatalf("anon %#v", anon)
+	}
+
+	_, _, data = do(t, engine, http.MethodGet, "/api/navigation", user.Token, "")
+	var merged []model.NavCategory
+	mustJSON(t, data, &merged)
+	if len(merged) != 2 {
+		t.Fatalf("merged %#v", merged)
+	}
+
+	do(t, engine, http.MethodPost, "/api/me/hidden", user.Token, `{"kind":"category","itemId":`+id(publicCat.ID)+`}`)
+	_, _, data = do(t, engine, http.MethodGet, "/api/navigation", user.Token, "")
+	var hidden []model.NavCategory
+	mustJSON(t, data, &hidden)
+	if len(hidden) != 1 || hidden[0].Name != "私人" {
+		t.Fatalf("hidden view %#v", hidden)
+	}
+
+	do(t, engine, http.MethodPut, "/api/admin/settings/registration", admin.Token, `{"enabled":false}`)
+	closed := request(t, engine, http.MethodPost, "/api/auth/register", "", `{"username":"bea","password":"secret1"}`)
+	if closed.Code != http.StatusForbidden {
+		t.Fatalf("register closed %d %s", closed.Code, closed.Body.String())
+	}
+	_, _, data = do(t, engine, http.MethodPost, "/api/admin/users", admin.Token, `{"username":"bea","password":"secret1","role":"user"}`)
+	var created model.UserDTO
+	mustJSON(t, data, &created)
+	if created.Role != "user" {
+		t.Fatalf("created %#v", created)
+	}
+
+	code, _, quote := do(t, engine, http.MethodGet, "/api/quote/today", "", "")
+	if code != 0 || len(quote) == 0 {
+		t.Fatal("quote empty")
+	}
+}

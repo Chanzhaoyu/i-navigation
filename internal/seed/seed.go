@@ -19,7 +19,19 @@ func Run(db *gorm.DB, cfg *config.Config) error {
 	if err := EnsureAdmin(db, cfg.AdminUsername, cfg.AdminPassword); err != nil {
 		return err
 	}
-	return EnsureDemo(db)
+	if err := EnsureRoles(db, cfg.AdminUsername); err != nil {
+		return err
+	}
+	if err := EnsureSettings(db); err != nil {
+		return err
+	}
+	if err := EnsureDemo(db); err != nil {
+		return err
+	}
+	if err := EnsureTags(db); err != nil {
+		return err
+	}
+	return EnsureFeed(db)
 }
 
 // EnsureAdmin 只在用户表为空时创建一个人。
@@ -44,6 +56,7 @@ func EnsureAdmin(db *gorm.DB, username, password string) error {
 	user := model.User{
 		Username:     username,
 		PasswordHash: string(hash),
+		Role:         model.RoleAdmin,
 	}
 	if err := db.Create(&user).Error; err != nil {
 		return fmt.Errorf("创建管理员: %w", err)
@@ -160,5 +173,67 @@ func EnsureDemo(db *gorm.DB) error {
 		return fmt.Errorf("写入示例导航: %w", err)
 	}
 	slog.Info("已写入示例导航（仅分类表为空时）", "categories", len(demos))
+	return nil
+}
+
+// EnsureRoles 补上旧库里还没有 role 的账号，并保证环境变量里的管理员一直是超级管理员。
+func EnsureRoles(db *gorm.DB, adminUsername string) error {
+	if err := db.Model(&model.User{}).Where("username = ?", adminUsername).Update("role", model.RoleAdmin).Error; err != nil {
+		return err
+	}
+	return db.Model(&model.User{}).Where("role IS NULL OR role = ''").Update("role", model.RoleUser).Error
+}
+
+func EnsureSettings(db *gorm.DB) error {
+	var count int64
+	if err := db.Model(&model.Setting{}).Where("key = ?", model.SettingRegistration).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	return db.Create(&model.Setting{Key: model.SettingRegistration, Value: "true"}).Error
+}
+
+func EnsureTags(db *gorm.DB) error {
+	var count int64
+	if err := db.Model(&model.Tag{}).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	tags := []model.Tag{
+		{Name: "GitHub", URL: "https://github.com", Sort: 0, Enabled: true},
+		{Name: "MDN", URL: "https://developer.mozilla.org", Sort: 1, Enabled: true},
+		{Name: "Go", URL: "https://go.dev", Sort: 2, Enabled: true},
+	}
+	for _, tag := range tags {
+		if err := db.Select("Name", "URL", "Sort", "Enabled", "OwnerID").Create(&tag).Error; err != nil {
+			return err
+		}
+	}
+	slog.Info("已写入示例快捷标签")
+	return nil
+}
+
+func EnsureFeed(db *gorm.DB) error {
+	var count int64
+	if err := db.Model(&model.CalendarFeed{}).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	row := model.CalendarFeed{
+		Name:    "中国法定节假日",
+		URL:     "https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master",
+		Kind:    "holiday-cn",
+		Enabled: true,
+	}
+	if err := db.Select("Name", "URL", "Kind", "Enabled").Create(&row).Error; err != nil {
+		return err
+	}
+	slog.Info("已写入节假日订阅", "url", row.URL)
 	return nil
 }

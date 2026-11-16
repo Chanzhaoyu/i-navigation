@@ -23,6 +23,7 @@ import (
 	"github.com/redon-chen/navigation/internal/database"
 	"github.com/redon-chen/navigation/internal/router"
 	"github.com/redon-chen/navigation/internal/seed"
+	"github.com/redon-chen/navigation/internal/service"
 )
 
 //	@title			拾贰导航 API
@@ -72,6 +73,9 @@ func main() {
 	// 不需要像 Node 那样把「监听」和「事件循环」想成同一件事：ListenAndServe 会堵住，所以放到 goroutine 里。
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// 节假日订阅在后台拉。ctx 取消时这个 goroutine 会停，类似 clearInterval。
+	go service.NewFeedService(db).Run(ctx)
 
 	go func() {
 		slog.Info("拾贰已启动", "addr", "http://127.0.0.1:"+cfg.Port, "swagger", "http://127.0.0.1:"+cfg.Port+"/swagger/index.html")
