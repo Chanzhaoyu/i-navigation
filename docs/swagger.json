@@ -2,7 +2,7 @@
     "swagger": "2.0",
     "info": {
         "description": "个人书签导航。GET /api/navigation 公开可读；/api/admin 下的接口需要登录后拿到的 JWT。",
-        "title": "拾光导航 API",
+        "title": "拾贰导航 API",
         "contact": {},
         "version": "1.0"
     },

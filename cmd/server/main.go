@@ -25,7 +25,7 @@ import (
 	"github.com/redon-chen/navigation/internal/seed"
 )
 
-//	@title			拾光导航 API
+//	@title			拾贰导航 API
 //	@version		1.0
 //	@description	个人书签导航。GET /api/navigation 公开可读；/api/admin 下的接口需要登录后拿到的 JWT。
 //	@host			localhost:8791
@@ -74,7 +74,7 @@ func main() {
 	defer stop()
 
 	go func() {
-		slog.Info("拾光已启动", "addr", "http://127.0.0.1:"+cfg.Port, "swagger", "http://127.0.0.1:"+cfg.Port+"/swagger/index.html")
+		slog.Info("拾贰已启动", "addr", "http://127.0.0.1:"+cfg.Port, "swagger", "http://127.0.0.1:"+cfg.Port+"/swagger/index.html")
 		err := srv.ListenAndServe()
 		// ErrServerClosed 是 Shutdown 主动关掉时的正常返回，不算故障。
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {

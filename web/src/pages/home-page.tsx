@@ -82,7 +82,7 @@ export function HomePage() {
       <header className="sticky top-0 z-40 border-b border-border/80 bg-background/80 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
           <a href="#top" className="font-heading text-2xl tracking-tight">
-            拾光
+            拾贰
           </a>
           <button
             type="button"
@@ -134,7 +134,7 @@ export function HomePage() {
               把常去的地方，放在顺手的位置。
             </h1>
             <p className="mt-3 max-w-xl text-muted-foreground">
-              拾光是你自己的导航页。分类、搜索，点一下就走。
+              拾贰是你自己的导航页。分类、搜索，点一下就走。
             </p>
             <div className="relative mt-6">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />

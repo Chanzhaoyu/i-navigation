@@ -746,7 +746,7 @@ var SwaggerInfo = &swag.Spec{
 	Host:             "localhost:8791",
 	BasePath:         "/",
 	Schemes:          []string{},
-	Title:            "拾光导航 API",
+	Title:            "拾贰导航 API",
 	Description:      "个人书签导航。GET /api/navigation 公开可读；/api/admin 下的接口需要登录后拿到的 JWT。",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,

@@ -56,7 +56,7 @@ export function AdminLayout() {
     <div className="flex min-h-svh bg-background">
       <aside className="hidden w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
         <Link to="/" className="font-heading flex h-16 items-center px-5 text-2xl tracking-tight">
-          拾光
+          拾贰
         </Link>
         <AdminNav />
         <p className="mt-auto px-5 py-4 text-xs text-muted-foreground">本地导航</p>
@@ -71,7 +71,7 @@ export function AdminLayout() {
             </SheetTrigger>
             <SheetContent side="left" className="bg-sidebar p-0">
               <SheetHeader className="px-5 pt-5">
-                <SheetTitle className="font-heading text-2xl">拾光</SheetTitle>
+                <SheetTitle className="font-heading text-2xl">拾贰</SheetTitle>
               </SheetHeader>
               <AdminNav onNavigate={() => setMenuOpen(false)} />
             </SheetContent>

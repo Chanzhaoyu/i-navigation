@@ -46,7 +46,7 @@ export function LoginPage() {
       <Card className="relative w-full max-w-md shadow-lg">
         <CardHeader>
           <Link to="/" className="font-heading text-3xl tracking-tight">
-            拾光
+            拾贰
           </Link>
           <CardTitle className="font-heading text-2xl">管理导航</CardTitle>
           <CardDescription>只有管理员可以登录。这里没有公开注册。</CardDescription>
