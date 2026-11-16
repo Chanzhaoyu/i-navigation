@@ -93,21 +93,20 @@ func Migrate(db *gorm.DB) error {
 
 func backfillLinkEnvs(db *gorm.DB) error {
 	var links []model.Link
-	if err := db.Find(&links).Error; err != nil {
+	if err := db.
+		Where("url <> ''").
+		Where("NOT EXISTS (SELECT 1 FROM link_envs WHERE link_envs.link_id = links.id)").
+		Find(&links).Error; err != nil {
 		return err
 	}
+	rows := make([]model.LinkEnv, 0, len(links))
 	for _, link := range links {
-		var count int64
-		if err := db.Model(&model.LinkEnv{}).Where("link_id = ?", link.ID).Count(&count).Error; err != nil {
-			return err
-		}
-		if count > 0 || link.URL == "" {
-			continue
-		}
-		row := model.LinkEnv{LinkID: link.ID, Name: "正式", URL: link.URL, Color: "#2563eb", IsDefault: true, Sort: 0}
-		if err := db.Create(&row).Error; err != nil {
-			return err
-		}
+		rows = append(rows, model.LinkEnv{
+			LinkID: link.ID, Name: "正式", URL: link.URL, Color: "#2563eb", IsDefault: true, Sort: 0,
+		})
+	}
+	if len(rows) > 0 {
+		return db.Create(&rows).Error
 	}
 	return nil
 }

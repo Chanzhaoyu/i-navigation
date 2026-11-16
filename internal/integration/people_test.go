@@ -120,7 +120,10 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 	if bad.Code != http.StatusUnauthorized {
 		t.Fatalf("bad password %d %s", bad.Code, bad.Body.String())
 	}
-	do(t, engine, http.MethodPut, "/api/me/password", user.Token, `{"current":"secret1","next":"secret2"}`)
+	_, _, data = do(t, engine, http.MethodPut, "/api/me/password", user.Token, `{"current":"secret1","next":"secret2"}`)
+	var rotated model.LoginResult
+	mustJSON(t, data, &rotated)
+	user.Token = rotated.Token
 	relogin := request(t, engine, http.MethodPost, "/api/auth/login", "", `{"username":"ada","password":"secret2"}`)
 	if relogin.Code != http.StatusOK {
 		t.Fatalf("relogin %d %s", relogin.Code, relogin.Body.String())
@@ -151,6 +154,85 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 	mustJSON(t, data, &site)
 	if site.Preset != "moss" {
 		t.Fatalf("site theme %#v", site)
+	}
+
+	_, _, data = do(t, engine, http.MethodGet, "/api/settings/branding", "", "")
+	var brand model.BrandingDTO
+	mustJSON(t, data, &brand)
+	if brand.Name != "拾贰" || brand.Icon != "" {
+		t.Fatalf("default branding %#v", brand)
+	}
+	do(t, engine, http.MethodPut, "/api/admin/settings/branding", admin.Token, `{"name":"我的导航","icon":"emoji:🧭"}`)
+	_, _, data = do(t, engine, http.MethodGet, "/api/settings/branding", "", "")
+	mustJSON(t, data, &brand)
+	if brand.Name != "我的导航" || brand.Icon != "emoji:🧭" {
+		t.Fatalf("site branding %#v", brand)
+	}
+	_, _, data = do(t, engine, http.MethodPut, "/api/admin/settings/branding", admin.Token, `{"name":"","icon":"lucide:heart"}`)
+	mustJSON(t, data, &brand)
+	if brand.Name != "拾贰" || brand.Icon != "lucide:heart" {
+		t.Fatalf("blank branding should keep default name %#v", brand)
+	}
+	do(t, engine, http.MethodDelete, "/api/admin/settings/branding", admin.Token, "")
+	_, _, data = do(t, engine, http.MethodGet, "/api/settings/branding", "", "")
+	mustJSON(t, data, &brand)
+	if brand.Name != "拾贰" || brand.Icon != "" {
+		t.Fatalf("reset branding %#v", brand)
+	}
+	_, _, data = do(t, engine, http.MethodPut, "/api/me/profile", user.Token, `{"displayName":"Ada","icon":"emoji:🦊"}`)
+	var profile model.UserDTO
+	mustJSON(t, data, &profile)
+	if profile.DisplayName != "Ada" || profile.Icon != "emoji:🦊" {
+		t.Fatalf("profile %#v", profile)
+	}
+
+	_, _, data = do(t, engine, http.MethodPost, "/api/me/events", user.Token, `{
+		"title": "交周报",
+		"kind": "todo",
+		"eventDate": "2026-11-20",
+		"allDay": true,
+		"countdown": true,
+		"remindBeforeMinutes": 1440
+	}`)
+	var todo model.CalendarEvent
+	mustJSON(t, data, &todo)
+	if !todo.Countdown || todo.RemindBeforeMinutes != 1440 {
+		t.Fatalf("todo countdown %#v", todo)
+	}
+	_, _, data = do(t, engine, http.MethodGet, "/api/calendar/countdowns", user.Token, "")
+	var countdowns []model.CalendarEvent
+	mustJSON(t, data, &countdowns)
+	if len(countdowns) != 1 || countdowns[0].ID != todo.ID {
+		t.Fatalf("countdowns %#v", countdowns)
+	}
+	_, _, data = do(t, engine, http.MethodGet, "/api/calendar/countdowns", "", "")
+	var publicCountdowns []model.CalendarEvent
+	mustJSON(t, data, &publicCountdowns)
+	if len(publicCountdowns) != 0 {
+		t.Fatalf("anonymous saw private countdown %#v", publicCountdowns)
+	}
+	badCountdown := request(t, engine, http.MethodPost, "/api/me/events", user.Token, `{
+		"title": "不是待办",
+		"kind": "event",
+		"eventDate": "2026-11-20",
+		"countdown": true
+	}`)
+	if badCountdown.Code != http.StatusBadRequest {
+		t.Fatalf("bad countdown %d %s", badCountdown.Code, badCountdown.Body.String())
+	}
+
+	resetForbidden := request(t, engine, http.MethodPut, "/api/admin/users/"+id(created.ID)+"/password", user.Token, `{"password":"reset123"}`)
+	if resetForbidden.Code != http.StatusForbidden {
+		t.Fatalf("user reset password %d %s", resetForbidden.Code, resetForbidden.Body.String())
+	}
+	selfReset := request(t, engine, http.MethodPut, "/api/admin/users/"+id(admin.User.ID)+"/password", admin.Token, `{"password":"reset123"}`)
+	if selfReset.Code != http.StatusBadRequest {
+		t.Fatalf("self reset password %d %s", selfReset.Code, selfReset.Body.String())
+	}
+	do(t, engine, http.MethodPut, "/api/admin/users/"+id(created.ID)+"/password", admin.Token, `{"password":"reset123"}`)
+	resetLogin := request(t, engine, http.MethodPost, "/api/auth/login", "", `{"username":"bea","password":"reset123"}`)
+	if resetLogin.Code != http.StatusOK {
+		t.Fatalf("reset login %d %s", resetLogin.Code, resetLogin.Body.String())
 	}
 
 	_, _, data = do(t, engine, http.MethodGet, "/api/me/links", user.Token, "")

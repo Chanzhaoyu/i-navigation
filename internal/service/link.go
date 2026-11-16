@@ -62,7 +62,15 @@ func (s *LinkService) List(categoryID uint) ([]model.LinkDTO, error) {
 }
 
 func (s *LinkService) Create(in LinkInput) (model.LinkDTO, error) {
-	link, cat, err := s.normalizeNew(in)
+	return s.create(in, nil)
+}
+
+func (s *LinkService) create(in LinkInput, ownerID *uint) (model.LinkDTO, error) {
+	link, cat, err := s.normalizeNew(in, ownerID)
+	if err != nil {
+		return model.LinkDTO{}, err
+	}
+	defaultURL, storedEnvs, storedParams, err := prepareShape(in.URL, in.Envs, in.Params)
 	if err != nil {
 		return model.LinkDTO{}, err
 	}
@@ -70,12 +78,15 @@ func (s *LinkService) Create(in LinkInput) (model.LinkDTO, error) {
 	if err != nil {
 		return model.LinkDTO{}, err
 	}
+	link.URL = defaultURL
 	link.Sort = sort
 	link.PublicNote = strings.TrimSpace(in.PublicNote)
-	if err := s.db.Select("CategoryID", "Name", "URL", "Description", "PublicNote", "Icon", "Sort", "Enabled").Create(&link).Error; err != nil {
-		return model.LinkDTO{}, err
-	}
-	if err := s.persistShape(link.ID, in.URL, in.Envs, in.Params); err != nil {
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Select("CategoryID", "Name", "URL", "Description", "PublicNote", "Icon", "Sort", "Enabled", "OwnerID").Create(&link).Error; err != nil {
+			return err
+		}
+		return replaceShape(tx, link.ID, storedEnvs, storedParams)
+	}); err != nil {
 		return model.LinkDTO{}, err
 	}
 	link.Category = cat
@@ -140,6 +151,9 @@ func (s *LinkService) Update(id uint, patch LinkPatch) (model.LinkDTO, error) {
 		if err != nil {
 			return model.LinkDTO{}, err
 		}
+		if cat.OwnerID != nil {
+			return model.LinkDTO{}, ErrCategoryMissing
+		}
 		sort, err := nextLinkSort(s.db, cat.ID)
 		if err != nil {
 			return model.LinkDTO{}, err
@@ -147,27 +161,44 @@ func (s *LinkService) Update(id uint, patch LinkPatch) (model.LinkDTO, error) {
 		updates["category_id"] = cat.ID
 		updates["sort"] = sort
 	}
-	if len(updates) > 0 {
-		if err := s.db.Model(&link).Updates(updates).Error; err != nil {
-			return model.LinkDTO{}, err
-		}
+	shapeURL, storedEnvs, storedParams, shapeChanged, err := s.mergedShape(link, patch)
+	if err != nil {
+		return model.LinkDTO{}, err
 	}
-	if err := s.applyPatchShape(link, patch); err != nil {
+	if shapeChanged {
+		updates["url"] = shapeURL
+	}
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		if len(updates) > 0 {
+			if err := tx.Model(&link).Updates(updates).Error; err != nil {
+				return err
+			}
+		}
+		if shapeChanged {
+			return replaceShape(tx, link.ID, storedEnvs, storedParams)
+		}
+		return nil
+	}); err != nil {
 		return model.LinkDTO{}, err
 	}
 	return s.reloadPublic(id)
 }
 
 func (s *LinkService) Delete(id uint) error {
-	res := s.db.Where("owner_id IS NULL").Delete(&model.Link{}, id)
-	if res.Error != nil {
-		return res.Error
-	}
-	// Delete 按主键删不到行时不会返回 ErrRecordNotFound，要自己看 RowsAffected。
-	if res.RowsAffected == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		var link model.Link
+		err := tx.Where("owner_id IS NULL").First(&link, id).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if err := deleteLinkDependents(tx, []uint{link.ID}); err != nil {
+			return err
+		}
+		return tx.Delete(&link).Error
+	})
 }
 
 // Reorder 重写这些链接的 sort。前端一次只提交同一个分类里的 id。
@@ -182,6 +213,16 @@ func (s *LinkService) Reorder(ids []uint) error {
 		}
 		if count != int64(len(ids)) {
 			return ErrNotFound
+		}
+		var categories []uint
+		if err := tx.Model(&model.Link{}).
+			Where("owner_id IS NULL AND id IN ?", ids).
+			Distinct("category_id").
+			Pluck("category_id", &categories).Error; err != nil {
+			return err
+		}
+		if len(categories) != 1 {
+			return ErrBadRequest
 		}
 		for i, id := range ids {
 			if err := tx.Model(&model.Link{}).Where("id = ?", id).UpdateColumn("sort", i).Error; err != nil {
@@ -205,6 +246,16 @@ func (s *LinkService) ReorderOwned(userID uint, ids []uint) error {
 		if count != int64(len(ids)) {
 			return ErrNotFound
 		}
+		var categories []uint
+		if err := tx.Model(&model.Link{}).
+			Where("owner_id = ? AND id IN ?", userID, ids).
+			Distinct("category_id").
+			Pluck("category_id", &categories).Error; err != nil {
+			return err
+		}
+		if len(categories) != 1 {
+			return ErrBadRequest
+		}
 		for i, id := range ids {
 			if err := tx.Model(&model.Link{}).Where("id = ?", id).UpdateColumn("sort", i).Error; err != nil {
 				return err
@@ -214,7 +265,7 @@ func (s *LinkService) ReorderOwned(userID uint, ids []uint) error {
 	})
 }
 
-func (s *LinkService) normalizeNew(in LinkInput) (model.Link, model.Category, error) {
+func (s *LinkService) normalizeNew(in LinkInput, ownerID *uint) (model.Link, model.Category, error) {
 	name, err := cleanName(in.Name, 128)
 	if err != nil {
 		return model.Link{}, model.Category{}, err
@@ -242,6 +293,9 @@ func (s *LinkService) normalizeNew(in LinkInput) (model.Link, model.Category, er
 	if err != nil {
 		return model.Link{}, model.Category{}, err
 	}
+	if cat.OwnerID != nil && (ownerID == nil || *cat.OwnerID != *ownerID) {
+		return model.Link{}, model.Category{}, ErrCategoryMissing
+	}
 	enabled := true
 	if in.Enabled != nil {
 		enabled = *in.Enabled
@@ -253,24 +307,12 @@ func (s *LinkService) normalizeNew(in LinkInput) (model.Link, model.Category, er
 		Description: desc,
 		Icon:        icon,
 		Enabled:     enabled,
+		OwnerID:     ownerID,
 	}, cat, nil
 }
 
 func orderShape(db *gorm.DB) *gorm.DB {
 	return db.Order("sort asc, id asc")
-}
-
-func (s *LinkService) persistShape(linkID uint, rawURL string, envs []EnvInput, params []ParamInput) error {
-	defaultURL, storedEnvs, storedParams, err := prepareShape(rawURL, envs, params)
-	if err != nil {
-		return err
-	}
-	return s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&model.Link{}).Where("id = ?", linkID).Update("url", defaultURL).Error; err != nil {
-			return err
-		}
-		return replaceShape(tx, linkID, storedEnvs, storedParams)
-	})
 }
 
 func (s *LinkService) currentEnvs(id uint) ([]EnvInput, error) {
@@ -302,17 +344,17 @@ func (s *LinkService) currentParams(id uint) ([]ParamInput, error) {
 	return out, nil
 }
 
-func (s *LinkService) applyPatchShape(link model.Link, patch LinkPatch) error {
+func (s *LinkService) mergedShape(link model.Link, patch LinkPatch) (string, []model.LinkEnv, []model.LinkParam, bool, error) {
 	if patch.Envs == nil && patch.Params == nil && patch.URL == nil {
-		return nil
+		return "", nil, nil, false, nil
 	}
 	envs, err := s.currentEnvs(link.ID)
 	if err != nil {
-		return err
+		return "", nil, nil, false, err
 	}
 	params, err := s.currentParams(link.ID)
 	if err != nil {
-		return err
+		return "", nil, nil, false, err
 	}
 	if patch.Envs != nil {
 		envs = *patch.Envs
@@ -337,7 +379,8 @@ func (s *LinkService) applyPatchShape(link model.Link, patch LinkPatch) error {
 			}
 		}
 	}
-	return s.persistShape(link.ID, base, envs, params)
+	defaultURL, storedEnvs, storedParams, err := prepareShape(base, envs, params)
+	return defaultURL, storedEnvs, storedParams, true, err
 }
 
 func (s *LinkService) reloadPublic(id uint) (model.LinkDTO, error) {

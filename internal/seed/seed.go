@@ -1,10 +1,11 @@
-// Package seed 在数据库还是空的时候放进管理员和一份示例导航。
+// Package seed 在首次启动时放进管理员和示例导航，并补齐角色、设置和内置订阅。
 //
-// 它不是迁移。已经有用户或分类之后什么都不做，所以重启服务不会覆盖你改过的数据，
-// 也不会把密码重置回环境变量里的值。
+// 它不是迁移。已经有用户或分类之后不会覆盖现有内容，也不会把密码重置回环境变量。
+// EnsureFeed 每次启动都会确认中国节假日订阅存在且启用，防止被误删后永久消失。
 package seed
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -218,22 +219,31 @@ func EnsureTags(db *gorm.DB) error {
 }
 
 func EnsureFeed(db *gorm.DB) error {
-	var count int64
-	if err := db.Model(&model.CalendarFeed{}).Count(&count).Error; err != nil {
-		return err
-	}
-	if count > 0 {
+	const name = "中国法定节假日"
+	const rawURL = "https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master"
+
+	var row model.CalendarFeed
+	err := db.Where("kind = ?", "holiday-cn").Order("id asc").First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		row = model.CalendarFeed{
+			Name:    name,
+			URL:     rawURL,
+			Kind:    "holiday-cn",
+			Builtin: true,
+			Enabled: true,
+		}
+		if err := db.Select("Name", "URL", "Kind", "Builtin", "Enabled").Create(&row).Error; err != nil {
+			return err
+		}
+		slog.Info("已写入默认节假日订阅", "url", row.URL)
 		return nil
 	}
-	row := model.CalendarFeed{
-		Name:    "中国法定节假日",
-		URL:     "https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master",
-		Kind:    "holiday-cn",
-		Enabled: true,
-	}
-	if err := db.Select("Name", "URL", "Kind", "Enabled").Create(&row).Error; err != nil {
+	if err != nil {
 		return err
 	}
-	slog.Info("已写入节假日订阅", "url", row.URL)
-	return nil
+	// 老库没有 builtin 列，启动时补标记；误删的内置项由上面的分支重建。
+	return db.Model(&row).Updates(map[string]any{
+		"builtin": true,
+		"enabled": true,
+	}).Error
 }

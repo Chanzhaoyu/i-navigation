@@ -3,7 +3,9 @@ package service
 import (
 	"errors"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/redon-chen/navigation/internal/model"
 	"gorm.io/gorm"
@@ -19,18 +21,20 @@ func NewCalendarService(db *gorm.DB) *CalendarService {
 }
 
 type EventInput struct {
-	Title        string
-	Notes        string
-	Kind         string
-	AllDay       *bool
-	EventDate    string
-	StartTime    string
-	EndTime      string
-	RepeatYearly *bool
-	Calendar     string
-	Month        int
-	Day          int
-	OwnerID      *uint
+	Title               string
+	Notes               string
+	Kind                string
+	AllDay              *bool
+	EventDate           string
+	StartTime           string
+	EndTime             string
+	RepeatYearly        *bool
+	Countdown           bool
+	RemindBeforeMinutes int
+	Calendar            string
+	Month               int
+	Day                 int
+	OwnerID             *uint
 }
 
 func (s *CalendarService) List(viewerID *uint) ([]model.CalendarEvent, error) {
@@ -141,6 +145,10 @@ func normalizeEvent(in EventInput) (model.CalendarEvent, error) {
 	if calendar != "gregorian" && calendar != "lunar" {
 		return model.CalendarEvent{}, ErrBadRequest
 	}
+	notes := strings.TrimSpace(in.Notes)
+	if utf8.RuneCountInString(notes) > 512 {
+		return model.CalendarEvent{}, ErrBadRequest
+	}
 	allDay := true
 	if in.AllDay != nil {
 		allDay = *in.AllDay
@@ -152,6 +160,22 @@ func normalizeEvent(in EventInput) (model.CalendarEvent, error) {
 	if kind == "birthday" {
 		repeat = true
 	}
+	if calendar == "lunar" {
+		repeat = true
+	}
+	if !repeat && in.EventDate == "" {
+		return model.CalendarEvent{}, ErrBadRequest
+	}
+	remindBefore := in.RemindBeforeMinutes
+	if remindBefore < 0 || remindBefore > 30*24*60 {
+		return model.CalendarEvent{}, ErrBadRequest
+	}
+	if in.Countdown && (kind != "todo" || repeat || in.EventDate == "") {
+		return model.CalendarEvent{}, ErrBadRequest
+	}
+	if !in.Countdown {
+		remindBefore = 0
+	}
 	if in.EventDate != "" {
 		if _, err := time.Parse("2006-01-02", in.EventDate); err != nil {
 			return model.CalendarEvent{}, ErrBadRequest
@@ -162,7 +186,7 @@ func normalizeEvent(in EventInput) (model.CalendarEvent, error) {
 	}
 	month, day := in.Month, in.Day
 	if repeat {
-		maxDay := 31
+		maxDay := daysInMonth(month)
 		if calendar == "lunar" {
 			maxDay = 30
 		}
@@ -170,20 +194,37 @@ func normalizeEvent(in EventInput) (model.CalendarEvent, error) {
 			return model.CalendarEvent{}, ErrBadRequest
 		}
 	}
+	eventDate := in.EventDate
+	if repeat {
+		eventDate = ""
+	}
 	return model.CalendarEvent{
-		OwnerID:      in.OwnerID,
-		Title:        title,
-		Notes:        in.Notes,
-		Kind:         kind,
-		AllDay:       allDay,
-		EventDate:    in.EventDate,
-		StartTime:    in.StartTime,
-		EndTime:      in.EndTime,
-		RepeatYearly: repeat,
-		Calendar:     calendar,
-		Month:        month,
-		Day:          day,
+		OwnerID:             in.OwnerID,
+		Title:               title,
+		Notes:               notes,
+		Kind:                kind,
+		AllDay:              allDay,
+		EventDate:           eventDate,
+		StartTime:           in.StartTime,
+		EndTime:             in.EndTime,
+		RepeatYearly:        repeat,
+		Countdown:           in.Countdown,
+		RemindBeforeMinutes: remindBefore,
+		Calendar:            calendar,
+		Month:               month,
+		Day:                 day,
 	}, nil
+}
+
+func daysInMonth(month int) int {
+	switch month {
+	case 2:
+		return 29
+	case 4, 6, 9, 11:
+		return 30
+	default:
+		return 31
+	}
 }
 
 func validClock(value string) bool {

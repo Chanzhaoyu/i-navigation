@@ -103,7 +103,7 @@ func normalizeAppearance(raw json.RawMessage) (Appearance, error) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return Appearance{}, ErrBadRequest
 	}
-	if len(raw) > 4000 {
+	if len(raw) > 4_000_000 {
 		return Appearance{}, ErrBadRequest
 	}
 	look := DefaultAppearance()
@@ -133,7 +133,7 @@ func normalizeAppearance(raw json.RawMessage) (Appearance, error) {
 		return Appearance{}, ErrBadRequest
 	}
 	look.BackgroundImage = strings.TrimSpace(look.BackgroundImage)
-	if len(look.BackgroundImage) > 2000 {
+	if len(look.BackgroundImage) > 3_500_000 {
 		return Appearance{}, ErrBadRequest
 	}
 	if look.BackgroundImage != "" && !strings.HasPrefix(look.BackgroundImage, "https://") && !strings.HasPrefix(look.BackgroundImage, "http://") && !strings.HasPrefix(look.BackgroundImage, "data:image/") {

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -26,7 +27,7 @@ type FeedService struct {
 func NewFeedService(db *gorm.DB) *FeedService {
 	return &FeedService{
 		db:     db,
-		client: &http.Client{Timeout: 8 * time.Second},
+		client: newSafeHTTPClient(8 * time.Second),
 	}
 }
 
@@ -57,18 +58,28 @@ func (s *FeedService) List() ([]model.CalendarFeed, error) {
 	return rows, nil
 }
 
+func (s *FeedService) Get(id uint) (model.CalendarFeed, error) {
+	var row model.CalendarFeed
+	err := s.db.First(&row, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.CalendarFeed{}, ErrNotFound
+	}
+	return row, err
+}
+
 func (s *FeedService) Create(name, rawURL, kind string) (model.CalendarFeed, error) {
 	name, err := cleanName(name, 64)
 	if err != nil {
 		return model.CalendarFeed{}, err
 	}
-	if kind != "holiday-cn" && kind != "ics" && kind != "holiday-json" {
+	if kind == "holiday-cn" {
+		return model.CalendarFeed{}, fmt.Errorf("%w: 中国法定节假日由系统内置", ErrBadRequest)
+	}
+	if kind != "ics" && kind != "holiday-json" {
 		return model.CalendarFeed{}, ErrBadRequest
 	}
-	if kind != "holiday-cn" {
-		if _, err := normalizeURL(rawURL); err != nil {
-			return model.CalendarFeed{}, err
-		}
+	if _, err := normalizeURL(rawURL); err != nil {
+		return model.CalendarFeed{}, err
 	}
 	row := model.CalendarFeed{Name: name, URL: strings.TrimSpace(rawURL), Kind: kind, Enabled: true}
 	if err := s.db.Select("Name", "URL", "Kind", "Enabled").Create(&row).Error; err != nil {
@@ -79,17 +90,21 @@ func (s *FeedService) Create(name, rawURL, kind string) (model.CalendarFeed, err
 
 func (s *FeedService) Delete(id uint) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
+		var feed model.CalendarFeed
+		err := tx.First(&feed, id).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if feed.Builtin {
+			return ErrBuiltinFeed
+		}
 		if err := tx.Where("feed_id = ?", id).Delete(&model.FeedItem{}).Error; err != nil {
 			return err
 		}
-		res := tx.Delete(&model.CalendarFeed{}, id)
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected == 0 {
-			return ErrNotFound
-		}
-		return nil
+		return tx.Delete(&feed).Error
 	})
 }
 
@@ -122,7 +137,7 @@ func (s *FeedService) SyncAll(ctx context.Context) {
 func (s *FeedService) Sync(ctx context.Context, id uint) error {
 	var feed model.CalendarFeed
 	if err := s.db.First(&feed, id).Error; err != nil {
-		if err == gorm.ErrRecordNotFound {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrNotFound
 		}
 		return err

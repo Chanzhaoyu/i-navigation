@@ -86,6 +86,11 @@ func attachUser(c *gin.Context, auth *service.AuthService, required bool) (model
 		c.Abort()
 		return model.User{}, false
 	}
+	if claims.TokenVersion != user.TokenVersion {
+		response.Fail(c, http.StatusUnauthorized, "登录状态已失效，请重新登录")
+		c.Abort()
+		return model.User{}, false
+	}
 	c.Set(ContextUserID, user.ID)
 	c.Set(ContextUsername, user.Username)
 	c.Set(ContextUser, user)

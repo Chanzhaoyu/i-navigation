@@ -154,7 +154,12 @@ func (s *TagService) Delete(id uint, ownerID *uint) error {
 	if err != nil {
 		return err
 	}
-	return s.db.Delete(&tag).Error
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("kind = ? AND item_id = ?", model.HideTag, id).Delete(&model.HiddenItem{}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&tag).Error
+	})
 }
 
 func (s *TagService) Reorder(ids []uint, ownerID *uint) error {

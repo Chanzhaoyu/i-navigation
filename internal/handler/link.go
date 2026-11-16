@@ -172,6 +172,18 @@ func (h *LinkHandler) Update(c *gin.Context) {
 //	@Failure		401	{object}	response.Envelope
 //	@Failure		404	{object}	response.Envelope
 //	@Router			/api/admin/links/{id} [delete]
+func (h *LinkHandler) Delete(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	if err := h.links.Delete(id); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"id": id})
+}
+
 func toEnvInputs(rows []envRequest) []service.EnvInput {
 	out := make([]service.EnvInput, 0, len(rows))
 	for _, row := range rows {
@@ -204,18 +216,6 @@ func toParamInputsPtr(rows *[]paramRequest) *[]service.ParamInput {
 	}
 	out := toParamInputs(*rows)
 	return &out
-}
-
-func (h *LinkHandler) Delete(c *gin.Context) {
-	id, ok := parseID(c)
-	if !ok {
-		return
-	}
-	if err := h.links.Delete(id); err != nil {
-		writeServiceError(c, err)
-		return
-	}
-	response.OK(c, gin.H{"id": id})
 }
 
 // Reorder 按 ids 重写链接的 sort。

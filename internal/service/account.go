@@ -79,23 +79,35 @@ func (s *AuthService) Register(username, password string) (model.LoginResult, er
 	return model.LoginResult{Token: token, User: dto}, nil
 }
 
-// ChangePassword 先核对当前密码，再写入新的 bcrypt 哈希。
-func (s *AuthService) ChangePassword(id uint, current, next string) error {
+// ChangePassword 先核对当前密码，再写入新的 bcrypt 哈希，并让旧 token 全部失效。
+func (s *AuthService) ChangePassword(id uint, current, next string) (model.LoginResult, error) {
 	if len(next) < 6 || len(next) > 128 {
-		return ErrBadRequest
+		return model.LoginResult{}, ErrBadRequest
 	}
 	user, err := s.UserByID(id)
 	if err != nil {
-		return err
+		return model.LoginResult{}, err
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(current)); err != nil {
-		return ErrInvalidCredentials
+		return model.LoginResult{}, ErrInvalidCredentials
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(next), bcrypt.DefaultCost)
 	if err != nil {
-		return err
+		return model.LoginResult{}, err
 	}
-	return s.db.Model(&user).Update("password_hash", string(hash)).Error
+	user.PasswordHash = string(hash)
+	user.TokenVersion++
+	if err := s.db.Model(&user).Updates(map[string]any{
+		"password_hash": user.PasswordHash,
+		"token_version": user.TokenVersion,
+	}).Error; err != nil {
+		return model.LoginResult{}, err
+	}
+	token, err := signToken(s.secret, s.ttl, user)
+	if err != nil {
+		return model.LoginResult{}, err
+	}
+	return model.LoginResult{Token: token, User: toUserDTO(user)}, nil
 }
 
 func (s *AuthService) ListUsers() ([]model.UserDTO, error) {
@@ -110,17 +122,49 @@ func (s *AuthService) ListUsers() ([]model.UserDTO, error) {
 	return out, nil
 }
 
-// DeleteUser 不能删掉自己，避免把最后一个超级管理员删掉后进不去。
+// DeleteUser 不能删掉自己；同时清理用户拥有的数据和所有用户侧关联记录。
 func (s *AuthService) DeleteUser(actorID, id uint) error {
 	if actorID == id {
 		return ErrBadRequest
 	}
-	res := s.db.Delete(&model.User{}, id)
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		var user model.User
+		if err := tx.First(&user, id).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if user.Role == model.RoleAdmin {
+			return ErrAdminProtected
+		}
+
+		var linkIDs []uint
+		if err := tx.Model(&model.Link{}).Where("owner_id = ?", id).Pluck("id", &linkIDs).Error; err != nil {
+			return err
+		}
+		if err := deleteLinkDependents(tx, linkIDs); err != nil {
+			return err
+		}
+		for _, row := range []any{
+			&model.Link{},
+			&model.Category{},
+			&model.Tag{},
+			&model.CalendarEvent{},
+		} {
+			if err := tx.Where("owner_id = ?", id).Delete(row).Error; err != nil {
+				return err
+			}
+		}
+		for _, row := range []any{
+			&model.Favorite{},
+			&model.HiddenItem{},
+			&model.LinkNote{},
+			&model.LinkParamMemory{},
+		} {
+			if err := tx.Where("user_id = ?", id).Delete(row).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Delete(&user).Error
+	})
 }

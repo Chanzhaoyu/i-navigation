@@ -12,7 +12,7 @@ package model
 import "time"
 
 // 角色先只认这两种。字段用字符串而不是布尔，是为了以后加 editor 时不用改表。
-// 授权判断集中在 service.CanWrite，不要在每个 handler 里写 if role == "editor"。
+// 授权集中在 middleware 和 service，不要在每个 handler 里重复判断。
 const (
 	RoleAdmin = "admin" // 超级管理员：管理公开数据、用户、订阅
 	RoleUser  = "user"
@@ -26,13 +26,18 @@ type User struct {
 	Username     string `gorm:"size:64;uniqueIndex;not null" json:"username"`
 	PasswordHash string `gorm:"size:255;not null" json:"-"` // json:"-"：序列化时丢掉，别把哈希返回给浏览器
 	Role         string `gorm:"size:16;not null;default:user" json:"role"`
+	// DisplayName 和 Icon 是用户对站点品牌的个人覆盖。空字符串表示沿用站点默认。
+	DisplayName string `gorm:"size:64" json:"-"`
+	Icon        string `gorm:"type:text" json:"-"`
 	// Preferences 是这个用户自己的外观。整段 JSON 存在一列里，
 	// 类似 Prisma 的 Json 字段，而不是为每个旋钮单独建列。
 	Preferences string `gorm:"type:text" json:"-"`
 	// CurrentEnv 是首页「当前环境」。空字符串表示各链接用自己的默认环境。
-	CurrentEnv string    `gorm:"size:32" json:"-"`
-	CreatedAt  time.Time `json:"createdAt"`
-	UpdatedAt  time.Time `json:"updatedAt"`
+	CurrentEnv string `gorm:"size:32" json:"-"`
+	// TokenVersion 随密码变更递增。JWT 里带着签发时的版本，旧 token 会立即失效。
+	TokenVersion uint      `gorm:"not null;default:0" json:"-"`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
 // Category 是导航分类。Sort 越小越靠前，拖拽排序只改这一列。

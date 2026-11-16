@@ -63,6 +63,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		api.GET("/health", handler.Health)
 		api.GET("/settings/registration", portal.Registration)
 		api.GET("/settings/theme", portal.Theme)
+		api.GET("/settings/branding", portal.Branding)
 		api.GET("/quote/today", portal.Quote)
 
 		auth := api.Group("/auth")
@@ -78,6 +79,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			visible.GET("/navigation", navH.List)
 			visible.GET("/tags", portal.Tags)
 			visible.GET("/calendar", portal.Calendar)
+			visible.GET("/calendar/countdowns", portal.Countdowns)
 		}
 
 		// 普通用户的私人数据。公开记录在这里改会得到 403。
@@ -107,6 +109,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			me.DELETE("/favorites", portal.RemoveFavorite)
 			me.GET("/preferences", portal.Preferences)
 			me.PUT("/preferences", portal.SavePreferences)
+			me.PUT("/profile", portal.UpdateProfile)
 			me.PUT("/password", portal.ChangePassword)
 			me.PUT("/reorder/categories", portal.ReorderMyCategories)
 			me.PUT("/reorder/links", portal.ReorderMyLinks)
@@ -144,8 +147,11 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			admin.GET("/users", portal.ListUsers)
 			admin.POST("/users", portal.CreateUser)
 			admin.DELETE("/users/:id", portal.DeleteUser)
+			admin.PUT("/users/:id/password", portal.ResetUserPassword)
 			admin.PUT("/settings/registration", portal.SetRegistration)
 			admin.PUT("/settings/theme", portal.SetTheme)
+			admin.PUT("/settings/branding", portal.SetBranding)
+			admin.DELETE("/settings/branding", portal.ResetBranding)
 
 			admin.GET("/events", portal.AdminEvents)
 			admin.POST("/events", portal.CreateAdminEvent)

@@ -73,10 +73,12 @@ func (s *AuthService) CurrentUser(id uint) (model.UserDTO, error) {
 
 func toUserDTO(user model.User) model.UserDTO {
 	return model.UserDTO{
-		ID:        user.ID,
-		Username:  user.Username,
-		Role:      user.Role,
-		CreatedAt: user.CreatedAt,
+		ID:          user.ID,
+		Username:    user.Username,
+		DisplayName: user.DisplayName,
+		Icon:        user.Icon,
+		Role:        user.Role,
+		CreatedAt:   user.CreatedAt,
 	}
 }
 
@@ -84,8 +86,9 @@ func toUserDTO(user model.User) model.UserDTO {
 // 嵌入（embedding）jwt.RegisteredClaims 不是继承。字段会被「提升」，
 // JSON 和 jwt 库能直接看到 ExpiresAt，像混入了一个 mixin。
 type TokenClaims struct {
-	UserID   uint   `json:"uid"`
-	Username string `json:"username"`
+	UserID       uint   `json:"uid"`
+	Username     string `json:"username"`
+	TokenVersion uint   `json:"ver"`
 	jwt.RegisteredClaims
 }
 
@@ -97,8 +100,9 @@ func (s *AuthService) Secret() []byte {
 func signToken(secret []byte, ttl time.Duration, user model.User) (string, error) {
 	now := time.Now()
 	claims := TokenClaims{
-		UserID:   user.ID,
-		Username: user.Username,
+		UserID:       user.ID,
+		Username:     user.Username,
+		TokenVersion: user.TokenVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   user.Username,
 			IssuedAt:  jwt.NewNumericDate(now),

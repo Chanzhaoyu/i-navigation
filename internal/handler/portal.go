@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/redon-chen/navigation/internal/middleware"
+	"github.com/redon-chen/navigation/internal/model"
 	"github.com/redon-chen/navigation/internal/response"
 	"github.com/redon-chen/navigation/internal/service"
 )
@@ -75,6 +76,37 @@ func (h *Portal) Theme(c *gin.Context) {
 		return
 	}
 	response.OK(c, look)
+}
+
+func (h *Portal) Branding(c *gin.Context) {
+	brand, err := h.settings.Branding()
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, brand)
+}
+
+func (h *Portal) SetBranding(c *gin.Context) {
+	var req model.BrandingDTO
+	if !bindJSON(c, &req) {
+		return
+	}
+	brand, err := h.settings.SetBranding(req)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, brand)
+}
+
+func (h *Portal) ResetBranding(c *gin.Context) {
+	brand, err := h.settings.ResetBranding()
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, brand)
 }
 
 func (h *Portal) SetTheme(c *gin.Context) {
@@ -208,6 +240,21 @@ func (h *Portal) Calendar(c *gin.Context) {
 		return
 	}
 	response.OK(c, gin.H{"events": events, "items": items})
+}
+
+func (h *Portal) Countdowns(c *gin.Context) {
+	events, err := h.events.List(viewerID(c))
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	out := make([]model.CalendarEvent, 0)
+	for _, event := range events {
+		if event.Countdown {
+			out = append(out, event)
+		}
+	}
+	response.OK(c, out)
 }
 
 func (h *Portal) AdminTags(c *gin.Context) {
@@ -441,7 +488,48 @@ func (h *Portal) ChangePassword(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
-	if err := h.auth.ChangePassword(user.ID, req.Current, req.Next); err != nil {
+	result, err := h.auth.ChangePassword(user.ID, req.Current, req.Next)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, result)
+}
+
+func (h *Portal) UpdateProfile(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	var req struct {
+		DisplayName string `json:"displayName"`
+		Icon        string `json:"icon"`
+	}
+	if !bindJSON(c, &req) {
+		return
+	}
+	updated, err := h.auth.UpdateProfile(user.ID, req.DisplayName, req.Icon)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, updated)
+}
+
+func (h *Portal) ResetUserPassword(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	actor, _ := middleware.CurrentUser(c)
+	if actor.ID == id {
+		response.Fail(c, http.StatusBadRequest, "修改自己的密码需要验证当前密码")
+		return
+	}
+	var req struct {
+		Password string `json:"password" binding:"required"`
+	}
+	if !bindJSON(c, &req) {
+		return
+	}
+	if err := h.auth.ResetPassword(id, req.Password); err != nil {
 		writeServiceError(c, err)
 		return
 	}
@@ -767,6 +855,13 @@ func (h *Portal) CreateFeed(c *gin.Context) {
 		writeServiceError(c, err)
 		return
 	}
+	// 同步失败会写进 lastError，订阅本身仍然保留，避免网络暂时不可用时丢失配置。
+	_ = h.feeds.Sync(c.Request.Context(), row.ID)
+	row, err = h.feeds.Get(row.ID)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
 	response.OK(c, row)
 }
 
@@ -831,17 +926,19 @@ func bindTag(c *gin.Context) (service.TagInput, bool) {
 
 func bindEvent(c *gin.Context) (service.EventInput, bool) {
 	var req struct {
-		Title        string `json:"title" binding:"required"`
-		Notes        string `json:"notes"`
-		Kind         string `json:"kind" binding:"required"`
-		AllDay       *bool  `json:"allDay"`
-		EventDate    string `json:"eventDate"`
-		StartTime    string `json:"startTime"`
-		EndTime      string `json:"endTime"`
-		RepeatYearly *bool  `json:"repeatYearly"`
-		Calendar     string `json:"calendar"`
-		Month        int    `json:"month"`
-		Day          int    `json:"day"`
+		Title               string `json:"title" binding:"required"`
+		Notes               string `json:"notes"`
+		Kind                string `json:"kind" binding:"required"`
+		AllDay              *bool  `json:"allDay"`
+		EventDate           string `json:"eventDate"`
+		StartTime           string `json:"startTime"`
+		EndTime             string `json:"endTime"`
+		RepeatYearly        *bool  `json:"repeatYearly"`
+		Countdown           bool   `json:"countdown"`
+		RemindBeforeMinutes int    `json:"remindBeforeMinutes"`
+		Calendar            string `json:"calendar"`
+		Month               int    `json:"month"`
+		Day                 int    `json:"day"`
 	}
 	if !bindJSON(c, &req) {
 		return service.EventInput{}, false
@@ -849,7 +946,9 @@ func bindEvent(c *gin.Context) (service.EventInput, bool) {
 	return service.EventInput{
 		Title: req.Title, Notes: req.Notes, Kind: req.Kind, AllDay: req.AllDay,
 		EventDate: req.EventDate, StartTime: req.StartTime, EndTime: req.EndTime,
-		RepeatYearly: req.RepeatYearly, Calendar: req.Calendar, Month: req.Month, Day: req.Day,
+		RepeatYearly: req.RepeatYearly, Countdown: req.Countdown,
+		RemindBeforeMinutes: req.RemindBeforeMinutes,
+		Calendar:            req.Calendar, Month: req.Month, Day: req.Day,
 	}, true
 }
 

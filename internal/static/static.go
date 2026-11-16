@@ -1,6 +1,6 @@
 // Package static 把前端构建产物嵌进 Go 二进制。
 //
-// go:embed 在编译时把文件打进可执行文件。运行时不再依赖磁盘上的 web/dist，
+// go:embed 在编译时把文件打进可执行文件。运行时不再依赖磁盘上的 internal/static/dist，
 // 所以生产环境只需要一个二进制加一个 SQLite 文件。
 // 对比以前的 Next.js：node 进程加 .next 目录；这里 API 和页面是同一个进程。
 //
@@ -49,6 +49,12 @@ func SPA(dist fs.FS) gin.HandlerFunc {
 		}
 
 		if _, err := fs.Stat(dist, rel); err != nil {
+			// 只有前端路由才回退。缺失的 JS/CSS/图片必须如实 404，
+			// 否则浏览器会把 index.html 的 HTML 当成脚本或样式加载。
+			if strings.HasPrefix(rel, "assets/") || path.Ext(rel) != "" {
+				c.Status(http.StatusNotFound)
+				return
+			}
 			data, readErr := fs.ReadFile(dist, "index.html")
 			if readErr != nil {
 				c.String(http.StatusNotFound, "前端还没有构建。在仓库根目录执行 make build 后重新编译。")

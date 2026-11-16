@@ -152,8 +152,7 @@ func (s *CategoryService) Create(in CategoryInput) (model.CategoryDTO, error) {
 		Sort:    sort,
 		Enabled: enabled,
 	}
-	// Select 把零值也写进去。否则 Enabled=false 配上 gorm default:true 时，
-	// GORM 会当成「没填」而用默认值 true。Prisma 的 data: { enabled: false } 没有这个坑。
+	// 显式 Select 这些列，确保 enabled=false 和 sort=0 不会被省略。
 	if err := s.db.Select("Name", "Icon", "Sort", "Enabled").Create(&cat).Error; err != nil {
 		return model.CategoryDTO{}, err
 	}
@@ -206,8 +205,8 @@ func (s *CategoryService) Update(id uint, patch CategoryPatch) (model.CategoryDT
 	return toCategoryDTO(cat, counts[cat.ID]), nil
 }
 
-// Delete 删分类，并显式删掉它的链接。
-// 表上还有 ON DELETE CASCADE，这里再删一次是为了：即使某次连接没打开 foreign_keys，行为也不变。
+// Delete 只删除公开分类和其中的公开链接。个人链接可能挂在公开分类下，
+// 不能因为管理员删分类而悄悄删掉其他用户的数据。
 func (s *CategoryService) Delete(id uint) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		// Transaction 的回调如果返回 error，GORM 会回滚，相当于 prisma.$transaction。
@@ -220,7 +219,19 @@ func (s *CategoryService) Delete(id uint) error {
 		if err != nil {
 			return err
 		}
-		if err := tx.Where("category_id = ?", id).Delete(&model.Link{}).Error; err != nil {
+		var personal int64
+		if err := tx.Model(&model.Link{}).
+			Where("category_id = ? AND owner_id IS NOT NULL", id).
+			Count(&personal).Error; err != nil {
+			return err
+		}
+		if personal > 0 {
+			return ErrCategoryNotEmpty
+		}
+		if err := deleteLinksWhere(tx, "category_id = ? AND owner_id IS NULL", id); err != nil {
+			return err
+		}
+		if err := tx.Where("kind = ? AND item_id = ?", model.HideCategory, id).Delete(&model.HiddenItem{}).Error; err != nil {
 			return err
 		}
 		return tx.Delete(&cat).Error
@@ -274,16 +285,22 @@ func (s *CategoryService) ReorderOwned(userID uint, ids []uint) error {
 }
 
 func (s *CategoryService) linkCounts() (map[uint]int64, error) {
+	return s.linkCountsFor(nil)
+}
+
+func (s *CategoryService) linkCountsFor(ownerID *uint) (map[uint]int64, error) {
 	type row struct {
 		CategoryID uint
 		Cnt        int64
 	}
 	var rows []row
-	err := s.db.Model(&model.Link{}).
-		Where("owner_id IS NULL").
-		Select("category_id, COUNT(*) as cnt").
-		Group("category_id").
-		Scan(&rows).Error
+	q := s.db.Model(&model.Link{})
+	if ownerID == nil {
+		q = q.Where("owner_id IS NULL")
+	} else {
+		q = q.Where("owner_id = ?", *ownerID)
+	}
+	err := q.Select("category_id, COUNT(*) as cnt").Group("category_id").Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}

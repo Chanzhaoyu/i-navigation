@@ -10,10 +10,18 @@ import "time"
 
 // UserDTO 是登录后能看到的用户信息，没有密码哈希。
 type UserDTO struct {
-	ID        uint      `json:"id"`
-	Username  string    `json:"username"`
-	Role      string    `json:"role"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID          uint      `json:"id"`
+	Username    string    `json:"username"`
+	DisplayName string    `json:"displayName"`
+	Icon        string    `json:"icon"`
+	Role        string    `json:"role"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+// BrandingDTO 是站点默认品牌。用户自己的覆盖值放在 UserDTO 上。
+type BrandingDTO struct {
+	Name string `json:"name"`
+	Icon string `json:"icon"`
 }
 
 // LoginResult 是 POST /api/auth/login 的 data。
@@ -54,7 +62,6 @@ type LinkDTO struct {
 	UpdatedAt    time.Time  `json:"updatedAt"`
 }
 
-// NavLink 是公开页上的一条链接。不返回 enabled（公开接口已经滤掉关闭的）。
 type EnvDTO struct {
 	ID        uint   `json:"id"`
 	Name      string `json:"name"`
@@ -74,6 +81,7 @@ type ParamDTO struct {
 	Sort         int      `json:"sort"`
 }
 
+// NavLink 是公开页上的一条链接。不返回 enabled（公开接口已经滤掉关闭的）。
 type NavLink struct {
 	ID          uint              `json:"id"`
 	Name        string            `json:"name"`

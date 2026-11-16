@@ -10,6 +10,7 @@ const (
 
 const SettingRegistration = "registration_enabled"
 const SettingTheme = "theme_default"
+const SettingBranding = "site_branding"
 
 // Tag 是顶栏上的短链接，和分类里的书签不是同一张表。
 type Tag struct {
@@ -71,29 +72,34 @@ type DailyQuote struct {
 // CalendarEvent 是日程。公开事件 OwnerID 为空。
 // 生日用 Month/Day 加 RepeatYearly，农历生日的月日是农历。
 type CalendarEvent struct {
-	ID           uint      `gorm:"primaryKey" json:"id"`
-	OwnerID      *uint     `gorm:"index" json:"ownerId"`
-	Title        string    `gorm:"size:128;not null" json:"title"`
-	Notes        string    `gorm:"size:512" json:"notes"`
-	Kind         string    `gorm:"size:16;not null" json:"kind"` // birthday, todo, event
-	AllDay       bool      `gorm:"not null" json:"allDay"`
-	EventDate    string    `gorm:"size:10;index" json:"eventDate"` // 非重复事件的公历日期
-	StartTime    string    `gorm:"size:5" json:"startTime"`        // HH:MM，可空
-	EndTime      string    `gorm:"size:5" json:"endTime"`
-	RepeatYearly bool      `gorm:"not null" json:"repeatYearly"`
-	Calendar     string    `gorm:"size:16;not null" json:"calendar"` // gregorian, lunar
-	Month        int       `json:"month"`
-	Day          int       `json:"day"`
-	CreatedAt    time.Time `json:"createdAt"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	ID           uint   `gorm:"primaryKey" json:"id"`
+	OwnerID      *uint  `gorm:"index" json:"ownerId"`
+	Title        string `gorm:"size:128;not null" json:"title"`
+	Notes        string `gorm:"size:512" json:"notes"`
+	Kind         string `gorm:"size:16;not null" json:"kind"` // birthday, todo, event
+	AllDay       bool   `gorm:"not null" json:"allDay"`
+	EventDate    string `gorm:"size:10;index" json:"eventDate"` // 非重复事件的公历日期
+	StartTime    string `gorm:"size:5" json:"startTime"`        // HH:MM，可空
+	EndTime      string `gorm:"size:5" json:"endTime"`
+	RepeatYearly bool   `gorm:"not null" json:"repeatYearly"`
+	// Countdown 把待办显示在首页。RemindBeforeMinutes 控制从截止前多久开始提醒。
+	Countdown           bool      `gorm:"not null;default:false" json:"countdown"`
+	RemindBeforeMinutes int       `gorm:"not null;default:0" json:"remindBeforeMinutes"`
+	Calendar            string    `gorm:"size:16;not null" json:"calendar"` // gregorian, lunar
+	Month               int       `json:"month"`
+	Day                 int       `json:"day"`
+	CreatedAt           time.Time `json:"createdAt"`
+	UpdatedAt           time.Time `json:"updatedAt"`
 }
 
-// CalendarFeed 是管理员添加的订阅。Kind 为 holiday-cn 或 ics。
+// CalendarFeed 是管理员添加的订阅。Kind 为 holiday-cn、holiday-json 或 ics。
+// Builtin 的内置订阅由 seed.EnsureFeed 维护，不能通过接口删除。
 type CalendarFeed struct {
 	ID            uint       `gorm:"primaryKey" json:"id"`
 	Name          string     `gorm:"size:64;not null" json:"name"`
 	URL           string     `gorm:"size:1024;not null" json:"url"`
 	Kind          string     `gorm:"size:16;not null" json:"kind"`
+	Builtin       bool       `gorm:"not null;default:false" json:"builtin"`
 	Enabled       bool       `gorm:"not null" json:"enabled"`
 	LastFetchedAt *time.Time `json:"lastFetchedAt"`
 	LastError     string     `gorm:"size:512" json:"lastError"`

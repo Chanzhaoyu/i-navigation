@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/redon-chen/navigation/internal/model"
 	"gorm.io/gorm"
@@ -16,13 +17,13 @@ func (s *CategoryService) ListOwned(userID uint) ([]model.CategoryDTO, error) {
 	if err := s.db.Where("owner_id = ?", userID).Order("sort asc, id asc").Find(&cats).Error; err != nil {
 		return nil, err
 	}
+	counts, err := s.linkCountsFor(&userID)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]model.CategoryDTO, 0, len(cats))
 	for _, cat := range cats {
-		var count int64
-		if err := s.db.Model(&model.Link{}).Where("category_id = ? AND owner_id = ?", cat.ID, userID).Count(&count).Error; err != nil {
-			return nil, err
-		}
-		out = append(out, toCategoryDTO(cat, count))
+		out = append(out, toCategoryDTO(cat, counts[cat.ID]))
 	}
 	return out, nil
 }
@@ -92,7 +93,16 @@ func (s *CategoryService) DeleteOwned(userID, id uint) error {
 		return err
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("category_id = ? AND owner_id = ?", id, userID).Delete(&model.Link{}).Error; err != nil {
+		var count int64
+		if err := tx.Model(&model.Link{}).
+			Where("category_id = ? AND (owner_id IS NULL OR owner_id <> ?)", id, userID).
+			Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return ErrCategoryNotEmpty
+		}
+		if err := deleteLinksWhere(tx, "category_id = ? AND owner_id = ?", id, userID); err != nil {
 			return err
 		}
 		return tx.Delete(&cat).Error
@@ -131,28 +141,7 @@ func (s *LinkService) ListOwned(userID uint) ([]model.LinkDTO, error) {
 }
 
 func (s *LinkService) CreateOwned(userID uint, in LinkInput) (model.LinkDTO, error) {
-	if err := s.categoryVisible(userID, in.CategoryID); err != nil {
-		return model.LinkDTO{}, err
-	}
-	link, cat, err := s.normalizeNew(in)
-	if err != nil {
-		return model.LinkDTO{}, err
-	}
-	link.OwnerID = &userID
-	sort, err := nextLinkSort(s.db, link.CategoryID)
-	if err != nil {
-		return model.LinkDTO{}, err
-	}
-	link.Sort = sort
-	link.PublicNote = strings.TrimSpace(in.PublicNote)
-	if err := s.db.Select("CategoryID", "Name", "URL", "Description", "PublicNote", "Icon", "Sort", "Enabled", "OwnerID").Create(&link).Error; err != nil {
-		return model.LinkDTO{}, err
-	}
-	if err := s.persistShape(link.ID, in.URL, in.Envs, in.Params); err != nil {
-		return model.LinkDTO{}, err
-	}
-	link.Category = cat
-	return s.reloadPublic(link.ID)
+	return s.create(in, &userID)
 }
 
 func (s *LinkService) UpdateOwned(userID, id uint, patch LinkPatch) (model.LinkDTO, error) {
@@ -183,7 +172,11 @@ func (s *LinkService) UpdateOwned(userID, id uint, patch LinkPatch) (model.LinkD
 		updates["public_note"] = note
 	}
 	if patch.Description != nil {
-		updates["description"] = *patch.Description
+		desc := strings.TrimSpace(*patch.Description)
+		if utf8.RuneCountInString(desc) > 512 {
+			return model.LinkDTO{}, ErrBadRequest
+		}
+		updates["description"] = desc
 	}
 	if patch.Icon != nil {
 		icon, err := cleanIcon(*patch.Icon, iconMax)
@@ -199,14 +192,31 @@ func (s *LinkService) UpdateOwned(userID, id uint, patch LinkPatch) (model.LinkD
 		if err := s.categoryVisible(userID, *patch.CategoryID); err != nil {
 			return model.LinkDTO{}, err
 		}
-		updates["category_id"] = *patch.CategoryID
-	}
-	if len(updates) > 0 {
-		if err := s.db.Model(&link).Updates(updates).Error; err != nil {
+		sort, err := nextLinkSort(s.db, *patch.CategoryID)
+		if err != nil {
 			return model.LinkDTO{}, err
 		}
+		updates["category_id"] = *patch.CategoryID
+		updates["sort"] = sort
 	}
-	if err := s.applyPatchShape(link, patch); err != nil {
+	shapeURL, storedEnvs, storedParams, shapeChanged, err := s.mergedShape(link, patch)
+	if err != nil {
+		return model.LinkDTO{}, err
+	}
+	if shapeChanged {
+		updates["url"] = shapeURL
+	}
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		if len(updates) > 0 {
+			if err := tx.Model(&link).Updates(updates).Error; err != nil {
+				return err
+			}
+		}
+		if shapeChanged {
+			return replaceShape(tx, link.ID, storedEnvs, storedParams)
+		}
+		return nil
+	}); err != nil {
 		return model.LinkDTO{}, err
 	}
 	return s.reloadPublic(id)
@@ -217,7 +227,12 @@ func (s *LinkService) DeleteOwned(userID, id uint) error {
 	if err != nil {
 		return err
 	}
-	return s.db.Delete(&link).Error
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		if err := deleteLinkDependents(tx, []uint{link.ID}); err != nil {
+			return err
+		}
+		return tx.Delete(&link).Error
+	})
 }
 
 func (s *LinkService) ownedLink(userID, id uint) (model.Link, error) {
