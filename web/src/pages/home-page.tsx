@@ -225,26 +225,33 @@ export function HomePage() {
 
   const mineCategories = ordered.filter((category) => category.ownerId != null)
   const publicCategories = ordered.filter((category) => category.ownerId == null)
-  const meta = [
+  const contextMeta = [
     greeting(me.data?.displayName || me.data?.username),
     today.solar,
     todayLunar,
-    quote.data?.text,
   ]
     .filter(Boolean)
     .join(' · ')
+  const quoteLine = quote.data
+    ? `「${quote.data.text}」${quote.data.from ? ` — ${quote.data.from}` : ''}`
+    : ''
 
   return (
     <div className="relative min-h-svh">
       <div ref={stackRef} className="sticky top-0 z-40 border-b border-border/70 bg-background/75 backdrop-blur-xl">
         <SiteHeader onSearch={() => palette.setOpen(true)} onTools={() => setToolsOpen(true)} />
-        <div className="mx-auto flex h-8 max-w-[100rem] items-center gap-3 px-3 md:px-5">
+        <div className="mx-auto flex min-h-8 max-w-[100rem] items-center gap-3 px-3 py-1 md:px-5">
           <div className="min-w-0 flex-1">
             <TagStrip tags={tags.data ?? []} bare />
           </div>
-          <p className="hidden max-w-[34%] shrink-0 truncate text-xs text-muted-foreground md:block" title={meta}>
-            {meta}
-          </p>
+          <div className="hidden max-w-[52%] shrink-0 flex-col items-end gap-0.5 text-right text-[11px] leading-4 text-muted-foreground md:flex">
+            <p className="w-full truncate" title={contextMeta}>{contextMeta}</p>
+            {quoteLine && (
+              <p className="line-clamp-2 w-full text-foreground/70" title={quoteLine}>
+                {quoteLine}
+              </p>
+            )}
+          </div>
         </div>
         {ordered.length > 0 && (
           <div className="flex gap-1.5 overflow-x-auto border-t px-3 py-1.5 md:hidden">
