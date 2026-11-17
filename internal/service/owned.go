@@ -84,7 +84,11 @@ func (s *CategoryService) UpdateOwned(userID, id uint, patch CategoryPatch) (mod
 	if err != nil {
 		return model.CategoryDTO{}, err
 	}
-	return toCategoryDTO(cat, 0), nil
+	var count int64
+	if err := s.db.Model(&model.Link{}).Where("category_id = ? AND owner_id = ?", id, userID).Count(&count).Error; err != nil {
+		return model.CategoryDTO{}, err
+	}
+	return toCategoryDTO(cat, count), nil
 }
 
 func (s *CategoryService) DeleteOwned(userID, id uint) error {

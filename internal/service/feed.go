@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -182,22 +181,34 @@ func (s *FeedService) Sync(ctx context.Context, id uint) error {
 		}
 		return err
 	}
-	items, err := s.fetch(ctx, feed)
+	items, years, err := s.fetch(ctx, feed)
 	now := time.Now()
-	updates := map[string]any{"last_fetched_at": now}
+	updates := map[string]any{"last_fetched_at": now, "last_error": ""}
 	if err != nil {
 		updates["last_error"] = err.Error()
-		_ = s.db.Model(&feed).Updates(updates).Error
-		return err
-	}
-	updates["last_error"] = ""
-	return s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("feed_id = ?", feed.ID).Delete(&model.FeedItem{}).Error; err != nil {
+		if len(years) == 0 {
+			_ = s.db.Model(&feed).Updates(updates).Error
 			return err
 		}
-		for _, item := range items {
-			item.FeedID = feed.ID
-			if err := tx.Create(&item).Error; err != nil {
+	}
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		q := tx.Where("feed_id = ?", feed.ID)
+		if len(years) > 0 {
+			// 按成功拉取的年份替换，保留网络失败年份及往年的缓存。
+			prefixes := make([]string, 0, len(years))
+			for _, year := range years {
+				prefixes = append(prefixes, fmt.Sprintf("%04d", year))
+			}
+			q = q.Where("substr(date, 1, 4) IN ?", prefixes)
+		}
+		if err := q.Delete(&model.FeedItem{}).Error; err != nil {
+			return err
+		}
+		for i := range items {
+			items[i].FeedID = feed.ID
+		}
+		if len(items) > 0 {
+			if err := tx.CreateInBatches(&items, 100).Error; err != nil {
 				return err
 			}
 		}
@@ -205,43 +216,44 @@ func (s *FeedService) Sync(ctx context.Context, id uint) error {
 	})
 }
 
-func (s *FeedService) fetch(ctx context.Context, feed model.CalendarFeed) ([]model.FeedItem, error) {
+func (s *FeedService) fetch(ctx context.Context, feed model.CalendarFeed) ([]model.FeedItem, []int, error) {
 	switch feed.Kind {
 	case "ics":
 		body, err := s.get(ctx, feed.URL)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return parseICS(string(body)), nil
+		items, err := parseICS(string(body))
+		return items, nil, err
 	case "holiday-json":
 		body, err := s.get(ctx, feed.URL)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return parseHolidayJSON(body)
+		items, err := parseHolidayJSON(body)
+		return items, nil, err
 	case "holiday-cn":
 		year := time.Now().Year()
 		var all []model.FeedItem
-		var lastErr error
+		var years []int
+		var failures []error
 		for _, y := range []int{year, year + 1} {
 			body, err := s.get(ctx, strings.TrimRight(feed.URL, "/")+"/"+fmt.Sprintf("%d.json", y))
 			if err != nil {
-				lastErr = err
+				failures = append(failures, fmt.Errorf("%d: %w", y, err))
 				continue
 			}
 			items, err := parseHolidayJSON(body)
 			if err != nil {
-				lastErr = err
+				failures = append(failures, fmt.Errorf("%d: %w", y, err))
 				continue
 			}
 			all = append(all, items...)
+			years = append(years, y)
 		}
-		if len(all) == 0 && lastErr != nil {
-			return nil, lastErr
-		}
-		return all, nil
+		return all, years, errors.Join(failures...)
 	default:
-		return nil, ErrBadRequest
+		return nil, nil, ErrBadRequest
 	}
 }
 
@@ -255,7 +267,7 @@ func (s *FeedService) get(ctx context.Context, rawURL string) ([]byte, error) {
 		return nil, err
 	}
 	defer res.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 2<<20))
+	body, err := readExternalBody(res.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +279,7 @@ func (s *FeedService) get(ctx context.Context, rawURL string) ([]byte, error) {
 
 func parseHolidayJSON(body []byte) ([]model.FeedItem, error) {
 	var payload struct {
-		Days []struct {
+		Days *[]struct {
 			Name     string `json:"name"`
 			Date     string `json:"date"`
 			IsOffDay bool   `json:"isOffDay"`
@@ -276,10 +288,13 @@ func parseHolidayJSON(body []byte) ([]model.FeedItem, error) {
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return nil, err
 	}
-	out := make([]model.FeedItem, 0, len(payload.Days))
-	for _, day := range payload.Days {
+	if payload.Days == nil {
+		return nil, fmt.Errorf("节假日响应缺少 days 数组")
+	}
+	out := make([]model.FeedItem, 0, len(*payload.Days))
+	for _, day := range *payload.Days {
 		if _, err := time.Parse("2006-01-02", day.Date); err != nil {
-			continue
+			return nil, fmt.Errorf("节假日日期不合法: %s", day.Date)
 		}
 		off := day.IsOffDay
 		out = append(out, model.FeedItem{Date: day.Date, Title: day.Name, IsOff: &off})
@@ -288,11 +303,15 @@ func parseHolidayJSON(body []byte) ([]model.FeedItem, error) {
 }
 
 // parseICS 只取全天或带时间的 VEVENT 的开始日和摘要，够节假日和简单订阅用。
-func parseICS(text string) []model.FeedItem {
+func parseICS(text string) ([]model.FeedItem, error) {
 	var out []model.FeedItem
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(strings.ReplaceAll(text, "\n ", ""), "\n\t", "")
 	scanner := bufio.NewScanner(strings.NewReader(text))
+	scanner.Buffer(make([]byte, 4096), 2<<20)
 	var summary, start string
 	inEvent := false
+	calendarSeen, calendarEnded := false, false
 	flush := func() {
 		if start == "" {
 			summary, start = "", ""
@@ -317,6 +336,10 @@ func parseICS(text string) []model.FeedItem {
 	for scanner.Scan() {
 		line := strings.TrimRight(scanner.Text(), "\r")
 		switch {
+		case line == "BEGIN:VCALENDAR":
+			calendarSeen = true
+		case line == "END:VCALENDAR":
+			calendarEnded = true
 		case line == "BEGIN:VEVENT":
 			inEvent = true
 			summary, start = "", ""
@@ -326,12 +349,18 @@ func parseICS(text string) []model.FeedItem {
 			}
 			inEvent = false
 		case inEvent && strings.HasPrefix(line, "SUMMARY:"):
-			summary = line[len("SUMMARY:"):]
+			summary = strings.NewReplacer(`\\`, `\`, `\n`, "\n", `\N`, "\n", `\,`, ",", `\;`, ";").Replace(line[len("SUMMARY:"):])
 		case inEvent && strings.HasPrefix(line, "DTSTART"):
 			if idx := strings.LastIndex(line, ":"); idx >= 0 {
 				start = line[idx+1:]
 			}
 		}
 	}
-	return out
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	if !calendarSeen || !calendarEnded || inEvent {
+		return nil, fmt.Errorf("ICS 日历不完整")
+	}
+	return out, nil
 }

@@ -48,7 +48,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { api } from '@/lib/api'
-import { queryClient, queryKeys } from '@/lib/query'
+import { invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
 import type { Category } from '@/lib/types'
 
 const schema = z.object({
@@ -87,7 +87,7 @@ export function CategoriesPage() {
     onSuccess: async () => {
       setOrder(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+      await invalidateNavigation()
     },
   })
 
@@ -99,7 +99,7 @@ export function CategoriesPage() {
       toast.success(editing ? '分类已保存' : '分类已创建')
       setOpen(false)
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+      await invalidateNavigation()
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -112,7 +112,7 @@ export function CategoriesPage() {
       setPendingDelete(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+      await invalidateNavigation()
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -123,7 +123,7 @@ export function CategoriesPage() {
     onSuccess: async () => {
       setOrder(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+      await invalidateNavigation()
     },
     onError: (error: Error) => toast.error(error.message),
   })

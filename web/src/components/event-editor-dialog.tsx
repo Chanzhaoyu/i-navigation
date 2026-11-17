@@ -90,6 +90,7 @@ export function EventEditorDialog({
       await queryClient.invalidateQueries({ queryKey: queryKeys.meEvents })
       await queryClient.invalidateQueries({ queryKey: queryKeys.adminEvents })
       await queryClient.invalidateQueries({ queryKey: queryKeys.countdowns })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.widgetData })
     },
     onError: (error: Error) => toast.error(error.message),
   })

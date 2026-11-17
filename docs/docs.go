@@ -1347,7 +1347,7 @@ const docTemplate = `{
         },
         "/api/auth/login": {
             "post": {
-                "description": "用用户名和密码换 JWT。没有公开注册接口。",
+                "description": "普通用户和管理员均可用用户名和密码换 JWT。注册入口由站点开关控制。",
                 "consumes": [
                     "application/json"
                 ],
@@ -1357,7 +1357,7 @@ const docTemplate = `{
                 "tags": [
                     "auth"
                 ],
-                "summary": "管理员登录",
+                "summary": "用户登录",
                 "parameters": [
                     {
                         "description": "凭证",

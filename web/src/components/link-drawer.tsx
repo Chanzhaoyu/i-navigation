@@ -6,7 +6,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { api, getToken } from '@/lib/api'
-import { queryClient, queryKeys } from '@/lib/query'
+import { invalidateNavigation } from '@/lib/query'
 import { renderNote } from '@/lib/note'
 import type { PublicLink } from '@/lib/types'
 
@@ -32,7 +32,7 @@ export function LinkDrawer({
     try {
       await api.savePrivateNote(link.id, note)
       toast.success('备注已保存')
-      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+      await invalidateNavigation()
     } catch (error) {
       toast.error((error as Error).message)
     }

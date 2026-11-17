@@ -40,3 +40,11 @@ export const queryKeys = {
   quote: ['quote'] as const,
   countdowns: ['countdowns'] as const,
 }
+
+// 首页组件包含链接与参数快照，导航变更时必须一起失效。
+export function invalidateNavigation() {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.navigation }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.widgetData }),
+  ])
+}

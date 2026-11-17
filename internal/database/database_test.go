@@ -44,6 +44,33 @@ func TestBackfillLinkEnvs(t *testing.T) {
 	}
 }
 
+func TestForeignKeysForAllDSNFormats(t *testing.T) {
+	for _, dsn := range []string{
+		":memory:",
+		"file:" + filepath.Join(t.TempDir(), "uri.db"),
+		"file:" + filepath.Join(t.TempDir(), "query.db") + "?cache=shared",
+	} {
+		t.Run(dsn, func(t *testing.T) {
+			db, err := Open(&config.Config{Env: "production", DatabasePath: dsn})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sqlDB, err := db.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = sqlDB.Close() })
+			if err := Migrate(db); err != nil {
+				t.Fatal(err)
+			}
+			// 实际尝试写入孤儿，而不只检查 PRAGMA 的数值。
+			if err := db.Create(&model.Link{CategoryID: 999, Name: "orphan", URL: "https://example.com"}).Error; err == nil {
+				t.Fatal("foreign key enforcement is disabled")
+			}
+		})
+	}
+}
+
 func TestBackfillEventReminders(t *testing.T) {
 	cfg := &config.Config{
 		Env:          "production",

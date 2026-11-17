@@ -173,6 +173,17 @@ export function LinkShapeEditor({
                   onCheckedChange={(checked) => onParams(params.map((item, i) => (i === index ? { ...item, required: checked } : item)))}
                 />
               </label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="col-span-2 justify-self-end"
+                aria-label={`删除参数 ${param.key || index + 1}`}
+                onClick={() => onParams(params.filter((_, i) => i !== index))}
+              >
+                <Trash2 />
+                删除参数
+              </Button>
             </div>
           ))}
         </div>

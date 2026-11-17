@@ -3,10 +3,24 @@ package service
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"time"
 )
+
+// 超限必须报错；把截断的 ICS 当成成功会覆盖完整的订阅缓存。
+func readExternalBody(body io.Reader) ([]byte, error) {
+	const limit = 2 << 20
+	data, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > limit {
+		return nil, fmt.Errorf("外部响应超过 2 MB")
+	}
+	return data, nil
+}
 
 // 198.18.0.0/15 不在此列：macOS 透明代理/VPN 常把公网域名映射到该 fake-IP 段，
 // 屏蔽它会误伤正常订阅。回环、私网、链路本地和云元数据地址仍会被 blockedIP 拒绝。

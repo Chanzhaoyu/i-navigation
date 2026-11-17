@@ -11,6 +11,8 @@
 package router
 
 import (
+	"net/http"
+
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/redon-chen/navigation/internal/config"
@@ -64,6 +66,11 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	portal := handler.NewPortal(authSvc, settings, categories, links, tags, hides, events, feeds, quotes)
 
 	api := r.Group("/api")
+	api.Use(func(c *gin.Context) {
+		// 与备份导入的现有上限一致，在 JSON 解码和 GetRawData 分配内存前生效。
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8<<20)
+		c.Next()
+	})
 	{
 		api.GET("/health", handler.Health)
 		api.GET("/settings/registration", portal.Registration)

@@ -98,6 +98,3 @@ export function AppIcon({ name = '', icon = '', url, className }: AppIconProps) 
 function Letter({ name }: { name: string }) {
   return <>{(name || '?').slice(0, 1).toUpperCase()}</>
 }
-
-// 旧名字。新代码用 AppIcon，渲染规则是同一份。
-export const SiteIcon = AppIcon

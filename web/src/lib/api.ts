@@ -1,4 +1,4 @@
-import { clearStoredAppearance, type Appearance } from '@/lib/appearance'
+import { clearStoredAppearance, type Appearance } from './appearance.ts'
 import type {
   CalendarEvent,
   CalendarFeed,
@@ -70,8 +70,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok || !body || body.code !== 0) {
     if (
       response.status === 401 &&
+      token && token === getToken() &&
       !path.endsWith('/api/auth/login') &&
-      !path.endsWith('/api/auth/register')
+      !path.endsWith('/api/auth/register') &&
+      // 此接口用 401 表示当前密码错误，不能把它当作会话过期。
+      !path.endsWith('/api/me/password')
     ) {
       clearToken()
       if (!window.location.pathname.startsWith('/admin/login')) {
@@ -89,7 +92,7 @@ async function download(path: string): Promise<Blob> {
   if (token) headers.set('Authorization', `Bearer ${token}`)
   const response = await fetch(path, { headers })
   if (!response.ok) {
-    if (response.status === 401) {
+    if (response.status === 401 && token && token === getToken()) {
       clearToken()
       if (!window.location.pathname.startsWith('/admin/login')) {
         window.location.assign('/admin/login')
@@ -348,6 +351,7 @@ export const api = {
   recordVisit(linkId: number) {
     return request<{ linkId: number }>('/api/me/visits', {
       method: 'POST',
+      keepalive: true,
       body: JSON.stringify({ linkId }),
     })
   },

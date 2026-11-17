@@ -11,7 +11,7 @@ export function UrlTool() {
     <div className="grid gap-3">
       <Textarea rows={6} value={text} onChange={(event) => setText(event.target.value)} />
       <div className="flex gap-2">
-        <Button type="button" onClick={() => setText(encodeURIComponent(text))}>
+        <Button type="button" onClick={() => { setText(encodeURIComponent(text)); setError('') }}>
           编码
         </Button>
         <Button

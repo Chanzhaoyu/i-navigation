@@ -121,6 +121,18 @@ func checkParams(urls []string, params []ParamInput) ([]model.LinkParam, error) 
 		if kind == "select" && len(options) == 0 {
 			return nil, fmt.Errorf("%w: 下拉参数需要选项", ErrBadRequest)
 		}
+		if kind == "select" {
+			seen := map[string]struct{}{}
+			for _, option := range options {
+				if strings.TrimSpace(option) == "" {
+					return nil, fmt.Errorf("%w: 下拉选项不能为空", ErrBadRequest)
+				}
+				if _, ok := seen[option]; ok {
+					return nil, fmt.Errorf("%w: 下拉选项不能重复", ErrBadRequest)
+				}
+				seen[option] = struct{}{}
+			}
+		}
 		if kind != "select" {
 			options = nil
 		}

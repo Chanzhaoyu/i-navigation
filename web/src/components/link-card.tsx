@@ -84,6 +84,8 @@ export function LinkCard({
               <HoverCardTrigger asChild>
               <a
                 href={fillTemplate(target.url, mergedValues(link))}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5"
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey) {
@@ -94,7 +96,12 @@ export function LinkCard({
                   if (hasParams(link)) {
                     event.preventDefault()
                     openEnv(target, false)
+                    return
                   }
+                  recordVisit(link.id)
+                }}
+                onAuxClick={(event) => {
+                  if (event.button === 1) recordVisit(link.id)
                 }}
               >
                 <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-8 rounded-lg text-sm" />

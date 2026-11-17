@@ -26,7 +26,7 @@ const ThemeContext = createContext<ThemeContextValue | null>(null)
 
 // 首屏颜色由 index.html 的小脚本先写上。这里同步 React 状态，并在登录后跟服务器对齐。
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const stored = readStored()
+  const [stored] = useState(readStored)
   const [appearance, setAppearanceState] = useState<Appearance>(stored?.appearance ?? defaultAppearance)
   const [panelOpen, setPanelOpen] = useState(false)
   const source = useRef<'user' | 'site'>(stored?.source ?? 'site')

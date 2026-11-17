@@ -18,7 +18,10 @@ func TestParseHolidayJSON(t *testing.T) {
 
 func TestParseICS(t *testing.T) {
 	text := "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261001\r\nSUMMARY:国庆\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
-	items := parseICS(text)
+	items, err := parseICS(text)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(items) != 1 || items[0].Date != "2026-10-01" || items[0].Title != "国庆" {
 		t.Fatalf("%#v", items)
 	}

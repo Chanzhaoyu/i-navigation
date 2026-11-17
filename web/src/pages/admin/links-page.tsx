@@ -59,7 +59,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
 import { hostnameOf, isHttpUrl } from '@/lib/format'
-import { queryClient, queryKeys } from '@/lib/query'
+import { invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
 import { cn } from '@/lib/utils'
 import type { Category, LinkRecord } from '@/lib/types'
 
@@ -128,7 +128,7 @@ export function LinksPage() {
     onSuccess: async () => {
       setOrder(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+      await invalidateNavigation()
     },
   })
 
@@ -153,7 +153,7 @@ export function LinksPage() {
       setEditorOpen(false)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+      await invalidateNavigation()
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -166,7 +166,7 @@ export function LinksPage() {
       setPendingDelete(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+      await invalidateNavigation()
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -176,7 +176,7 @@ export function LinksPage() {
     onSuccess: async () => {
       setOrder(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+      await invalidateNavigation()
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -196,7 +196,7 @@ export function LinksPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.links }),
         queryClient.invalidateQueries({ queryKey: queryKeys.categories }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.navigation }),
+        invalidateNavigation(),
       ])
     },
     onError: (error: Error) => toast.error(error.message),
@@ -252,16 +252,16 @@ export function LinksPage() {
               onClick={() => {
                 setSelectedId(category.id)
                 setOrder(null)
-              setSelectedLinkIds(new Set())
+                setSelectedLinkIds(new Set())
               }}
               className={cn(
                 'flex items-center justify-between rounded-lg px-2 py-2 text-left text-sm',
                 category.id === selectedCategoryId ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
               )}
             >
-              <span className="truncate">
-                <span className="mr-1.5">{category.icon || '·'}</span>
-                {category.name}
+              <span className="flex min-w-0 items-center gap-1.5">
+                <AppIcon name={category.name} icon={category.icon} className="size-5 rounded text-[11px]" />
+                <span className="truncate">{category.name}</span>
               </span>
               <span className="text-xs opacity-70">{category.linkCount}</span>
             </button>

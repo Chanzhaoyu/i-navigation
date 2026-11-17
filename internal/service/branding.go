@@ -85,8 +85,8 @@ func (s *AuthService) UpdateProfile(id uint, displayName, icon string) (model.Us
 
 // ResetPassword 是管理员给其他账号重设密码，不再要求旧密码。
 func (s *AuthService) ResetPassword(id uint, next string) error {
-	if len(next) < 6 || len(next) > 128 {
-		return ErrBadRequest
+	if err := validatePassword(next); err != nil {
+		return err
 	}
 	user, err := s.UserByID(id)
 	if err != nil {

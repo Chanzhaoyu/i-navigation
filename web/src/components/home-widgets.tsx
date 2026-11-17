@@ -400,7 +400,6 @@ function WidgetSettingsDialog({
       toast.success('首页组件已保存')
       onOpenChange(false)
       await queryClient.invalidateQueries({ queryKey: queryKeys.widgets })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.widgetData })
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -545,7 +544,7 @@ function WeatherSettings({
           placeholder="搜索城市，例如 上海"
           aria-label="天气地点"
           onKeyDown={(event) => {
-            if (event.key === 'Enter') {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
               event.preventDefault()
               if (query.trim()) search.mutate()
             }

@@ -218,6 +218,7 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 
 ```bash
 make test     # Go 集成测试
+make test-web # 前端边界逻辑回归测试（Node.js 22.6+）
 make vet
 make lint     # 前端 oxlint
 make swagger  # 改了 handler 注释之后重生成 docs/
@@ -264,7 +265,7 @@ docker run --rm -p 8080:8080 \
    `AutoMigrate` 接近 `prisma db push`：缺表缺列就补上，不删除旧列，也没有迁移历史。连接池设成 1，因为 SQLite 写锁和 `better-sqlite3` 的单连接习惯更接近。
 
 6. `internal/seed/seed.go`  
-   用户表空才创建管理员，分类表空才写示例。重启不会覆盖你改过的数据，也不会把密码重置回环境变量。`owner_id` 留空就是公开数据。
+   用户表空才创建管理员，分类表空才写示例；删空分类后重启会再次创建示例。已有用户的密码不会重置回环境变量，但配置的 `ADMIN_USERNAME` 对应账号会被设为管理员。`owner_id` 留空就是公开数据。
 
 7. `internal/service/errors.go`，然后 `auth.go`、`account.go`、`owned.go`、`category.go`、`link.go`  
    业务失败用 `return err`，不用 throw。`errors.Is` 判断是哪一种。公开数据被普通用户修改时返回 `ErrForbidden`。GORM 的 `Updates(struct)` 会跳过零值，所以 `enabled: false` 必须用 map 写。`*uint` 用来表示可空外键。
@@ -298,7 +299,7 @@ docker run --rm -p 8080:8080 \
 
 **接口。** 接口是一组方法，隐式实现，不用写 `implements`。你已经在用两个：`error`（任何有 `Error() string` 的值），以及 `http.Handler`（Gin 的引擎就实现了它，所以能交给 `http.Server` 和测试）。不要为了「面向接口」先声明一堆 interface。这个项目让 handler 依赖具体的 `*service.Xxx`，够小，测试直接打 HTTP。
 
-**goroutine。** `go func() { ... }()` 把函数丢到后台。`main` 里用它跑 `ListenAndServe`，自己堵住等退出信号。goroutine 很便宜，但这个项目没有共享可变状态的并发业务，先不要上 channel。SQLite 那边已经把连接收成 1，避免多个 goroutine 一起写。
+**goroutine。** `go func() { ... }()` 把函数丢到后台。`main` 里用它跑 `ListenAndServe`，自己堵住等退出信号。天气、RSS 和每日一言有共享缓存，通过互斥锁保护；日历订阅在后台定时同步。SQLite 的连接池上限为 1，用来限制并发数据库访问。
 
 **Gin 和 Express。**
 

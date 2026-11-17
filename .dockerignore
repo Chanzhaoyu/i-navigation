@@ -1,8 +1,14 @@
 .git
+.env
+.env.*
+.pnpm-store
+tmp
 .idea
 .vscode
 bin
 data
 *.db
+*.db-wal
+*.db-shm
 web/node_modules
 internal/static/dist/assets

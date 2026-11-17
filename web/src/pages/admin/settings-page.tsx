@@ -23,6 +23,7 @@ import { Switch } from '@/components/ui/switch'
 import { applyAppearance, defaultAppearance, type Appearance } from '@/lib/appearance'
 import { api } from '@/lib/api'
 import { queryClient, queryKeys } from '@/lib/query'
+import { passwordError } from '@/lib/password'
 import type { User } from '@/lib/types'
 
 export function SettingsPage() {
@@ -42,7 +43,11 @@ export function SettingsPage() {
     onError: (error: Error) => toast.error(error.message),
   })
   const create = useMutation({
-    mutationFn: () => api.createUser({ username, password, role: 'user' }),
+    mutationFn: () => {
+      const error = passwordError(password)
+      if (error) throw new Error(error)
+      return api.createUser({ username, password, role: 'user' })
+    },
     onSuccess: async () => {
       setUsername('')
       setPassword('')
@@ -88,10 +93,10 @@ export function SettingsPage() {
             value={password}
             autoComplete="new-password"
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="至少 6 位"
+            placeholder="6–72 字节"
             aria-label="新用户密码"
           />
-          <Button type="submit">创建用户</Button>
+          <Button type="submit" disabled={create.isPending}>创建用户</Button>
         </form>
         <ul className="text-sm">
           {(users.data ?? []).map((user) => (
@@ -175,7 +180,8 @@ function ResetPasswordDialog({
   const [password, setPassword] = useState('')
   const reset = useMutation({
     mutationFn: () => {
-      if (password.length < 6) throw new Error('新密码至少 6 位')
+      const error = passwordError(password)
+      if (error) throw new Error(error)
       return api.resetUserPassword(user.id, password)
     },
     onSuccess: () => {
@@ -205,7 +211,7 @@ function ResetPasswordDialog({
             autoComplete="new-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="新密码，至少 6 位"
+            placeholder="新密码，6–72 字节"
             aria-label="用户新密码"
           />
           <DialogFooter>

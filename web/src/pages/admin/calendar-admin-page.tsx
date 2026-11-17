@@ -29,6 +29,7 @@ export function CalendarAdminPage() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.adminEvents })
       await queryClient.invalidateQueries({ queryKey: queryKeys.calendarAll })
       await queryClient.invalidateQueries({ queryKey: queryKeys.countdowns })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.widgetData })
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -40,6 +41,7 @@ export function CalendarAdminPage() {
         await queryClient.invalidateQueries({ queryKey: queryKeys.adminEvents })
         await queryClient.invalidateQueries({ queryKey: queryKeys.calendarAll })
         await queryClient.invalidateQueries({ queryKey: queryKeys.countdowns })
+        await queryClient.invalidateQueries({ queryKey: queryKeys.widgetData })
       })
       .catch((error: Error) => toast.error(error.message))
   }

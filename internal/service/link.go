@@ -9,6 +9,7 @@ import (
 
 	"github.com/redon-chen/navigation/internal/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // LinkService 管书签。排序在各自的分类内部独立计算。
@@ -456,14 +457,7 @@ func (s *LinkService) AddFavorite(userID, linkID uint) error {
 		return ErrNotFound
 	}
 	row := model.Favorite{UserID: userID, LinkID: linkID}
-	var count int64
-	if err := s.db.Model(&model.Favorite{}).Where("user_id = ? AND link_id = ?", userID, linkID).Count(&count).Error; err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-	return s.db.Create(&row).Error
+	return s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error
 }
 
 func (s *LinkService) RemoveFavorite(userID, linkID uint) error {

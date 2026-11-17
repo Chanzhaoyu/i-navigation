@@ -25,10 +25,10 @@ type LoginRequest struct {
 	Password string `json:"password" binding:"required,min=1,max=128"`
 }
 
-// Login 管理员登录。
+// Login 用户登录。
 //
-//	@Summary		管理员登录
-//	@Description	用用户名和密码换 JWT。没有公开注册接口。
+//	@Summary		用户登录
+//	@Description	普通用户和管理员均可用用户名和密码换 JWT。注册入口由站点开关控制。
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
@@ -50,7 +50,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	response.OK(c, result)
 }
 
-// Me 返回当前登录的管理员。
+// Me 返回当前登录用户。
 //
 //	@Summary		当前用户
 //	@Tags			auth

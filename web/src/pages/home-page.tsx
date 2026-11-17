@@ -19,7 +19,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { api, getToken } from '@/lib/api'
 import { isHttpUrl } from '@/lib/format'
 import { lunarLabel } from '@/lib/lunar'
-import { queryClient, queryKeys } from '@/lib/query'
+import { invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
 import { useCommandPalette } from '@/lib/use-command-palette'
 import type { PublicCategory, PublicLink } from '@/lib/types'
 import { toast } from 'sonner'
@@ -420,7 +420,10 @@ export function HomePage() {
                         onToggleFavorite={() => {
                           const run = favoriteIds.has(link.id) ? api.removeFavorite(link.id) : api.addFavorite(link.id)
                           void run
-                            .then(() => queryClient.invalidateQueries({ queryKey: queryKeys.favorites }))
+                            .then(() => Promise.all([
+                              queryClient.invalidateQueries({ queryKey: queryKeys.favorites }),
+                              queryClient.invalidateQueries({ queryKey: queryKeys.widgetData }),
+                            ]))
                             .catch((error: Error) => toast.error(error.message))
                         }}
                         onEdit={() => setEditing({ ...link, categoryId: category.id })}
@@ -482,7 +485,7 @@ function OwnedLinkDialog({
     onSuccess: async () => {
       toast.success('已保存')
       onOpenChange(false)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+      await invalidateNavigation()
     },
     onError: (error: Error) => toast.error(error.message),
   })

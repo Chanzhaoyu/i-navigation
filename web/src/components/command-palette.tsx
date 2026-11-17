@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { SiteIcon } from '@/components/site-icon'
+import { AppIcon } from '@/components/site-icon'
 import { useTheme } from '@/components/theme-provider'
 import {
   CommandDialog,
@@ -219,7 +219,7 @@ export function CommandPalette({
                     onOpenChange(false)
                   }}
                 >
-                  <SiteIcon name={link.name} icon={link.icon} url={link.url} className="size-7 rounded-lg text-xs" />
+                  <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-7 rounded-lg text-xs" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{link.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">

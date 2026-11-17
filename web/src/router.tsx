@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-router'
 
 import { getToken } from '@/lib/api'
+import { safeRedirect } from '@/lib/redirect'
 import { NotFoundPage } from '@/pages/not-found-page'
 
 const AdminLayout = lazyRouteComponent(() => import('@/pages/admin/admin-layout'), 'AdminLayout')
@@ -38,9 +39,7 @@ const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/admin/login',
   validateSearch: (search: Record<string, unknown>): { redirect?: string } => {
-    const target = typeof search.redirect === 'string' ? search.redirect : ''
-    if (target.startsWith('/') && !target.startsWith('//')) return { redirect: target }
-    return {}
+    return { redirect: safeRedirect(search.redirect, window.location.origin) }
   },
   beforeLoad: ({ search }) => {
     if (getToken()) throw redirect({ to: search.redirect || '/' })

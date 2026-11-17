@@ -473,10 +473,9 @@ func parseBookmarksHTML(data []byte) (TransferDocument, error) {
 				inH3 = true
 				currentH3.Reset()
 			case "dl":
-				if pendingFolder != "" {
-					folders = append(folders, pendingFolder)
-					pendingFolder = ""
-				}
+				// 每一层 DL 都占一层栈，包括被忽略的浏览器书签根目录。
+				folders = append(folders, pendingFolder)
+				pendingFolder = ""
 			case "a":
 				if inA {
 					continue
@@ -515,8 +514,14 @@ func parseBookmarksHTML(data []byte) (TransferDocument, error) {
 				if currentHref == "" || title == "" {
 					continue
 				}
+				path := make([]string, 0, len(folders))
+				for _, folder := range folders {
+					if folder != "" {
+						path = append(path, folder)
+					}
+				}
 				bookmarks = append(bookmarks, bookmark{
-					href: currentHref, title: title, category: strings.Join(folders, " / "),
+					href: currentHref, title: title, category: strings.Join(path, " / "),
 				})
 			}
 		}

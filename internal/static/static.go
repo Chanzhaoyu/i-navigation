@@ -20,7 +20,7 @@ import (
 	"github.com/redon-chen/navigation/internal/response"
 )
 
-// all:dist 会包含 dist 目录里的文件。以 . 或 _ 开头的文件会被 embed 忽略。
+// all:dist 会包含 dist 目录里的文件，也包含以 . 或 _ 开头的文件。
 // 目录至少要有一个真实文件，否则编译直接失败，所以仓库里留了一份占位 index.html。
 //
 //go:embed all:dist

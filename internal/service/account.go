@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -30,8 +31,8 @@ func (s *AuthService) CreateUser(username, password, role string) (model.UserDTO
 	if utf8.RuneCountInString(username) < 2 || utf8.RuneCountInString(username) > 32 || password == "" {
 		return model.UserDTO{}, ErrBadRequest
 	}
-	if len(password) < 6 || len(password) > 128 {
-		return model.UserDTO{}, ErrBadRequest
+	if err := validatePassword(password); err != nil {
+		return model.UserDTO{}, err
 	}
 	if role == "" {
 		role = model.RoleUser
@@ -82,8 +83,8 @@ func (s *AuthService) Register(username, password string, client SessionClient) 
 
 // ChangePassword 先核对当前密码，再写入新的 bcrypt 哈希，并让旧 token 全部失效。
 func (s *AuthService) ChangePassword(id uint, current, next string, client SessionClient) (model.LoginResult, error) {
-	if len(next) < 6 || len(next) > 128 {
-		return model.LoginResult{}, ErrBadRequest
+	if err := validatePassword(next); err != nil {
+		return model.LoginResult{}, err
 	}
 	user, err := s.UserByID(id)
 	if err != nil {
@@ -117,6 +118,14 @@ func (s *AuthService) ChangePassword(id uint, current, next string, client Sessi
 		return nil
 	})
 	return result, err
+}
+
+// bcrypt 的上限按 UTF-8 字节计算，不能用字符数或静默截断。
+func validatePassword(password string) error {
+	if len(password) < 6 || len(password) > 72 {
+		return fmt.Errorf("%w: 密码长度需为 6–72 字节", ErrBadRequest)
+	}
+	return nil
 }
 
 func (s *AuthService) ListUsers() ([]model.UserDTO, error) {

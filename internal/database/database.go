@@ -31,12 +31,13 @@ func Open(cfg *config.Config) (*gorm.DB, error) {
 				return nil, fmt.Errorf("创建数据库目录: %w", err)
 			}
 		}
-		// _pragma 是这个纯 Go 驱动的 DSN 写法，用来在每次连接时执行 PRAGMA。
-		// foreign_keys：SQLite 默认不强制外键，不开的话 ON DELETE CASCADE 是摆设。
-		// busy_timeout：文件被锁时最多等 5 秒，而不是立刻 SQLITE_BUSY。
-		// journal_mode=WAL：读和写可以稍微重叠，个人站足够。
-		dsn += "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)"
 	}
+	// URI 和内存数据库也需要外键检查；已有查询参数时用 & 继续追加。
+	separator := "?"
+	if strings.Contains(dsn, "?") {
+		separator = "&"
+	}
+	dsn += separator + "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)"
 
 	// 开发环境把 SQL 打出来，相当于 Prisma 的 log: ['query']。
 	level := logger.Warn

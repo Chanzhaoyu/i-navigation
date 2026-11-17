@@ -13,13 +13,19 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ApiError, api, setToken } from '@/lib/api'
 import { queryClient, queryKeys } from '@/lib/query'
+import { passwordError } from '@/lib/password'
 
-const schema = z.object({
-  username: z.string().trim().min(2, '用户名至少 2 个字').max(32, '用户名太长'),
-  password: z.string().min(6, '密码至少 6 位').max(128, '密码太长'),
+const loginSchema = z.object({
+  username: z.string().trim().min(1, '请填写用户名').max(64, '用户名太长'),
+  password: z.string().min(1, '请填写密码').max(128, '密码太长'),
 })
 
-type FormValues = z.infer<typeof schema>
+const registrationSchema = z.object({
+  username: z.string().trim().min(2, '用户名至少 2 个字').max(32, '用户名太长'),
+  password: z.string().refine((value) => !passwordError(value), { message: '密码长度需为 6–72 字节（中文通常占 3 字节）' }),
+})
+
+type FormValues = z.infer<typeof loginSchema>
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -30,7 +36,7 @@ export function LoginPage() {
   const registration = useQuery({ queryKey: queryKeys.registration, queryFn: api.registration })
   const branding = useBranding()
   const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(mode === 'register' ? registrationSchema : loginSchema),
     defaultValues: { username: '', password: '' },
   })
 
@@ -128,8 +134,8 @@ export function LoginPage() {
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="username">用户名</Label>
-            <Input id="username" autoComplete="username" aria-invalid={!!form.formState.errors.username} {...form.register('username')} />
-            {form.formState.errors.username && <p className="text-xs text-destructive">{form.formState.errors.username.message}</p>}
+            <Input id="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!form.formState.errors.username} aria-describedby={form.formState.errors.username ? 'username-error' : undefined} {...form.register('username')} />
+            {form.formState.errors.username && <p id="username-error" className="text-xs text-destructive" role="alert">{form.formState.errors.username.message}</p>}
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="password">密码</Label>
@@ -139,6 +145,7 @@ export function LoginPage() {
                 type={showPassword ? 'text' : 'password'}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 aria-invalid={!!form.formState.errors.password}
+                aria-describedby={form.formState.errors.password ? 'password-error' : undefined}
                 className="pr-10"
                 {...form.register('password')}
               />
@@ -148,12 +155,13 @@ export function LoginPage() {
                 size="icon-sm"
                 className="absolute top-1/2 right-1 -translate-y-1/2"
                 aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                aria-pressed={showPassword}
                 onClick={() => setShowPassword((value) => !value)}
               >
                 {showPassword ? <EyeOff /> : <Eye />}
               </Button>
             </div>
-            {form.formState.errors.password && <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>}
+            {form.formState.errors.password && <p id="password-error" className="text-xs text-destructive" role="alert">{form.formState.errors.password.message}</p>}
           </div>
           {formError && (
             <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
@@ -169,6 +177,7 @@ export function LoginPage() {
               className="mx-auto text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
               onClick={() => {
                 setMode(mode === 'login' ? 'register' : 'login')
+                form.clearErrors()
                 setFormError('')
               }}
             >

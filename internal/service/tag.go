@@ -22,10 +22,6 @@ type TagInput struct {
 	OwnerID *uint
 }
 
-func (s *TagService) ListPublic() ([]model.Tag, error) {
-	return s.list(nil)
-}
-
 func (s *TagService) ListVisible(viewerID *uint) ([]model.Tag, error) {
 	return s.list(viewerID)
 }

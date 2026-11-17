@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/lib/api'
-import { queryClient, queryKeys } from '@/lib/query'
+import { invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
 import type { TransferResult } from '@/lib/types'
 
 type Format = 'json' | 'html'
@@ -40,7 +40,7 @@ export function TransferPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.categories }),
         queryClient.invalidateQueries({ queryKey: queryKeys.links }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.navigation }),
+        invalidateNavigation(),
         queryClient.invalidateQueries({ queryKey: queryKeys.tagsAll }),
         queryClient.invalidateQueries({ queryKey: queryKeys.adminTags }),
       ])

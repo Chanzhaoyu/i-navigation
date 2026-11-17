@@ -34,7 +34,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
 import { isHttpUrl } from '@/lib/format'
-import { queryClient, queryKeys } from '@/lib/query'
+import { invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
 import type { CalendarEvent, Category, LinkRecord, Tag } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -53,7 +53,7 @@ const sections: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
 
 async function refreshMine() {
   await queryClient.invalidateQueries({ queryKey: queryKeys.me })
-  await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
+  await invalidateNavigation()
   await queryClient.invalidateQueries({ queryKey: queryKeys.tagsAll })
   await queryClient.invalidateQueries({ queryKey: queryKeys.calendarAll })
   await queryClient.invalidateQueries({ queryKey: queryKeys.countdowns })

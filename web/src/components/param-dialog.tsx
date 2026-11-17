@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { api, getToken } from '@/lib/api'
 import { fillTemplate, mergedValues, missingRequired } from '@/lib/link-template'
 import { writeLocalValues } from '@/lib/link-template'
+import { invalidateNavigation } from '@/lib/query'
 import type { LinkEnv, PublicLink } from '@/lib/types'
 import { recordVisit } from '@/lib/visits'
 
@@ -25,24 +26,23 @@ export function ParamDialog({
   const [values, setValues] = useState<Record<string, string>>(() => mergedValues(link))
   const preview = useMemo(() => (env ? fillTemplate(env.url, values) : ''), [env, values])
 
-  async function openNow() {
+  function openNow() {
     if (!env) return
     const missing = missingRequired(link, values)
     if (missing.length) {
       toast.error(`请填写${missing.map((item) => item.label || item.key).join('、')}`)
       return
     }
+    // 在用户提交的同一事件中打开，网络等待会使浏览器丢失用户激活状态。
+    window.open(preview, '_blank', 'noopener,noreferrer')
+    recordVisit(link.id)
     if (getToken()) {
-      try {
-        await api.saveParamValues(link.id, values)
-      } catch {
-        /* 服务端记忆失败时仍允许这次打开。 */
-      }
+      void api.saveParamValues(link.id, values)
+        .then(invalidateNavigation)
+        .catch(() => { /* 记忆失败不影响已经打开的链接。 */ })
     } else {
       writeLocalValues(link.id, values)
     }
-    recordVisit(link.id)
-    window.open(preview, '_blank', 'noopener,noreferrer')
     onOpenChange(false)
   }
 

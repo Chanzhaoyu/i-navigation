@@ -280,6 +280,11 @@ func validClock(value string) bool {
 	if len(value) != 5 || value[2] != ':' {
 		return false
 	}
+	for _, i := range []int{0, 1, 3, 4} {
+		if value[i] < '0' || value[i] > '9' {
+			return false
+		}
+	}
 	hour, err1 := strconv.Atoi(value[:2])
 	minute, err2 := strconv.Atoi(value[3:])
 	return err1 == nil && err2 == nil && hour >= 0 && hour < 24 && minute >= 0 && minute < 60

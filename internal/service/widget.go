@@ -6,7 +6,6 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -385,6 +384,7 @@ func (s *WidgetService) weather(ctx context.Context, item WidgetPreference) (*We
 	if row, ok := s.weatherCache[key]; ok && time.Since(row.at) < 15*time.Minute {
 		s.cacheMu.Unlock()
 		value := row.data
+		value.Location = item.Settings.Location
 		return &value, nil
 	}
 	s.cacheMu.Unlock()
@@ -477,7 +477,7 @@ func (s *WidgetService) get(ctx context.Context, endpoint string) ([]byte, error
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("外部服务返回 %d", res.StatusCode)
 	}
-	return io.ReadAll(io.LimitReader(res.Body, 2<<20))
+	return readExternalBody(res.Body)
 }
 
 func parseRSSFeed(body []byte) (*RSSWidget, error) {
@@ -495,6 +495,8 @@ func parseRSSFeed(body []byte) (*RSSWidget, error) {
 			Title string `xml:"title"`
 			Links []struct {
 				Href string `xml:"href,attr"`
+				Rel  string `xml:"rel,attr"`
+				Type string `xml:"type,attr"`
 			} `xml:"link"`
 			Published string `xml:"published"`
 			Updated   string `xml:"updated"`
@@ -513,10 +515,19 @@ func parseRSSFeed(body []byte) (*RSSWidget, error) {
 		feed.Title = strings.TrimSpace(doc.Title)
 		for _, entry := range doc.Entries {
 			link := ""
-			if len(entry.Links) > 0 {
-				link = entry.Links[0].Href
+			for _, candidate := range entry.Links {
+				if candidate.Rel == "" || candidate.Rel == "alternate" {
+					link = candidate.Href
+					if candidate.Type == "text/html" {
+						break
+					}
+				}
 			}
-			addRSSItem(&feed, entry.Title, link, entry.Published+" "+entry.Updated)
+			published := entry.Published
+			if strings.TrimSpace(published) == "" {
+				published = entry.Updated
+			}
+			addRSSItem(&feed, entry.Title, link, published)
 		}
 	}
 	if feed.Title == "" {
