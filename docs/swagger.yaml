@@ -40,6 +40,45 @@ definitions:
         maxLength: 64
         type: string
     type: object
+  handler.ChangelogCreateRequest:
+    properties:
+      body:
+        type: string
+      summary:
+        maxLength: 500
+        type: string
+      title:
+        maxLength: 160
+        type: string
+      version:
+        maxLength: 32
+        type: string
+    required:
+    - body
+    - title
+    - version
+    type: object
+  handler.ChangelogPublishRequest:
+    properties:
+      published:
+        type: boolean
+    required:
+    - published
+    type: object
+  handler.ChangelogUpdateRequest:
+    properties:
+      body:
+        type: string
+      summary:
+        maxLength: 500
+        type: string
+      title:
+        maxLength: 160
+        type: string
+      version:
+        maxLength: 32
+        type: string
+    type: object
   handler.LinkCreateRequest:
     properties:
       categoryId:
@@ -313,6 +352,161 @@ paths:
       summary: 更新分类
       tags:
       - admin-categories
+  /api/admin/changelog:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 更新日志列表
+      tags:
+      - admin-changelog
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 更新日志
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.ChangelogCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 新建更新日志
+      tags:
+      - admin-changelog
+  /api/admin/changelog/{id}:
+    delete:
+      parameters:
+      - description: 日志 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 删除更新日志
+      tags:
+      - admin-changelog
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 日志 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 要修改的字段
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.ChangelogUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 编辑更新日志
+      tags:
+      - admin-changelog
+  /api/admin/changelog/{id}/publish:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 日志 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: published=true 发布，false 撤回
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.ChangelogPublishRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 发布或撤回更新日志
+      tags:
+      - admin-changelog
   /api/admin/events:
     get:
       produces:
@@ -1135,6 +1329,18 @@ paths:
       summary: 首页倒计时
       tags:
       - calendar
+  /api/changelog:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      summary: 公开更新日志
+      tags:
+      - changelog
   /api/health:
     get:
       produces:

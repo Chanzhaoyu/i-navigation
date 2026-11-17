@@ -5,6 +5,8 @@ import type {
   Branding,
   Category,
   CategoryInput,
+  ChangelogEntry,
+  ChangelogInput,
   Envelope,
   FeedItem,
   LinkInput,
@@ -260,6 +262,33 @@ export const api = {
   },
   quote() {
     return request<Quote>('/api/quote/today')
+  },
+  changelog() {
+    return request<ChangelogEntry[]>('/api/changelog')
+  },
+  adminChangelog() {
+    return request<ChangelogEntry[]>('/api/admin/changelog')
+  },
+  createChangelog(input: ChangelogInput) {
+    return request<ChangelogEntry>('/api/admin/changelog', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+  updateChangelog(id: number, input: Partial<ChangelogInput>) {
+    return request<ChangelogEntry>(`/api/admin/changelog/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    })
+  },
+  setChangelogPublished(id: number, published: boolean) {
+    return request<ChangelogEntry>(`/api/admin/changelog/${id}/publish`, {
+      method: 'PUT',
+      body: JSON.stringify({ published }),
+    })
+  },
+  deleteChangelog(id: number) {
+    return request<{ id: number }>(`/api/admin/changelog/${id}`, { method: 'DELETE' })
   },
   tags() {
     return request<Tag[]>('/api/tags')

@@ -39,6 +39,8 @@ export const queryKeys = {
   widgetData: ['widgets', 'data'] as const,
   quote: ['quote'] as const,
   countdowns: ['countdowns'] as const,
+  changelog: ['changelog'] as const,
+  adminChangelog: ['admin', 'changelog'] as const,
 }
 
 // 首页组件包含链接与参数快照，导航变更时必须一起失效。

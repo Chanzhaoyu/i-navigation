@@ -13,6 +13,7 @@ import { NotFoundPage } from '@/pages/not-found-page'
 
 const AdminLayout = lazyRouteComponent(() => import('@/pages/admin/admin-layout'), 'AdminLayout')
 const CalendarAdminPage = lazyRouteComponent(() => import('@/pages/admin/calendar-admin-page'), 'CalendarAdminPage')
+const ChangelogAdminPage = lazyRouteComponent(() => import('@/pages/admin/changelog-admin-page'), 'ChangelogAdminPage')
 const SettingsPage = lazyRouteComponent(() => import('@/pages/admin/settings-page'), 'SettingsPage')
 const TagsAdminPage = lazyRouteComponent(() => import('@/pages/admin/tags-admin-page'), 'TagsAdminPage')
 const CategoriesPage = lazyRouteComponent(() => import('@/pages/admin/categories-page'), 'CategoriesPage')
@@ -20,6 +21,7 @@ const LinksPage = lazyRouteComponent(() => import('@/pages/admin/links-page'), '
 const TransferPage = lazyRouteComponent(() => import('@/pages/admin/transfer-page'), 'TransferPage')
 const AppsPage = lazyRouteComponent(() => import('@/pages/apps-page'), 'AppsPage')
 const CalendarPage = lazyRouteComponent(() => import('@/pages/calendar-page'), 'CalendarPage')
+const ChangelogPage = lazyRouteComponent(() => import('@/pages/changelog-page'), 'ChangelogPage')
 const HomePage = lazyRouteComponent(() => import('@/pages/home-page'), 'HomePage')
 const LoginPage = lazyRouteComponent(() => import('@/pages/login-page'), 'LoginPage')
 const MePage = lazyRouteComponent(() => import('@/pages/me-page'), 'MePage')
@@ -63,6 +65,12 @@ const calendarRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/calendar',
   component: CalendarPage,
+})
+
+const changelogRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/changelog',
+  component: ChangelogPage,
 })
 
 const meRoute = createRoute({
@@ -130,12 +138,19 @@ const calendarAdminRoute = createRoute({
   component: CalendarAdminPage,
 })
 
+const changelogAdminRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'changelog',
+  component: ChangelogAdminPage,
+})
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
   appsIndexRoute,
   appsToolRoute,
   calendarRoute,
+  changelogRoute,
   meRoute,
   adminRoute.addChildren([
     adminIndexRoute,
@@ -145,6 +160,7 @@ const routeTree = rootRoute.addChildren([
     tagsAdminRoute,
     settingsRoute,
     calendarAdminRoute,
+    changelogAdminRoute,
   ]),
 ])
 

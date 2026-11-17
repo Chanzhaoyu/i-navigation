@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { ArrowRightLeft, CalendarDays, FolderTree, Link2, Menu, Settings, Tags } from 'lucide-react'
+import { ArrowRightLeft, CalendarDays, FolderTree, History, Link2, Menu, Settings, Tags } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { ThemeToggle } from '@/components/theme-toggle'
@@ -16,6 +16,7 @@ const items = [
   { to: '/admin/categories', label: '分类', icon: FolderTree },
   { to: '/admin/tags', label: '标签', icon: Tags },
   { to: '/admin/calendar', label: '日程', icon: CalendarDays },
+  { to: '/admin/changelog', label: '更新日志', icon: History },
   { to: '/admin/transfer', label: '导入导出', icon: ArrowRightLeft },
   { to: '/admin/settings', label: '用户与设置', icon: Settings },
 ] as const

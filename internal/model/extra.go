@@ -127,3 +127,17 @@ type FeedItem struct {
 	Title  string `gorm:"size:128;not null" json:"title"`
 	IsOff  *bool  `json:"isOff"`
 }
+
+// ChangelogEntry 是站点更新日志。草稿仅管理员可见，PublishedAt 为首次发布或
+// 撤回后再次发布的时间，公开页按它倒序展示。
+type ChangelogEntry struct {
+	ID          uint       `gorm:"primaryKey" json:"id"`
+	Version     string     `gorm:"size:32;not null" json:"version"`
+	Title       string     `gorm:"size:160;not null" json:"title"`
+	Summary     string     `gorm:"size:500" json:"summary"`
+	Body        string     `gorm:"type:text;not null" json:"body"`
+	Published   bool       `gorm:"not null;index" json:"published"`
+	PublishedAt *time.Time `gorm:"index" json:"publishedAt"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	UpdatedAt   time.Time  `json:"updatedAt"`
+}

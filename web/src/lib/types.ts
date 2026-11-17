@@ -138,6 +138,25 @@ export type FeedItem = {
   isOff: boolean | null
 }
 
+export type ChangelogEntry = {
+  id: number
+  version: string
+  title: string
+  summary: string
+  body: string
+  published: boolean
+  publishedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type ChangelogInput = {
+  version: string
+  title: string
+  summary: string
+  body: string
+}
+
 export type CalendarFeed = {
   id: number
   name: string

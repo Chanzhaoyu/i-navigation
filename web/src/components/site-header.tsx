@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { CalendarDays, LayoutGrid, Palette, Search } from 'lucide-react'
+import { CalendarDays, History, LayoutGrid, Palette, Search } from 'lucide-react'
 
 import { ThemeToggle } from '@/components/theme-toggle'
 import { useTheme } from '@/components/theme-provider'
@@ -39,6 +39,11 @@ export function SiteHeader({
           </button>
         )}
         <div className="ml-auto flex items-center gap-1">
+          <Button variant="ghost" size="icon" asChild aria-label="更新日志">
+            <Link to="/changelog">
+              <History />
+            </Link>
+          </Button>
           <Button variant="ghost" size="icon" asChild aria-label="日历">
             <Link to="/calendar">
               <CalendarDays />

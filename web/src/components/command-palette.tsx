@@ -4,6 +4,7 @@ import {
   ArrowRightLeft,
   CalendarDays,
   FolderTree,
+  History,
   House,
   LayoutGrid,
   Link2,
@@ -40,12 +41,14 @@ import { requestWidgetSettings } from '@/lib/widget-settings'
 type RouteTarget =
   | '/'
   | '/calendar'
+  | '/changelog'
   | '/apps'
   | '/me'
   | '/admin/links'
   | '/admin/categories'
   | '/admin/tags'
   | '/admin/calendar'
+  | '/admin/changelog'
   | '/admin/transfer'
   | '/admin/settings'
 
@@ -156,6 +159,10 @@ export function CommandPalette({
             <CalendarDays />
             日历
           </CommandItem>
+          <CommandItem value="更新日志 版本 发布 changelog release notes" onSelect={() => go('/changelog')}>
+            <History />
+            更新日志
+          </CommandItem>
           <CommandItem value="应用 工具 apps tools" onSelect={() => go('/apps')}>
             <LayoutGrid />
             应用中心
@@ -186,6 +193,10 @@ export function CommandPalette({
               <CommandItem value="管理 日程 订阅 admin calendar" onSelect={() => go('/admin/calendar')}>
                 <CalendarDays />
                 日程与订阅
+              </CommandItem>
+              <CommandItem value="管理 更新日志 版本 发布 admin changelog" onSelect={() => go('/admin/changelog')}>
+                <History />
+                更新日志管理
               </CommandItem>
               <CommandItem value="导入 导出 备份 import export backup" onSelect={() => go('/admin/transfer')}>
                 <ArrowRightLeft />

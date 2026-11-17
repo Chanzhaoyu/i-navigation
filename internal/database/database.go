@@ -84,6 +84,7 @@ func Migrate(db *gorm.DB) error {
 		&model.LinkParam{},
 		&model.LinkNote{},
 		&model.LinkParamMemory{},
+		&model.ChangelogEntry{},
 	); err != nil {
 		return fmt.Errorf("自动迁移: %w", err)
 	}

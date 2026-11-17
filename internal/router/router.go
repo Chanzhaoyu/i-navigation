@@ -55,6 +55,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	quotes := service.NewQuoteService(db)
 	transfer := service.NewTransferService(db)
 	widgets := service.NewWidgetService(db)
+	changelogSvc := service.NewChangelogService(db)
 
 	authH := handler.NewAuthHandler(authSvc)
 	sessionH := handler.NewSessionHandler(authSvc)
@@ -63,6 +64,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	navH := handler.NewNavigationHandler(categories)
 	transferH := handler.NewTransferHandler(transfer)
 	widgetH := handler.NewWidgetHandler(widgets)
+	changelogH := handler.NewChangelogHandler(changelogSvc)
 	portal := handler.NewPortal(authSvc, settings, categories, links, tags, hides, events, feeds, quotes)
 
 	api := r.Group("/api")
@@ -77,6 +79,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		api.GET("/settings/theme", portal.Theme)
 		api.GET("/settings/branding", portal.Branding)
 		api.GET("/quote/today", portal.Quote)
+		api.GET("/changelog", changelogH.PublicList)
 
 		auth := api.Group("/auth")
 		{
@@ -186,6 +189,11 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			admin.POST("/feeds", portal.CreateFeed)
 			admin.DELETE("/feeds/:id", portal.DeleteFeed)
 			admin.POST("/feeds/:id/sync", portal.SyncFeed)
+			admin.GET("/changelog", changelogH.AdminList)
+			admin.POST("/changelog", changelogH.Create)
+			admin.PUT("/changelog/:id", changelogH.Update)
+			admin.PUT("/changelog/:id/publish", changelogH.SetPublished)
+			admin.DELETE("/changelog/:id", changelogH.Delete)
 		}
 	}
 
