@@ -6,11 +6,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Chanzhaoyu/i-navigation/internal/middleware"
+	"github.com/Chanzhaoyu/i-navigation/internal/model"
+	"github.com/Chanzhaoyu/i-navigation/internal/response"
+	"github.com/Chanzhaoyu/i-navigation/internal/service"
 	"github.com/gin-gonic/gin"
-	"github.com/redon-chen/navigation/internal/middleware"
-	"github.com/redon-chen/navigation/internal/model"
-	"github.com/redon-chen/navigation/internal/response"
-	"github.com/redon-chen/navigation/internal/service"
 )
 
 // Portal 把注册、标签、日程、一言和「我的」接口放在一起。

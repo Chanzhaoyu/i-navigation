@@ -1,4 +1,4 @@
-module github.com/redon-chen/navigation
+module github.com/Chanzhaoyu/i-navigation
 
 go 1.27.4
 

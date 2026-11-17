@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/redon-chen/navigation/internal/config"
-	"github.com/redon-chen/navigation/internal/database"
-	"github.com/redon-chen/navigation/internal/model"
+	"github.com/Chanzhaoyu/i-navigation/internal/config"
+	"github.com/Chanzhaoyu/i-navigation/internal/database"
+	"github.com/Chanzhaoyu/i-navigation/internal/model"
 )
 
 func TestPasswordByteLimits(t *testing.T) {

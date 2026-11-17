@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/redon-chen/navigation/internal/router"
+	"github.com/Chanzhaoyu/i-navigation/internal/router"
 )
 
 func TestSwaggerCoversRegisteredAPIRoutes(t *testing.T) {

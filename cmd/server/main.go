@@ -19,11 +19,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/redon-chen/navigation/internal/config"
-	"github.com/redon-chen/navigation/internal/database"
-	"github.com/redon-chen/navigation/internal/router"
-	"github.com/redon-chen/navigation/internal/seed"
-	"github.com/redon-chen/navigation/internal/service"
+	"github.com/Chanzhaoyu/i-navigation/internal/config"
+	"github.com/Chanzhaoyu/i-navigation/internal/database"
+	"github.com/Chanzhaoyu/i-navigation/internal/router"
+	"github.com/Chanzhaoyu/i-navigation/internal/seed"
+	"github.com/Chanzhaoyu/i-navigation/internal/service"
 )
 
 //	@title			拾贰导航 API

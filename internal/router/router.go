@@ -13,13 +13,13 @@ package router
 import (
 	"net/http"
 
+	"github.com/Chanzhaoyu/i-navigation/internal/config"
+	"github.com/Chanzhaoyu/i-navigation/internal/handler"
+	"github.com/Chanzhaoyu/i-navigation/internal/middleware"
+	"github.com/Chanzhaoyu/i-navigation/internal/service"
+	"github.com/Chanzhaoyu/i-navigation/internal/static"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
-	"github.com/redon-chen/navigation/internal/config"
-	"github.com/redon-chen/navigation/internal/handler"
-	"github.com/redon-chen/navigation/internal/middleware"
-	"github.com/redon-chen/navigation/internal/service"
-	"github.com/redon-chen/navigation/internal/static"
 	"gorm.io/gorm"
 )
 

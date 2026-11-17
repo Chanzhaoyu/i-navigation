@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/redon-chen/navigation/internal/model"
+	"github.com/Chanzhaoyu/i-navigation/internal/model"
 	"golang.org/x/net/html"
 	"gorm.io/gorm"
 )

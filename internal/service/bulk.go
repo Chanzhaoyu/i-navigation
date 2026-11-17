@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/redon-chen/navigation/internal/model"
+	"github.com/Chanzhaoyu/i-navigation/internal/model"
 	"gorm.io/gorm"
 )
 

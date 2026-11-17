@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/redon-chen/navigation/internal/config"
-	"github.com/redon-chen/navigation/internal/model"
-	"github.com/redon-chen/navigation/internal/service"
+	"github.com/Chanzhaoyu/i-navigation/internal/config"
+	"github.com/Chanzhaoyu/i-navigation/internal/model"
+	"github.com/Chanzhaoyu/i-navigation/internal/service"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )

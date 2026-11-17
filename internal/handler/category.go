@@ -1,9 +1,9 @@
 package handler
 
 import (
+	"github.com/Chanzhaoyu/i-navigation/internal/response"
+	"github.com/Chanzhaoyu/i-navigation/internal/service"
 	"github.com/gin-gonic/gin"
-	"github.com/redon-chen/navigation/internal/response"
-	"github.com/redon-chen/navigation/internal/service"
 )
 
 // CategoryHandler 是管理端分类接口，路由上已经套了 JWT 中间件。

@@ -3,10 +3,10 @@ package handler
 import (
 	"net/http"
 
+	"github.com/Chanzhaoyu/i-navigation/internal/middleware"
+	"github.com/Chanzhaoyu/i-navigation/internal/response"
+	"github.com/Chanzhaoyu/i-navigation/internal/service"
 	"github.com/gin-gonic/gin"
-	"github.com/redon-chen/navigation/internal/middleware"
-	"github.com/redon-chen/navigation/internal/response"
-	"github.com/redon-chen/navigation/internal/service"
 )
 
 // AuthHandler 的方法挂在结构体上，只是为了带上 *AuthService，不是 OOP 继承。

@@ -4,11 +4,11 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/Chanzhaoyu/i-navigation/internal/model"
+	"github.com/Chanzhaoyu/i-navigation/internal/router"
+	"github.com/Chanzhaoyu/i-navigation/internal/seed"
+	"github.com/Chanzhaoyu/i-navigation/internal/service"
 	"github.com/gin-gonic/gin"
-	"github.com/redon-chen/navigation/internal/model"
-	"github.com/redon-chen/navigation/internal/router"
-	"github.com/redon-chen/navigation/internal/seed"
-	"github.com/redon-chen/navigation/internal/service"
 )
 
 func TestWidgetPreferencesAndRecentVisit(t *testing.T) {

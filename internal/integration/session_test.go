@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Chanzhaoyu/i-navigation/internal/model"
+	"github.com/Chanzhaoyu/i-navigation/internal/router"
+	"github.com/Chanzhaoyu/i-navigation/internal/seed"
 	"github.com/gin-gonic/gin"
-	"github.com/redon-chen/navigation/internal/model"
-	"github.com/redon-chen/navigation/internal/router"
-	"github.com/redon-chen/navigation/internal/seed"
 )
 
 func TestSessionManagement(t *testing.T) {

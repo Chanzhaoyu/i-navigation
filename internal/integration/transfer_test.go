@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/redon-chen/navigation/internal/model"
-	"github.com/redon-chen/navigation/internal/service"
+	"github.com/Chanzhaoyu/i-navigation/internal/model"
+	"github.com/Chanzhaoyu/i-navigation/internal/service"
 )
 
 func TestTransferRoundTrip(t *testing.T) {

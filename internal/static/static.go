@@ -16,8 +16,8 @@ import (
 	"path"
 	"strings"
 
+	"github.com/Chanzhaoyu/i-navigation/internal/response"
 	"github.com/gin-gonic/gin"
-	"github.com/redon-chen/navigation/internal/response"
 )
 
 // all:dist 会包含 dist 目录里的文件，也包含以 . 或 _ 开头的文件。

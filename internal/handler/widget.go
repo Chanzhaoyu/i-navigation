@@ -3,10 +3,10 @@ package handler
 import (
 	"strings"
 
+	"github.com/Chanzhaoyu/i-navigation/internal/middleware"
+	"github.com/Chanzhaoyu/i-navigation/internal/response"
+	"github.com/Chanzhaoyu/i-navigation/internal/service"
 	"github.com/gin-gonic/gin"
-	"github.com/redon-chen/navigation/internal/middleware"
-	"github.com/redon-chen/navigation/internal/response"
-	"github.com/redon-chen/navigation/internal/service"
 )
 
 type WidgetHandler struct {

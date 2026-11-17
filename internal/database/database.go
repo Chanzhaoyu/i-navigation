@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Chanzhaoyu/i-navigation/internal/config"
+	"github.com/Chanzhaoyu/i-navigation/internal/model"
 	"github.com/glebarez/sqlite"
-	"github.com/redon-chen/navigation/internal/config"
-	"github.com/redon-chen/navigation/internal/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )

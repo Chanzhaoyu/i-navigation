@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/redon-chen/navigation/internal/model"
-	"github.com/redon-chen/navigation/internal/router"
-	"github.com/redon-chen/navigation/internal/seed"
+	"github.com/Chanzhaoyu/i-navigation/internal/model"
+	"github.com/Chanzhaoyu/i-navigation/internal/router"
+	"github.com/Chanzhaoyu/i-navigation/internal/seed"
 )
 
 func TestChangelogLifecycle(t *testing.T) {

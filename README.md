@@ -291,7 +291,7 @@ docker run --rm -p 8080:8080 \
 
 ### 和 JavaScript / Node 的对照
 
-**模块。** Node 一个文件一个模块，`import` 相对路径。Go 一个目录一个包，目录里所有 `.go` 文件 `package` 名相同，互相能看见对方的大写名字。import 写的是模块路径加目录，例如 `github.com/redon-chen/navigation/internal/config`，不是 `../config`。
+**模块。** Node 一个文件一个模块，`import` 相对路径。Go 一个目录一个包，目录里所有 `.go` 文件 `package` 名相同，互相能看见对方的大写名字。import 写的是模块路径加目录，例如 `github.com/Chanzhaoyu/i-navigation/internal/config`，不是 `../config`。
 
 **结构体和对象。** 没有 class。`struct` 是字段的集合，方法写在外面：`func (s *AuthService) Login(...)`。`*AuthService` 是指针接收者，方法改的是原对象，接近 `this`。`NewAuthService` 是构造函数，Go 没有 `new` 这个关键字的类语法，社区用 `NewXxx` 返回指针。
 

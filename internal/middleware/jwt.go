@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Chanzhaoyu/i-navigation/internal/model"
+	"github.com/Chanzhaoyu/i-navigation/internal/response"
+	"github.com/Chanzhaoyu/i-navigation/internal/service"
 	"github.com/gin-gonic/gin"
-	"github.com/redon-chen/navigation/internal/model"
-	"github.com/redon-chen/navigation/internal/response"
-	"github.com/redon-chen/navigation/internal/service"
 )
 
 // 用字符串当 context key 足够清楚。Gin 的 c.Set 类似 Express 的 res.locals 或给 req 挂字段。

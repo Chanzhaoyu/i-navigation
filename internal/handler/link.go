@@ -3,10 +3,10 @@ package handler
 import (
 	"strconv"
 
+	"github.com/Chanzhaoyu/i-navigation/internal/middleware"
+	"github.com/Chanzhaoyu/i-navigation/internal/response"
+	"github.com/Chanzhaoyu/i-navigation/internal/service"
 	"github.com/gin-gonic/gin"
-	"github.com/redon-chen/navigation/internal/middleware"
-	"github.com/redon-chen/navigation/internal/response"
-	"github.com/redon-chen/navigation/internal/service"
 )
 
 // LinkHandler 是管理端书签接口。

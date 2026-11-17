@@ -4,9 +4,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Chanzhaoyu/i-navigation/internal/config"
+	"github.com/Chanzhaoyu/i-navigation/internal/model"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/redon-chen/navigation/internal/config"
-	"github.com/redon-chen/navigation/internal/model"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )

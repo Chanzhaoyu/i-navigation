@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/redon-chen/navigation/internal/config"
-	"github.com/redon-chen/navigation/internal/model"
+	"github.com/Chanzhaoyu/i-navigation/internal/config"
+	"github.com/Chanzhaoyu/i-navigation/internal/model"
 )
 
 func TestBackfillLinkEnvs(t *testing.T) {
