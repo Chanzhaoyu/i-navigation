@@ -8,10 +8,11 @@ import (
 	"time"
 )
 
+// 198.18.0.0/15 不在此列：macOS 透明代理/VPN 常把公网域名映射到该 fake-IP 段，
+// 屏蔽它会误伤正常订阅。回环、私网、链路本地和云元数据地址仍会被 blockedIP 拒绝。
 var blockedNetworks = mustNetworks(
 	"100.64.0.0/10", // carrier-grade NAT
 	"192.0.0.0/24",  // IETF protocol assignments
-	"198.18.0.0/15", // benchmarking
 	"240.0.0.0/4",   // reserved
 	"2001:db8::/32", // documentation
 )

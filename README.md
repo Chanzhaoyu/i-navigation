@@ -160,7 +160,7 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 
 应用中心在 `/apps`，单个工具在 `/apps/<id>`。首页的应用按钮只打开钉住的快捷启动。登记表在 `web/src/tools/registry.tsx`。每个工具有 `id`、`name`、`category`、`icon`、`description` 和一个 `lazy()` 组件。现在有 JSON 转 TypeScript、二维码、URL 编解码、Base64、随机密码、常用正则、计算器。要给某个工具加后端时：在 `internal/router` 加 `/api/tools/<id>`，在 `web/src/lib/api.ts` 加方法，组件里调用它。收藏的链接走 `GET/POST/DELETE /api/me/favorites`。一条链接可以同时有多个环境地址（`link_envs`），旧的 `url` 会在启动时补成名为「正式」的默认环境。只有一个环境时卡片不再显示色点；有多个环境时悬停可切到对应地址。地址里可以写 `{{变量}}`，变量定义在 `link_params`。打开时填一次，登录用户的上次填写记在 `link_param_memories`。公开备注在链接上，私人备注在 `link_notes`，只有本人能读写。首页的「当前环境」登录后存在用户表的 `current_env`，游客存在浏览器里。
 
-日历在 `/calendar`。格子里的农历用前端的 `lunar-javascript`（6tail），首页只异步加载它，不拖慢初始包。生日可以按公历或农历每年重复。待办可以标记为首页倒计时，并选择提前 1 小时到 1 周提醒；只有进入提醒窗口才出现，过期自动消失，自己的待办排在公开待办前面。节假日订阅默认是 [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn)，地址 `https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master`，同步时再拼当前年和下一年的 `/YYYY.json`。`isOffDay: true` 显示「休」，`false` 显示「班」。这项内置订阅不能从前端删除，启动时会自动补齐；新增订阅会立即尝试同步。为防止 SSRF，订阅地址解析到本机、内网、链路本地或保留地址时会拒绝连接。`main` 里用 goroutine 每 6 小时拉一次，进程退出时通过 `context` 停掉。这就是 Go 里的 `setInterval`。
+日历在 `/calendar`。格子里的农历用前端的 `lunar-javascript`（6tail），首页只异步加载它，不拖慢初始包。生日可以按公历或农历每年重复。待办可以标记为首页倒计时，并选择提前 1 小时到 1 周提醒；只有进入提醒窗口才出现，过期自动消失，自己的待办排在公开待办前面。节假日订阅默认是 [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn)，地址 `https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master`，同步时再拼当前年和下一年的 `/YYYY.json`。`isOffDay: true` 显示「休」，`false` 显示「班」。这项内置订阅不能从前端删除；每次读取或同步订阅前都会确认它仍在，误删后无需重启即可恢复。新增订阅会立即尝试同步。为防止 SSRF，订阅地址解析到本机、内网、链路本地或其他非代理用保留地址时会拒绝连接；macOS 透明代理常见的 `198.18.0.0/15` fake-IP 段除外。`main` 里用 goroutine 每 6 小时拉一次，进程退出时通过 `context` 停掉。这就是 Go 里的 `setInterval`。
 
 ## API
 

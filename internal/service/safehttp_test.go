@@ -16,6 +16,7 @@ func TestBlockedIP(t *testing.T) {
 		"172.16.0.1":           true,
 		"169.254.169.254":      true,
 		"100.64.0.1":           true,
+		"198.18.0.168":         false,
 		"::1":                  true,
 		"fc00::1":              true,
 		"2001:db8::1":          true,

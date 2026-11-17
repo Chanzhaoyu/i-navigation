@@ -297,7 +297,13 @@ function DayCell({
   return (
     <div
       className={cn('min-h-24 rounded-lg border bg-card p-1.5 text-left', canCreate && 'cursor-pointer hover:border-primary/40')}
-      onClick={() => canCreate && onCreate(year, month, day)}
+      onClick={(click) => {
+        if (!canCreate) return
+        // Radix ContextMenu 通过 Portal 渲染，React 事件仍会沿组件树冒泡到这里。
+        // 只接受日期格子自身的点击，避免“编辑/删除”之后又触发新建。
+        if (!click.currentTarget.contains(click.target as Node)) return
+        onCreate(year, month, day)
+      }}
     >
       <button
         type="button"
@@ -344,7 +350,7 @@ function DayCell({
                 )}
               </ContextMenuTrigger>
               {editable && (
-                <ContextMenuContent>
+                <ContextMenuContent onClick={(click) => click.stopPropagation()}>
                   <ContextMenuItem onSelect={() => onEdit(event)}>
                     编辑
                   </ContextMenuItem>

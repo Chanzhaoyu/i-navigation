@@ -5,12 +5,12 @@
 package seed
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 
 	"github.com/redon-chen/navigation/internal/config"
 	"github.com/redon-chen/navigation/internal/model"
+	"github.com/redon-chen/navigation/internal/service"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -219,31 +219,5 @@ func EnsureTags(db *gorm.DB) error {
 }
 
 func EnsureFeed(db *gorm.DB) error {
-	const name = "中国法定节假日"
-	const rawURL = "https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master"
-
-	var row model.CalendarFeed
-	err := db.Where("kind = ?", "holiday-cn").Order("id asc").First(&row).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		row = model.CalendarFeed{
-			Name:    name,
-			URL:     rawURL,
-			Kind:    "holiday-cn",
-			Builtin: true,
-			Enabled: true,
-		}
-		if err := db.Select("Name", "URL", "Kind", "Builtin", "Enabled").Create(&row).Error; err != nil {
-			return err
-		}
-		slog.Info("已写入默认节假日订阅", "url", row.URL)
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	// 老库没有 builtin 列，启动时补标记；误删的内置项由上面的分支重建。
-	return db.Model(&row).Updates(map[string]any{
-		"builtin": true,
-		"enabled": true,
-	}).Error
+	return service.EnsureBuiltinHolidayFeed(db)
 }

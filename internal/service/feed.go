@@ -24,6 +24,39 @@ type FeedService struct {
 	client *http.Client
 }
 
+const (
+	BuiltinHolidayFeedName = "中国法定节假日"
+	BuiltinHolidayFeedURL  = "https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master"
+)
+
+// EnsureBuiltinHolidayFeed 是运行时自愈入口：不只依赖启动 seed，
+// 每次读取或同步订阅前都会确认内置项仍在且处于启用状态。
+func EnsureBuiltinHolidayFeed(db *gorm.DB) error {
+	var row model.CalendarFeed
+	err := db.Where("kind = ?", "holiday-cn").Order("id asc").First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		row = model.CalendarFeed{
+			Name:    BuiltinHolidayFeedName,
+			URL:     BuiltinHolidayFeedURL,
+			Kind:    "holiday-cn",
+			Builtin: true,
+			Enabled: true,
+		}
+		if err := db.Select("Name", "URL", "Kind", "Builtin", "Enabled").Create(&row).Error; err != nil {
+			return err
+		}
+		slog.Info("已恢复默认节假日订阅", "url", row.URL)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return db.Model(&row).Updates(map[string]any{
+		"builtin": true,
+		"enabled": true,
+	}).Error
+}
+
 func NewFeedService(db *gorm.DB) *FeedService {
 	return &FeedService{
 		db:     db,
@@ -48,6 +81,9 @@ func (s *FeedService) Run(ctx context.Context) {
 }
 
 func (s *FeedService) List() ([]model.CalendarFeed, error) {
+	if err := EnsureBuiltinHolidayFeed(s.db); err != nil {
+		return nil, err
+	}
 	var rows []model.CalendarFeed
 	if err := s.db.Order("id asc").Find(&rows).Error; err != nil {
 		return nil, err
@@ -122,6 +158,10 @@ func (s *FeedService) Items(year int) ([]model.FeedItem, error) {
 }
 
 func (s *FeedService) SyncAll(ctx context.Context) {
+	if err := EnsureBuiltinHolidayFeed(s.db); err != nil {
+		slog.Error("恢复内置订阅失败", "err", err)
+		return
+	}
 	var feeds []model.CalendarFeed
 	if err := s.db.Where("enabled = ?", true).Find(&feeds).Error; err != nil {
 		slog.Error("读取订阅失败", "err", err)

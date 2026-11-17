@@ -242,15 +242,19 @@ func TestBuiltinHolidayFeed(t *testing.T) {
 	if err := db.Delete(&model.CalendarFeed{}, rows[0].ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := seed.EnsureFeed(db); err != nil {
-		t.Fatal(err)
-	}
 	rows, err = feeds.List()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(rows) != 1 || !rows[0].Builtin {
 		t.Fatalf("deleted builtin feed was not restored: %#v", rows)
+	}
+	rows, err = feeds.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("runtime restore created duplicates: %#v", rows)
 	}
 }
 
