@@ -3530,6 +3530,9 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 100000
                 },
+                "label": {
+                    "type": "string"
+                },
                 "name": {
                     "type": "string",
                     "maxLength": 128
@@ -3572,6 +3575,9 @@ const docTemplate = `{
                 "icon": {
                     "type": "string",
                     "maxLength": 100000
+                },
+                "label": {
+                    "type": "string"
                 },
                 "name": {
                     "type": "string",

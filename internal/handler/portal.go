@@ -621,7 +621,7 @@ func (h *Portal) CreateMyLink(c *gin.Context) {
 		return
 	}
 	item, err := h.links.CreateOwned(user.ID, service.LinkInput{
-		CategoryID: req.CategoryID, Name: req.Name, URL: req.URL,
+		CategoryID: req.CategoryID, Name: req.Name, URL: req.URL, Label: req.Label,
 		Description: req.Description, PublicNote: req.PublicNote, Icon: req.Icon, Enabled: req.Enabled,
 		Envs: toEnvInputs(req.Envs), Params: toParamInputs(req.Params),
 	})
@@ -643,7 +643,7 @@ func (h *Portal) UpdateMyLink(c *gin.Context) {
 		return
 	}
 	item, err := h.links.UpdateOwned(user.ID, id, service.LinkPatch{
-		CategoryID: req.CategoryID, Name: req.Name, URL: req.URL,
+		CategoryID: req.CategoryID, Name: req.Name, URL: req.URL, Label: req.Label,
 		Description: req.Description, PublicNote: req.PublicNote, Icon: req.Icon, Enabled: req.Enabled,
 		Envs: toEnvInputsPtr(req.Envs), Params: toParamInputsPtr(req.Params),
 	})

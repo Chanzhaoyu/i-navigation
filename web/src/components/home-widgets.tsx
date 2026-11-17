@@ -37,10 +37,9 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { api, getToken } from '@/lib/api'
-import { envFor, fillTemplate, mergedValues, missingRequired } from '@/lib/link-template'
+import { fillTemplate, mergedValues, missingRequired } from '@/lib/link-template'
 import { queryClient, queryKeys } from '@/lib/query'
 import type {
-  PublicLink,
   WeatherPlace,
   WidgetData,
   WidgetLink,
@@ -51,10 +50,7 @@ import type {
 } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { recordVisit } from '@/lib/visits'
-import {
-  consumeWidgetSettingsRequest,
-  onWidgetSettingsRequested,
-} from '@/lib/widget-settings'
+import { onWidgetSettingsRequested } from '@/lib/widget-settings'
 
 const meta: Record<WidgetType, { label: string; description: string; icon: typeof CloudSun }> = {
   weather: { label: '天气', description: '当前温度和今日高低温', icon: CloudSun },
@@ -74,9 +70,9 @@ const defaultPreferences: WidgetPreferences = {
   ],
 }
 
-export function HomeWidgets({ currentEnv }: { currentEnv: string }) {
+export function HomeWidgets() {
   const loggedIn = !!getToken()
-  const [settingsOpen, setSettingsOpen] = useState(consumeWidgetSettingsRequest)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [randomId, setRandomId] = useState<number | null>(null)
   useEffect(
     () => onWidgetSettingsRequested(() => setSettingsOpen(true)),
@@ -156,7 +152,6 @@ export function HomeWidgets({ currentEnv }: { currentEnv: string }) {
               item={item}
               data={data.data}
               loading={data.isLoading}
-              currentEnv={currentEnv}
               randomLink={randomLink}
               onDisable={() => disable.mutate(item.type)}
               onShuffle={() => {
@@ -185,7 +180,6 @@ function WidgetCard({
   item,
   data,
   loading,
-  currentEnv,
   randomLink,
   onDisable,
   onShuffle,
@@ -193,7 +187,6 @@ function WidgetCard({
   item: WidgetPreference
   data?: WidgetData
   loading: boolean
-  currentEnv: string
   randomLink: WidgetLink | null
   onDisable: () => void
   onShuffle: () => void
@@ -227,10 +220,10 @@ function WidgetCard({
       {!loading && item.type === 'rss' && <RSSContent data={data} />}
       {!loading && item.type === 'todo' && <TodoContent data={data} />}
       {!loading && item.type === 'recent' && (
-        <LinkList links={data?.recent ?? []} currentEnv={currentEnv} empty="打开几条链接后会出现在这里。" />
+        <LinkList links={data?.recent ?? []} empty="打开几条链接后会出现在这里。" />
       )}
       {!loading && item.type === 'random' && (
-        <RandomContent link={randomLink} currentEnv={currentEnv} />
+        <RandomContent link={randomLink} />
       )}
     </article>
   )
@@ -313,7 +306,7 @@ function TodoContent({ data }: { data?: WidgetData }) {
   )
 }
 
-function RandomContent({ link, currentEnv }: { link: WidgetLink | null; currentEnv: string }) {
+function RandomContent({ link }: { link: WidgetLink | null }) {
   if (!link) {
     return <EmptyMini>收藏几条链接后，这里会随机推荐。</EmptyMini>
   }
@@ -321,7 +314,7 @@ function RandomContent({ link, currentEnv }: { link: WidgetLink | null; currentE
     <button
       type="button"
       className="flex w-full min-w-0 items-center gap-2 rounded-lg text-left hover:text-primary"
-      onClick={() => openWidgetLink(link, currentEnv)}
+      onClick={() => openWidgetLink(link)}
     >
       <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-8 rounded-lg text-xs" />
       <span className="min-w-0 flex-1">
@@ -335,7 +328,7 @@ function RandomContent({ link, currentEnv }: { link: WidgetLink | null; currentE
   )
 }
 
-function LinkList({ links, currentEnv, empty }: { links: WidgetLink[]; currentEnv: string; empty: string }) {
+function LinkList({ links, empty }: { links: WidgetLink[]; empty: string }) {
   if (links.length === 0) return <EmptyMini>{empty}</EmptyMini>
   return (
     <ul className="space-y-1">
@@ -344,7 +337,7 @@ function LinkList({ links, currentEnv, empty }: { links: WidgetLink[]; currentEn
           <button
             type="button"
             className="flex w-full min-w-0 items-center gap-1.5 text-left text-xs hover:text-primary"
-            onClick={() => openWidgetLink(link, currentEnv)}
+            onClick={() => openWidgetLink(link)}
           >
             <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-4 rounded text-[8px]" />
             <span className="truncate">{link.name}</span>
@@ -360,17 +353,15 @@ function EmptyMini({ children }: { children: ReactNode }) {
   return <p className="py-2 text-xs leading-5 text-muted-foreground">{children}</p>
 }
 
-function openWidgetLink(link: WidgetLink, currentEnv: string) {
-  const publicLink = { ...link, publicNote: '', privateNote: '' } as PublicLink
-  const env = envFor(publicLink, currentEnv)
-  const values = mergedValues(publicLink)
-  const missing = missingRequired(publicLink, values)
+function openWidgetLink(link: WidgetLink) {
+  const values = mergedValues(link)
+  const missing = missingRequired(link, values)
   if (missing.length > 0) {
     toast.error(`请先在首页卡片里填写${missing.map((item) => item.label || item.key).join('、')}`)
     return
   }
   recordVisit(link.id)
-  window.open(fillTemplate(env.url, values), '_blank', 'noopener,noreferrer')
+  window.open(fillTemplate(link.url, values), '_blank', 'noopener,noreferrer')
 }
 
 type WidgetDraft = WidgetPreference & { id: WidgetType }

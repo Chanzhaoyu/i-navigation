@@ -20,10 +20,12 @@ func TestTransferRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	label := "测试版"
 	link, err := links.Create(service.LinkInput{
 		CategoryID: category.ID,
 		Name:       "Example & Docs",
 		URL:        "https://example.com/{{version}}",
+		Label:      &label,
 		Envs: []service.EnvInput{
 			{Name: "正式", URL: "https://example.com/{{version}}", IsDefault: true},
 			{Name: "测试", URL: "https://test.example.com/{{version}}", Color: "#d97706"},
@@ -71,6 +73,9 @@ func TestTransferRoundTrip(t *testing.T) {
 	}
 	if importedLink.Name != link.Name || importedLink.URL != link.URL {
 		t.Fatalf("imported link %#v", importedLink)
+	}
+	if importedLink.Label == nil || *importedLink.Label != label {
+		t.Fatalf("label lost in transfer: %+v", importedLink)
 	}
 	if len(importedLink.Envs) != 2 || len(importedLink.Params) != 1 {
 		t.Fatalf("shape lost in transfer: %#v", importedLink)

@@ -93,10 +93,12 @@ type Link struct {
 	CategoryID uint     `gorm:"not null;index" json:"categoryId"`
 	Category   Category `json:"-"`
 	// 公开链接 OwnerID 为空。普通用户加在自己名下的链接 OwnerID 是他自己，可以挂在公开分类下。
-	OwnerID     *uint  `gorm:"index" json:"ownerId"`
-	Name        string `gorm:"size:128;not null" json:"name"`
-	URL         string `gorm:"size:2048;not null" json:"url"`
-	Description string `gorm:"size:512" json:"description"`
+	OwnerID *uint  `gorm:"index" json:"ownerId"`
+	Name    string `gorm:"size:128;not null" json:"name"`
+	URL     string `gorm:"size:2048;not null" json:"url"`
+	// nil 表示旧记录，可从旧环境读取标识；空字符串表示明确不显示标识。
+	Label       *string `gorm:"size:32" json:"label"`
+	Description string  `gorm:"size:512" json:"description"`
 	// PublicNote 所有能看到这条链接的人都能读。只有主人能改（公开链接的主人是管理员）。
 	PublicNote string      `gorm:"type:text" json:"publicNote"`
 	Icon       string      `gorm:"type:text" json:"icon"`

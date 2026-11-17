@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { LinkLabel } from '@/components/link-label'
 import { AppIcon } from '@/components/site-icon'
 import { useTheme } from '@/components/theme-provider'
 import {
@@ -32,7 +33,7 @@ import {
 } from '@/components/ui/command'
 import { api, getToken } from '@/lib/api'
 import { hostnameOf } from '@/lib/format'
-import { envFor, fillTemplate, mergedValues, missingRequired } from '@/lib/link-template'
+import { fillTemplate, mergedValues, missingRequired } from '@/lib/link-template'
 import { queryKeys } from '@/lib/query'
 import type { PublicCategory, PublicLink } from '@/lib/types'
 import { recordVisit } from '@/lib/visits'
@@ -56,12 +57,10 @@ export function CommandPalette({
   open,
   onOpenChange,
   categories,
-  currentEnv,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   categories: PublicCategory[]
-  currentEnv: string
 }) {
   const navigate = useNavigate()
   const { resolvedTheme, setTheme, openPanel } = useTheme()
@@ -88,7 +87,6 @@ export function CommandPalette({
       return
     }
     const link = favoriteLinks[Math.floor(Math.random() * favoriteLinks.length)]
-    const env = envFor(link, currentEnv)
     const values = mergedValues(link)
     const missing = missingRequired(link, values)
     if (missing.length > 0) {
@@ -96,7 +94,7 @@ export function CommandPalette({
       return
     }
     recordVisit(link.id)
-    window.open(fillTemplate(env.url, values), '_blank', 'noopener,noreferrer')
+    window.open(fillTemplate(link.url, values), '_blank', 'noopener,noreferrer')
   }
 
   return (
@@ -211,35 +209,35 @@ export function CommandPalette({
         )}
         {categories.map((category) => (
           <CommandGroup key={category.id} heading={category.name}>
-            {category.links.map((link) => {
-              const env = envFor(link, currentEnv)
-              return (
-                <CommandItem
-                  key={link.id}
-                  value={`${category.name} ${link.name} ${link.description} ${link.url} ${(link.envs ?? []).map((env) => env.url).join(' ')}`}
-                  onSelect={() => {
-                    const values = mergedValues(link)
-                    const missing = missingRequired(link, values)
-                    if (missing.length > 0) {
-                      toast.error(`请先在首页卡片里填写${missing.map((item) => item.label || item.key).join('、')}`)
-                      onOpenChange(false)
-                      return
-                    }
-                    recordVisit(link.id)
-                    window.open(fillTemplate(env.url, values), '_blank', 'noopener,noreferrer')
+            {category.links.map((link) => (
+              <CommandItem
+                key={link.id}
+                value={`${category.name} ${link.name} ${link.description} ${link.url} ${link.label ?? ''}`}
+                onSelect={() => {
+                  const values = mergedValues(link)
+                  const missing = missingRequired(link, values)
+                  if (missing.length > 0) {
+                    toast.error(`请先在首页卡片里填写${missing.map((item) => item.label || item.key).join('、')}`)
                     onOpenChange(false)
-                  }}
-                >
-                  <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-7 rounded-lg text-xs" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">{link.name}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {hostnameOf(env.url)}
-                    </span>
+                    return
+                  }
+                  recordVisit(link.id)
+                  window.open(fillTemplate(link.url, values), '_blank', 'noopener,noreferrer')
+                  onOpenChange(false)
+                }}
+              >
+                <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-7 rounded-lg text-xs" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate">{link.name}</span>
+                    <LinkLabel label={link.label} color={link.labelColor} />
                   </span>
-                </CommandItem>
-              )
-            })}
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {hostnameOf(link.url)}
+                  </span>
+                </span>
+              </CommandItem>
+            ))}
           </CommandGroup>
         ))}
       </CommandList>

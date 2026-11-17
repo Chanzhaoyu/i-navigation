@@ -8,14 +8,15 @@ import { CSS } from '@dnd-kit/utilities'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ChevronDown, GripVertical, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { Field } from '@/components/field'
-import { LinkShapeEditor, emptyEnv, type EnvDraft, type ParamDraft } from '@/components/link-shape-editor'
+import { LinkLabel } from '@/components/link-label'
+import { LinkParamsEditor, type ParamDraft } from '@/components/link-params-editor'
 import { AppIcon } from '@/components/site-icon'
 import { IconPicker, keepIconPickerOpen } from '@/components/icon-picker'
 import { reorderById, useSortableSensors } from '@/components/sortable'
@@ -58,7 +59,7 @@ import {
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
-import { hostnameOf, isHttpUrl } from '@/lib/format'
+import { hostnameOf, linkAddressError } from '@/lib/format'
 import { invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
 import { cn } from '@/lib/utils'
 import type { Category, LinkRecord } from '@/lib/types'
@@ -66,17 +67,21 @@ import type { Category, LinkRecord } from '@/lib/types'
 const schema = z.object({
   categoryId: z.string().min(1, '请选择分类'),
   name: z.string().trim().min(1, '请填写名称').max(128, '名称最多 128 个字'),
-  url: z
-    .string()
-    .trim()
-    .min(1, '请填写链接')
-    .refine((value) => value.includes('{{') || isHttpUrl(value), '请填写以 http:// 或 https:// 开头的链接'),
+  url: z.string().trim().superRefine((value, ctx) => {
+    const message = linkAddressError(value)
+    if (message) ctx.addIssue({ code: 'custom', message })
+  }),
+  label: z.string().trim().refine((value) => [...value].length <= 32, '标识最多 32 个字'),
+  publicNote: z.string().trim().refine((value) => [...value].length <= 4000, '公开备注最多 4000 个字'),
   description: z.string().trim().max(512, '描述最多 512 个字'),
   icon: z.string().trim().max(100000, '图标太长'),
   enabled: z.boolean(),
 })
 
 type FormValues = z.infer<typeof schema>
+type LinkSubmission = FormValues & {
+  params: (Omit<ParamDraft, 'options'> & { options: string[] })[]
+}
 
 export function LinksPage() {
   const navigate = useNavigate()
@@ -133,7 +138,7 @@ export function LinksPage() {
   })
 
   const save = useMutation({
-    mutationFn: (values: FormValues & { publicNote?: string; envs?: EnvDraft[]; params?: { key: string; label: string; defaultValue: string; type: string; options: string[]; required: boolean }[] }) => {
+    mutationFn: (values: LinkSubmission) => {
       const input = {
         categoryId: Number(values.categoryId),
         name: values.name,
@@ -142,7 +147,7 @@ export function LinksPage() {
         publicNote: values.publicNote,
         icon: values.icon,
         enabled: values.enabled,
-        envs: values.envs,
+        label: values.label,
         params: values.params,
       }
       return editing ? api.updateLink(editing.id, input) : api.createLink(input)
@@ -503,7 +508,10 @@ function LinkRow({
         <span className="flex items-center gap-3">
           <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-8 rounded-lg" />
           <span className="min-w-0">
-            <span className="block truncate font-medium">{link.name}</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate font-medium">{link.name}</span>
+              <LinkLabel label={link.label} color={link.labelColor} />
+            </span>
             <span className="block truncate text-xs text-muted-foreground">
               {link.description || '没有描述'}
             </span>
@@ -547,18 +555,8 @@ function LinkDialog({
   defaultCategoryId: number | null
   pending: boolean
   onOpenChange: (open: boolean) => void
-  onSubmit: (values: FormValues & { publicNote: string; envs: EnvDraft[]; params: { key: string; label: string; defaultValue: string; type: string; options: string[]; required: boolean }[] }) => void
+  onSubmit: (values: LinkSubmission) => void
 }) {
-  const [envs, setEnvs] = useState<EnvDraft[]>(() =>
-    editing?.envs?.length
-      ? editing.envs.map((env) => ({
-          name: env.name,
-          url: env.url,
-          color: env.color,
-          isDefault: env.isDefault,
-        }))
-      : [{ ...emptyEnv(), url: editing?.url || 'https://' }],
-  )
   const [params, setParams] = useState<ParamDraft[]>(() =>
     (editing?.params ?? []).map((param) => ({
       key: param.key,
@@ -569,32 +567,20 @@ function LinkDialog({
       required: param.required,
     })),
   )
-  const [note, setNote] = useState(editing?.publicNote ?? '')
+  const [advanced, setAdvanced] = useState(false)
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: editing
-      ? {
-          categoryId: String(editing.categoryId),
-          name: editing.name,
-          url: editing.url,
-          description: editing.description,
-          icon: editing.icon || 'favicon',
-          enabled: editing.enabled,
-        }
-      : {
-          categoryId: defaultCategoryId ? String(defaultCategoryId) : '',
-          name: '',
-          url: '',
-          description: '',
-          icon: 'favicon',
-          enabled: true,
-        },
+    defaultValues: {
+      categoryId: String(editing?.categoryId ?? defaultCategoryId ?? ''),
+      name: editing?.name ?? '',
+      url: editing?.url ?? '',
+      label: editing?.label ?? '',
+      publicNote: editing?.publicNote ?? '',
+      description: editing?.description ?? '',
+      icon: editing?.icon || 'favicon',
+      enabled: editing?.enabled ?? true,
+    },
   })
-
-  useEffect(() => {
-    const fallback = envs.find((env) => env.isDefault) ?? envs[0]
-    if (fallback) form.setValue('url', fallback.url)
-  }, [envs, form])
 
   const categoryId = useWatch({ control: form.control, name: 'categoryId' })
   const icon = useWatch({ control: form.control, name: 'icon' })
@@ -604,74 +590,80 @@ function LinkDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
+        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
         onInteractOutside={keepIconPickerOpen}
         onPointerDownOutside={keepIconPickerOpen}
         onFocusOutside={keepIconPickerOpen}
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0 border-b px-4 py-4 pr-12">
           <DialogTitle>{editing ? '编辑链接' : '新建链接'}</DialogTitle>
-          <DialogDescription>默认使用网站图标。也可以换成 Lucide、表情或自己的图片。</DialogDescription>
+          <DialogDescription>选择分类，填好名称和链接即可保存。</DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-4"
-          onSubmit={form.handleSubmit((values) =>
-            onSubmit({
-              ...values,
-              publicNote: note,
-              envs,
-              params: params.map((param) => ({
-                key: param.key,
-                label: param.label,
-                defaultValue: param.defaultValue,
-                type: param.type,
-                options: param.options.split(/[,，]/).map((item) => item.trim()).filter(Boolean),
-                required: param.required,
-              })),
-            }),
-          )}
+          className="flex min-h-0 flex-col"
+          noValidate
+          onSubmit={form.handleSubmit((values) => onSubmit({
+            ...values,
+            params: params.map((param) => ({
+              key: param.key,
+              label: param.label,
+              defaultValue: param.defaultValue,
+              type: param.type,
+              options: param.options.split(/[,，]/).map((item) => item.trim()).filter(Boolean),
+              required: param.required,
+            })),
+          }), (errors) => {
+            if (errors.description || errors.publicNote || errors.icon) setAdvanced(true)
+          })}
         >
-          <Field label="分类" htmlFor="link-category" error={form.formState.errors.categoryId?.message}>
-            <Select value={categoryId} onValueChange={(value) => form.setValue('categoryId', value, { shouldValidate: true })}>
-              <SelectTrigger id="link-category" className="w-full" aria-invalid={!!form.formState.errors.categoryId}>
-                <SelectValue placeholder="选择分类" />
-              </SelectTrigger>
-              <SelectContent>
-                {categories.map((category) => (
-                  <SelectItem key={category.id} value={String(category.id)}>
-                    {category.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label="名称" htmlFor="link-name" error={form.formState.errors.name?.message}>
-            <Input id="link-name" aria-invalid={!!form.formState.errors.name} {...form.register('name')} />
-          </Field>
-          <input type="hidden" {...form.register('url')} />
-          {form.formState.errors.url && <p className="text-xs text-destructive">{form.formState.errors.url.message}</p>}
-          <LinkShapeEditor envs={envs} params={params} note={note} onEnvs={setEnvs} onParams={setParams} onNote={setNote} />
-          <Field label="描述" htmlFor="link-description" error={form.formState.errors.description?.message}>
-            <Textarea id="link-description" rows={3} {...form.register('description')} />
-          </Field>
-          <Field label="图标" htmlFor="link-icon" error={form.formState.errors.icon?.message}>
-            <IconPicker
-              id="link-icon"
-              value={icon}
-              url={url}
-              allowFavicon
-              onChange={(icon) => form.setValue('icon', icon, { shouldValidate: true })}
-            />
-          </Field>
-          <div className="flex items-center justify-between rounded-lg border px-3 py-2">
-            <span className="text-sm">在首页显示</span>
-            <Switch
-              checked={enabled}
-              onCheckedChange={(checked) => form.setValue('enabled', checked)}
-              aria-label="在首页显示"
-            />
+          <div className="grid min-h-0 content-start gap-4 overflow-y-auto p-4">
+            <Field label="分类" htmlFor="link-category" error={form.formState.errors.categoryId?.message}>
+              <Select value={categoryId} onValueChange={(value) => form.setValue('categoryId', value, { shouldValidate: true })}>
+                <SelectTrigger id="link-category" className="w-full" aria-required="true" aria-invalid={!!form.formState.errors.categoryId}>
+                  <SelectValue placeholder="选择分类" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map((category) => (
+                    <SelectItem key={category.id} value={String(category.id)}>
+                      {category.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="名称" htmlFor="link-name" error={form.formState.errors.name?.message}>
+              <Input id="link-name" required aria-invalid={!!form.formState.errors.name} aria-describedby={form.formState.errors.name ? 'link-name-message' : undefined} {...form.register('name')} />
+            </Field>
+            <Field label="链接" htmlFor="link-url" error={form.formState.errors.url?.message}>
+              <Input id="link-url" required inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="https://example.com" aria-invalid={!!form.formState.errors.url} aria-describedby={form.formState.errors.url ? 'link-url-message' : undefined} {...form.register('url')} />
+            </Field>
+            <Field label="标识（选填）" htmlFor="link-label" error={form.formState.errors.label?.message}>
+              <Input id="link-label" placeholder="如：测试版" aria-invalid={!!form.formState.errors.label} aria-describedby={form.formState.errors.label ? 'link-label-message' : undefined} {...form.register('label')} />
+            </Field>
+            <details open={advanced} onToggle={(event) => setAdvanced(event.currentTarget.open)} className="group border-t pt-2">
+              <summary className="flex cursor-pointer list-none items-center justify-between rounded-md py-1.5 text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+                更多选项
+                <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
+              </summary>
+              <div className="grid gap-4 pt-3">
+                <Field label="描述" htmlFor="link-description" error={form.formState.errors.description?.message}>
+                  <Textarea id="link-description" rows={2} {...form.register('description')} />
+                </Field>
+                <Field label="图标" htmlFor="link-icon" error={form.formState.errors.icon?.message}>
+                  <IconPicker id="link-icon" value={icon} url={url} allowFavicon onChange={(value) => form.setValue('icon', value, { shouldValidate: true })} />
+                </Field>
+                <Field label="公开备注" htmlFor="link-note" error={form.formState.errors.publicNote?.message}>
+                  <Textarea id="link-note" rows={2} placeholder="所有人可见。支持 **加粗**。" {...form.register('publicNote')} />
+                </Field>
+                <LinkParamsEditor params={params} onParams={setParams} />
+                <div className="flex items-center justify-between rounded-lg border px-3 py-2">
+                  <span className="text-sm">在首页显示</span>
+                  <Switch checked={enabled} onCheckedChange={(checked) => form.setValue('enabled', checked)} aria-label="在首页显示" />
+                </div>
+              </div>
+            </details>
           </div>
-          <DialogFooter>
+          <DialogFooter className="m-0 shrink-0 flex-row justify-end px-4 py-3">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               取消
             </Button>

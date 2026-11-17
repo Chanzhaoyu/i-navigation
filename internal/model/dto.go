@@ -50,6 +50,8 @@ type LinkDTO struct {
 	CategoryName string     `json:"categoryName"`
 	Name         string     `json:"name"`
 	URL          string     `json:"url"`
+	Label        string     `json:"label"`
+	LabelColor   string     `json:"labelColor"`
 	Description  string     `json:"description"`
 	PublicNote   string     `json:"publicNote"`
 	Icon         string     `json:"icon"`
@@ -86,6 +88,8 @@ type NavLink struct {
 	ID          uint              `json:"id"`
 	Name        string            `json:"name"`
 	URL         string            `json:"url"`
+	Label       string            `json:"label"`
+	LabelColor  string            `json:"labelColor"`
 	Description string            `json:"description"`
 	PublicNote  string            `json:"publicNote"`
 	PrivateNote string            `json:"privateNote"`

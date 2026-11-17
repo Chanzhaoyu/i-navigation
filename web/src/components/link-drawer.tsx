@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { LinkLabel } from '@/components/link-label'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
@@ -14,14 +15,12 @@ export function LinkDrawer({
   link,
   open,
   onOpenChange,
-  currentEnv,
   owned,
   onEdit,
 }: {
   link: PublicLink
   open: boolean
   onOpenChange: (open: boolean) => void
-  currentEnv: string
   owned: boolean
   onEdit: () => void
 }) {
@@ -47,20 +46,12 @@ export function LinkDrawer({
         <div className="space-y-4 px-4 pb-6 text-sm">
           <div className="flex gap-2">
             <Badge variant={link.ownerId ? 'secondary' : 'outline'}>{link.ownerId ? '我的' : '公共'}</Badge>
-            {currentEnv && <Badge variant="outline">当前环境 {currentEnv}</Badge>}
+            <LinkLabel label={link.label} color={link.labelColor} />
           </div>
           <p className="text-muted-foreground">{link.description || '没有描述'}</p>
           <section>
-            <h3 className="mb-1 font-medium">环境</h3>
-            <ul className="space-y-1">
-              {(link.envs ?? []).map((env) => (
-                <li key={env.name} className="flex items-center gap-2">
-                  <span className="size-2 rounded-full" style={{ background: env.color }} />
-                  <span className="w-12 shrink-0">{env.name}</span>
-                  <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{env.url}</span>
-                </li>
-              ))}
-            </ul>
+            <h3 className="mb-1 font-medium">链接</h3>
+            <p className="break-all text-xs text-muted-foreground">{link.url}</p>
           </section>
           {(link.params ?? []).length > 0 && (
             <section>

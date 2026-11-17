@@ -7,6 +7,15 @@ export function isHttpUrl(value: string) {
   }
 }
 
+export function linkAddressError(raw: string) {
+  const url = raw.trim()
+  if (!url) return '请填写链接地址'
+  if ([...url].length > 2048) return '链接地址最多 2048 个字'
+  const expanded = url.replace(/\{\{[A-Za-z_][A-Za-z0-9_]*\}\}/g, 'x')
+  if (expanded.includes('{{') || expanded.includes('}}')) return '模板变量格式有误，例如 {{id}}'
+  if (!/^https?:\/\/[^/\s?#]/i.test(expanded) || !isHttpUrl(expanded)) return '请填写完整的 http:// 或 https:// 地址'
+}
+
 export function hostnameOf(value: string) {
   try {
     return new URL(value).hostname.replace(/^www\./, '')

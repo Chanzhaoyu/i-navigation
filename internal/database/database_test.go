@@ -8,7 +8,7 @@ import (
 	"github.com/Chanzhaoyu/i-navigation/internal/model"
 )
 
-func TestBackfillLinkEnvs(t *testing.T) {
+func TestMigrateKeepsPlainLinksPlain(t *testing.T) {
 	cfg := &config.Config{
 		Env:          "production",
 		DatabasePath: filepath.Join(t.TempDir(), "test.db"),
@@ -39,8 +39,8 @@ func TestBackfillLinkEnvs(t *testing.T) {
 	if err := db.Where("link_id = ?", link.ID).Find(&envs).Error; err != nil {
 		t.Fatal(err)
 	}
-	if len(envs) != 1 || envs[0].URL != link.URL || !envs[0].IsDefault {
-		t.Fatalf("unexpected backfilled envs: %#v", envs)
+	if len(envs) != 0 {
+		t.Fatalf("migration added environments to a plain link: %#v", envs)
 	}
 }
 

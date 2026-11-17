@@ -33,15 +33,6 @@ export type Category = {
   updatedAt: string
 }
 
-export type LinkEnv = {
-  id: number
-  name: string
-  url: string
-  color: string
-  isDefault: boolean
-  sort: number
-}
-
 export type LinkParam = {
   key: string
   label: string
@@ -58,13 +49,14 @@ export type LinkRecord = {
   categoryName: string
   name: string
   url: string
+  label: string
+  labelColor: string
   description: string
   publicNote: string
   icon: string
   sort: number
   enabled: boolean
   ownerId: number | null
-  envs: LinkEnv[]
   params: LinkParam[]
   createdAt: string
   updatedAt: string
@@ -74,13 +66,14 @@ export type PublicLink = {
   id: number
   name: string
   url: string
+  label: string
+  labelColor: string
   description: string
   publicNote: string
   privateNote: string
   icon: string
   sort: number
   ownerId: number | null
-  envs: LinkEnv[]
   params: LinkParam[]
   paramValues: Record<string, string>
 }
@@ -177,11 +170,11 @@ export type LinkInput = {
   categoryId: number
   name: string
   url: string
+  label?: string
   description: string
   publicNote?: string
   icon: string
   enabled: boolean
-  envs?: { name: string; url: string; color: string; isDefault: boolean }[]
   params?: { key: string; label: string; defaultValue: string; type: string; options: string[]; required: boolean }[]
 }
 
@@ -243,7 +236,6 @@ export type WidgetLink = {
   sort: number
   ownerId: number | null
   categoryName: string
-  envs: LinkEnv[]
   params: LinkParam[]
   paramValues: Record<string, string>
 }

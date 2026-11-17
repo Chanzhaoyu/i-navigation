@@ -168,6 +168,13 @@ func (s *LinkService) UpdateOwned(userID, id uint, patch LinkPatch) (model.LinkD
 		}
 		updates["url"] = raw
 	}
+	if patch.Label != nil {
+		label, err := cleanLinkLabel(patch.Label)
+		if err != nil {
+			return model.LinkDTO{}, err
+		}
+		updates["label"] = *label
+	}
 	if patch.PublicNote != nil {
 		note := strings.TrimSpace(*patch.PublicNote)
 		if len([]rune(note)) > 4000 {

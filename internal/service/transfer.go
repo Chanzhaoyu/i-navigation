@@ -43,6 +43,7 @@ type TransferCategory struct {
 type TransferLink struct {
 	Name        string          `json:"name"`
 	URL         string          `json:"url"`
+	Label       *string         `json:"label,omitempty"`
 	Description string          `json:"description"`
 	PublicNote  string          `json:"publicNote"`
 	Icon        string          `json:"icon"`
@@ -131,7 +132,7 @@ func (s *TransferService) Export() (TransferDocument, error) {
 		}
 		for _, link := range category.Links {
 			item.Links = append(item.Links, TransferLink{
-				Name: link.Name, URL: link.URL, Description: link.Description,
+				Name: link.Name, URL: link.URL, Label: link.Label, Description: link.Description,
 				PublicNote: link.PublicNote, Icon: link.Icon, Enabled: link.Enabled,
 				Envs: transferEnvs(link.Envs), Params: transferParams(link.Params),
 			})
@@ -250,7 +251,7 @@ func (s *TransferService) ImportDocument(doc TransferDocument) (ImportResult, er
 				link.CategoryID = category.ID
 				link.Sort = sort
 				if err := tx.Select(
-					"CategoryID", "Name", "URL", "Description", "PublicNote", "Icon", "Sort", "Enabled",
+					"CategoryID", "Name", "URL", "Label", "Description", "PublicNote", "Icon", "Sort", "Enabled",
 				).Create(&link).Error; err != nil {
 					return err
 				}
@@ -363,6 +364,10 @@ func normalizeTransferLink(source TransferLink) (model.Link, []model.LinkEnv, []
 	if err != nil {
 		return model.Link{}, nil, nil, fmt.Errorf("%w: 链接名称不合法", ErrBadRequest)
 	}
+	label, err := cleanLinkLabel(source.Label)
+	if err != nil {
+		return model.Link{}, nil, nil, err
+	}
 	description := strings.TrimSpace(source.Description)
 	if utf8.RuneCountInString(description) > 512 {
 		return model.Link{}, nil, nil, ErrBadRequest
@@ -391,7 +396,7 @@ func normalizeTransferLink(source TransferLink) (model.Link, []model.LinkEnv, []
 		return model.Link{}, nil, nil, err
 	}
 	return model.Link{
-		Name: name, URL: defaultURL, Description: description, PublicNote: publicNote,
+		Name: name, URL: defaultURL, Label: label, Description: description, PublicNote: publicNote,
 		Icon: icon, Enabled: source.Enabled,
 	}, storedEnvs, storedParams, nil
 }

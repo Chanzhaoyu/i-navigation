@@ -20,9 +20,9 @@ export function Field({
       <Label htmlFor={htmlFor}>{label}</Label>
       {children}
       {error ? (
-        <p className="text-xs text-destructive">{error}</p>
+        <p id={`${htmlFor}-message`} className="text-xs text-destructive">{error}</p>
       ) : hint ? (
-        <p className="text-xs text-muted-foreground">{hint}</p>
+        <p id={`${htmlFor}-message`} className="text-xs text-muted-foreground">{hint}</p>
       ) : null}
     </div>
   )

@@ -35,7 +35,12 @@ var paramKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // 模板里出现的 {{变量}} 必须有定义，定义了的参数也必须至少出现一次。
 func prepareShape(rawURL string, envs []EnvInput, params []ParamInput) (string, []model.LinkEnv, []model.LinkParam, error) {
 	if len(envs) == 0 {
-		envs = []EnvInput{{Name: "正式", URL: rawURL, Color: "#2563eb", IsDefault: true}}
+		url, err := normalizeTemplate(rawURL)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		storedParams, err := checkParams([]string{url}, params)
+		return url, nil, storedParams, err
 	}
 	cleaned := make([]model.LinkEnv, 0, len(envs))
 	names := map[string]struct{}{}
@@ -43,13 +48,15 @@ func prepareShape(rawURL string, envs []EnvInput, params []ParamInput) (string, 
 	urls := make([]string, 0, len(envs))
 	for i, env := range envs {
 		name := strings.TrimSpace(env.Name)
-		if name == "" || len([]rune(name)) > 32 {
-			return "", nil, nil, fmt.Errorf("%w: 环境名不能为空", ErrBadRequest)
+		if len([]rune(name)) > 32 {
+			return "", nil, nil, fmt.Errorf("%w: 环境名称最多 32 个字", ErrBadRequest)
 		}
-		if _, ok := names[name]; ok {
-			return "", nil, nil, fmt.Errorf("%w: 环境名重复", ErrBadRequest)
+		if name != "" {
+			if _, ok := names[name]; ok {
+				return "", nil, nil, fmt.Errorf("%w: 环境名重复", ErrBadRequest)
+			}
+			names[name] = struct{}{}
 		}
-		names[name] = struct{}{}
 		url, err := normalizeTemplate(env.URL)
 		if err != nil {
 			return "", nil, nil, err

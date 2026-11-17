@@ -9,25 +9,22 @@ import { api, getToken } from '@/lib/api'
 import { fillTemplate, mergedValues, missingRequired } from '@/lib/link-template'
 import { writeLocalValues } from '@/lib/link-template'
 import { invalidateNavigation } from '@/lib/query'
-import type { LinkEnv, PublicLink } from '@/lib/types'
+import type { PublicLink } from '@/lib/types'
 import { recordVisit } from '@/lib/visits'
 
 export function ParamDialog({
   link,
-  env,
   open,
   onOpenChange,
 }: {
   link: PublicLink
-  env: LinkEnv | null
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
   const [values, setValues] = useState<Record<string, string>>(() => mergedValues(link))
-  const preview = useMemo(() => (env ? fillTemplate(env.url, values) : ''), [env, values])
+  const preview = useMemo(() => fillTemplate(link.url, values), [link.url, values])
 
   function openNow() {
-    if (!env) return
     const missing = missingRequired(link, values)
     if (missing.length) {
       toast.error(`请填写${missing.map((item) => item.label || item.key).join('、')}`)
@@ -50,10 +47,7 @@ export function ParamDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>
-            {link.name}
-            {env ? ` · ${env.name}` : ''}
-          </DialogTitle>
+          <DialogTitle>{link.name}</DialogTitle>
         </DialogHeader>
         <form
           className="grid gap-3"

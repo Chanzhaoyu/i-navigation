@@ -75,7 +75,7 @@ export function UserMenu() {
         <DropdownMenuItem asChild>
           <Link to="/me">我的</Link>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => void openWidgets()}>
+        <DropdownMenuItem onSelect={() => void openWidgets()}>
           首页组件
         </DropdownMenuItem>
         {me.data?.role === 'admin' && (

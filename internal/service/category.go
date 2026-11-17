@@ -97,10 +97,13 @@ func (s *CategoryService) ListVisible(viewerID *uint) ([]model.NavCategory, erro
 	for _, cat := range cats {
 		links := make([]model.NavLink, 0, len(cat.Links))
 		for _, link := range cat.Links {
+			label, labelColor := linkLabel(link)
 			links = append(links, model.NavLink{
 				ID:          link.ID,
 				Name:        link.Name,
 				URL:         link.URL,
+				Label:       label,
+				LabelColor:  labelColor,
 				Description: link.Description,
 				PublicNote:  link.PublicNote,
 				Icon:        link.Icon,

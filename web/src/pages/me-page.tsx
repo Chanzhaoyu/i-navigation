@@ -15,6 +15,8 @@ import { EventEditorDialog } from '@/components/event-editor-dialog'
 import { IconPicker, keepIconPickerOpen } from '@/components/icon-picker'
 import { PasswordForm } from '@/components/password-form'
 import { reorderById, useSortableSensors } from '@/components/sortable'
+import { Field } from '@/components/field'
+import { LinkLabel } from '@/components/link-label'
 import { AppIcon } from '@/components/site-icon'
 import { UserMenu } from '@/components/user-menu'
 import { ThemeToggle } from '@/components/theme-toggle'
@@ -33,7 +35,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
-import { isHttpUrl } from '@/lib/format'
+import { isHttpUrl, linkAddressError } from '@/lib/format'
 import { invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
 import type { CalendarEvent, Category, LinkRecord, Tag } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -390,7 +392,10 @@ function LibrarySection() {
                 />
                 <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-8 rounded-lg text-sm" />
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{link.name}</p>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <p className="truncate text-sm font-medium">{link.name}</p>
+                    <LinkLabel label={link.label} color={link.labelColor} />
+                  </div>
                   <p className="truncate text-xs text-muted-foreground">{link.categoryName}</p>
                 </div>
                 <div className="ml-auto flex">
@@ -565,16 +570,18 @@ function LinkDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const [name, setName] = useState(link?.name ?? '')
-  const [url, setUrl] = useState(link?.url ?? 'https://')
+  const [url, setUrl] = useState(link?.url ?? '')
+  const [label, setLabel] = useState(link?.label ?? '')
   const [description, setDescription] = useState(link?.description ?? '')
   const [icon, setIcon] = useState(link?.icon || 'favicon')
   const [categoryId, setCategoryId] = useState(String(link?.categoryId ?? categories[0]?.id ?? ''))
   const save = useMutation({
     mutationFn: () => {
-      if (!isHttpUrl(url)) throw new Error('请填写以 http:// 或 https:// 开头的链接')
+      const error = linkAddressError(url)
+      if (error) throw new Error(error)
       const id = Number(categoryId)
       if (!id) throw new Error('请选择分类')
-      const input = { categoryId: id, name, url, description, icon, enabled: true }
+      const input = { categoryId: id, name, url, label, description, icon, enabled: link?.enabled ?? true }
       return link ? api.updateMyLink(link.id, input) : api.createMyLink(input)
     },
     onSuccess: async () => {
@@ -602,22 +609,40 @@ function LinkDialog({
             save.mutate()
           }}
         >
-          <Select value={categoryId} onValueChange={setCategoryId}>
-            <SelectTrigger aria-label="分类">
-              <SelectValue placeholder="选择分类" />
-            </SelectTrigger>
-            <SelectContent>
-              {categories.map((category) => (
-                <SelectItem key={category.id} value={String(category.id)}>
-                  {category.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="名称" aria-label="名称" />
-          <Input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" aria-label="链接" />
-          <Textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={2} placeholder="描述，可空" aria-label="描述" />
-          <IconPicker value={icon} onChange={setIcon} url={url} allowFavicon />
+          <Field label="分类" htmlFor="my-link-category">
+            <Select value={categoryId} onValueChange={setCategoryId}>
+              <SelectTrigger id="my-link-category" className="w-full" aria-required="true">
+                <SelectValue placeholder="选择分类" />
+              </SelectTrigger>
+              <SelectContent>
+                {categories.map((category) => (
+                  <SelectItem key={category.id} value={String(category.id)}>
+                    {category.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="名称" htmlFor="my-link-name">
+            <Input id="my-link-name" required value={name} onChange={(event) => setName(event.target.value)} />
+          </Field>
+          <Field label="链接" htmlFor="my-link-url">
+            <Input id="my-link-url" required inputMode="url" autoCapitalize="none" spellCheck={false} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.com" />
+          </Field>
+          <Field label="标识（选填）" htmlFor="my-link-label">
+            <Input id="my-link-label" value={label} onChange={(event) => setLabel(event.target.value)} placeholder="如：测试版" />
+          </Field>
+          <details className="border-t pt-2">
+            <summary className="cursor-pointer text-sm text-muted-foreground">更多选项</summary>
+            <div className="grid gap-3 pt-3">
+              <Field label="描述" htmlFor="my-link-description">
+                <Textarea id="my-link-description" value={description} onChange={(event) => setDescription(event.target.value)} rows={2} />
+              </Field>
+              <Field label="图标" htmlFor="my-link-icon">
+                <IconPicker id="my-link-icon" value={icon} onChange={setIcon} url={url} allowFavicon />
+              </Field>
+            </div>
+          </details>
           <DialogFooter>
             <Button type="submit" disabled={save.isPending}>保存</Button>
           </DialogFooter>

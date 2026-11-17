@@ -1,18 +1,19 @@
-const WIDGET_SETTINGS_EVENT = 'nav:open-widget-settings'
-const WIDGET_SETTINGS_KEY = 'nav.widgets.open'
+const requests = new EventTarget()
+// A click can arrive before Home mounts; keep it only until Home handles it.
+let pending = false
 
 export function requestWidgetSettings() {
-  sessionStorage.setItem(WIDGET_SETTINGS_KEY, '1')
-  window.dispatchEvent(new Event(WIDGET_SETTINGS_EVENT))
-}
-
-export function consumeWidgetSettingsRequest() {
-  const requested = sessionStorage.getItem(WIDGET_SETTINGS_KEY) === '1'
-  sessionStorage.removeItem(WIDGET_SETTINGS_KEY)
-  return requested
+  pending = true
+  requests.dispatchEvent(new Event('open'))
 }
 
 export function onWidgetSettingsRequested(listener: () => void) {
-  window.addEventListener(WIDGET_SETTINGS_EVENT, listener)
-  return () => window.removeEventListener(WIDGET_SETTINGS_EVENT, listener)
+  const deliver = () => {
+    if (!pending) return
+    pending = false
+    listener()
+  }
+  requests.addEventListener('open', deliver)
+  deliver()
+  return () => requests.removeEventListener('open', deliver)
 }

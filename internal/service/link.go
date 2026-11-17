@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"unicode/utf8"
@@ -25,6 +26,7 @@ type LinkInput struct {
 	CategoryID  uint
 	Name        string
 	URL         string
+	Label       *string
 	Description string
 	PublicNote  string
 	Icon        string
@@ -37,6 +39,7 @@ type LinkPatch struct {
 	CategoryID  *uint
 	Name        *string
 	URL         *string
+	Label       *string
 	Description *string
 	PublicNote  *string
 	Icon        *string
@@ -79,11 +82,20 @@ func (s *LinkService) create(in LinkInput, ownerID *uint) (model.LinkDTO, error)
 	if err != nil {
 		return model.LinkDTO{}, err
 	}
+	label, err := cleanLinkLabel(in.Label)
+	if err != nil {
+		return model.LinkDTO{}, err
+	}
+	if label == nil && len(in.Envs) == 0 {
+		empty := ""
+		label = &empty
+	}
+	link.Label = label
 	link.URL = defaultURL
 	link.Sort = sort
 	link.PublicNote = strings.TrimSpace(in.PublicNote)
 	if err := s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Select("CategoryID", "Name", "URL", "Description", "PublicNote", "Icon", "Sort", "Enabled", "OwnerID").Create(&link).Error; err != nil {
+		if err := tx.Select("CategoryID", "Name", "URL", "Label", "Description", "PublicNote", "Icon", "Sort", "Enabled", "OwnerID").Create(&link).Error; err != nil {
 			return err
 		}
 		return replaceShape(tx, link.ID, storedEnvs, storedParams)
@@ -118,6 +130,13 @@ func (s *LinkService) Update(id uint, patch LinkPatch) (model.LinkDTO, error) {
 			return model.LinkDTO{}, err
 		}
 		updates["url"] = raw
+	}
+	if patch.Label != nil {
+		label, err := cleanLinkLabel(patch.Label)
+		if err != nil {
+			return model.LinkDTO{}, err
+		}
+		updates["label"] = *label
 	}
 	if patch.PublicNote != nil {
 		note := strings.TrimSpace(*patch.PublicNote)
@@ -394,12 +413,15 @@ func (s *LinkService) reloadPublic(id uint) (model.LinkDTO, error) {
 }
 
 func toLinkDTO(link model.Link) model.LinkDTO {
+	label, labelColor := linkLabel(link)
 	return model.LinkDTO{
 		ID:           link.ID,
 		CategoryID:   link.CategoryID,
 		CategoryName: link.Category.Name,
 		Name:         link.Name,
 		URL:          link.URL,
+		Label:        label,
+		LabelColor:   labelColor,
 		Description:  link.Description,
 		PublicNote:   link.PublicNote,
 		Icon:         link.Icon,
@@ -411,6 +433,42 @@ func toLinkDTO(link model.Link) model.LinkDTO {
 		CreatedAt:    link.CreatedAt,
 		UpdatedAt:    link.UpdatedAt,
 	}
+}
+
+func cleanLinkLabel(raw *string) (*string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	label := strings.TrimSpace(*raw)
+	if utf8.RuneCountInString(label) > 32 {
+		return nil, fmt.Errorf("%w: 标识最多 32 个字", ErrBadRequest)
+	}
+	return &label, nil
+}
+
+// 历史环境仍随备份保留。只借用旧主地址的名称和颜色，绝不拿标识选地址。
+func linkLabel(link model.Link) (string, string) {
+	var legacy model.LinkEnv
+	if len(link.Envs) > 0 {
+		legacy = link.Envs[0]
+		for _, env := range link.Envs {
+			if env.IsDefault {
+				legacy = env
+				break
+			}
+		}
+	}
+	if link.Label != nil {
+		if *link.Label != "" && *link.Label == legacy.Name {
+			return *link.Label, legacy.Color
+		}
+		return *link.Label, ""
+	}
+	// 以前系统会自动补一行蓝色「正式」。这种占位值不应显示为用户标识。
+	if legacy.Name == "" || (len(link.Envs) == 1 && legacy.Name == "正式" && legacy.Color == "#2563eb") {
+		return "", ""
+	}
+	return legacy.Name, legacy.Color
 }
 
 func nextLinkSort(db *gorm.DB, categoryID uint) (int, error) {

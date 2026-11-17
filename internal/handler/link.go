@@ -22,6 +22,7 @@ type LinkCreateRequest struct {
 	CategoryID  uint           `json:"categoryId" binding:"required,gt=0"`
 	Name        string         `json:"name" binding:"required,max=128"`
 	URL         string         `json:"url" binding:"required,max=2048"`
+	Label       *string        `json:"label"`
 	Description string         `json:"description" binding:"max=512"`
 	PublicNote  string         `json:"publicNote" binding:"max=4000"`
 	Icon        string         `json:"icon" binding:"max=100000"`
@@ -34,6 +35,7 @@ type LinkUpdateRequest struct {
 	CategoryID  *uint           `json:"categoryId" binding:"omitempty,gt=0"`
 	Name        *string         `json:"name" binding:"omitempty,max=128"`
 	URL         *string         `json:"url" binding:"omitempty,max=2048"`
+	Label       *string         `json:"label"`
 	Description *string         `json:"description" binding:"omitempty,max=512"`
 	PublicNote  *string         `json:"publicNote" binding:"omitempty,max=4000"`
 	Icon        *string         `json:"icon" binding:"omitempty,max=100000"`
@@ -113,6 +115,7 @@ func (h *LinkHandler) Create(c *gin.Context) {
 		CategoryID:  req.CategoryID,
 		Name:        req.Name,
 		URL:         req.URL,
+		Label:       req.Label,
 		Description: req.Description,
 		PublicNote:  req.PublicNote,
 		Icon:        req.Icon,
@@ -154,6 +157,7 @@ func (h *LinkHandler) Update(c *gin.Context) {
 		CategoryID:  req.CategoryID,
 		Name:        req.Name,
 		URL:         req.URL,
+		Label:       req.Label,
 		Description: req.Description,
 		PublicNote:  req.PublicNote,
 		Icon:        req.Icon,

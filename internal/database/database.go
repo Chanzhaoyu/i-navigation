@@ -88,31 +88,7 @@ func Migrate(db *gorm.DB) error {
 	); err != nil {
 		return fmt.Errorf("自动迁移: %w", err)
 	}
-	// 老数据只有 links.url。补一行默认环境，不改原来的地址。
-	if err := backfillLinkEnvs(db); err != nil {
-		return err
-	}
 	return backfillEventReminders(db)
-}
-
-func backfillLinkEnvs(db *gorm.DB) error {
-	var links []model.Link
-	if err := db.
-		Where("url <> ''").
-		Where("NOT EXISTS (SELECT 1 FROM link_envs WHERE link_envs.link_id = links.id)").
-		Find(&links).Error; err != nil {
-		return err
-	}
-	rows := make([]model.LinkEnv, 0, len(links))
-	for _, link := range links {
-		rows = append(rows, model.LinkEnv{
-			LinkID: link.ID, Name: "正式", URL: link.URL, Color: "#2563eb", IsDefault: true, Sort: 0,
-		})
-	}
-	if len(rows) > 0 {
-		return db.Create(&rows).Error
-	}
-	return nil
 }
 
 func backfillEventReminders(db *gorm.DB) error {

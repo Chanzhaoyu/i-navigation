@@ -76,7 +76,7 @@ export function TransferPage() {
           <div>
             <h2 className="font-medium">公开导航数据</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              备份分类、公开链接、环境、模板参数和快捷标签。用户账号、密码、私人链接与私人备注不会写入文件。
+              备份分类、公开链接、标识、模板参数和快捷标签。用户账号、密码、私人链接与私人备注不会写入文件。
             </p>
           </div>
         </div>

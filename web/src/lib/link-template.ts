@@ -1,14 +1,5 @@
 import { getToken } from '@/lib/api'
-import type { LinkEnv, PublicLink } from '@/lib/types'
-
-export function defaultEnv(link: PublicLink) {
-  return link.envs?.find((env) => env.isDefault) ?? link.envs?.[0] ?? { id: 0, name: '正式', url: link.url, color: '#2563eb', isDefault: true, sort: 0 }
-}
-
-export function envFor(link: PublicLink, current: string) {
-  if (!current) return defaultEnv(link)
-  return link.envs?.find((env) => env.name === current) ?? defaultEnv(link)
-}
+import type { PublicLink } from '@/lib/types'
 
 export function hasParams(link: PublicLink) {
   return (link.params?.length ?? 0) > 0
@@ -18,7 +9,7 @@ export function fillTemplate(url: string, values: Record<string, string>) {
   return url.replace(/\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g, (_, key: string) => encodeURIComponent(values[key] ?? ''))
 }
 
-export function mergedValues(link: PublicLink) {
+export function mergedValues(link: Pick<PublicLink, 'id' | 'params' | 'paramValues'>) {
   const values: Record<string, string> = {}
   for (const param of link.params ?? []) values[param.key] = param.defaultValue || ''
   for (const [key, value] of Object.entries(link.paramValues ?? {})) values[key] = value
@@ -29,7 +20,7 @@ export function mergedValues(link: PublicLink) {
   return values
 }
 
-export function missingRequired(link: PublicLink, values: Record<string, string>) {
+export function missingRequired(link: Pick<PublicLink, 'params'>, values: Record<string, string>) {
   return (link.params ?? []).filter((param) => param.required && !(values[param.key] ?? '').trim())
 }
 
@@ -51,5 +42,3 @@ export function writeLocalValues(id: number, values: Record<string, string>) {
     // 隐私模式和存储配额不足时，打开链接不应因为记忆失败而中断。
   }
 }
-
-export type { LinkEnv }

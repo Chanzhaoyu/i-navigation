@@ -350,15 +350,6 @@ export const api = {
       body: JSON.stringify({ values }),
     })
   },
-  currentEnv() {
-    return request<{ name: string }>('/api/me/env')
-  },
-  setCurrentEnv(name: string) {
-    return request<{ name: string }>('/api/me/env', {
-      method: 'PUT',
-      body: JSON.stringify({ name }),
-    })
-  },
   favorites() {
     return request<{ ids: number[] }>('/api/me/favorites')
   },
