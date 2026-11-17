@@ -60,13 +60,6 @@ brew install go
 go version
 ```
 
-安装 pnpm（需要 Node 22 左右）：
-
-```bash
-corepack enable
-corepack prepare pnpm@10.33.4 --activate
-```
-
 开发时后端用 [air](https://github.com/air-verse/air) 热重载。先装一次：
 
 ```bash
