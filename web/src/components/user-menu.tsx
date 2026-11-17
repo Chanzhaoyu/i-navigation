@@ -31,10 +31,16 @@ export function UserMenu() {
     )
   }
 
-  function logout() {
-    clearToken()
-    queryClient.clear()
-    void navigate({ to: '/admin/login' })
+  async function logout() {
+    try {
+      await api.logout()
+    } catch {
+      /* 服务端不可达时仍然清掉本地 token，不能把用户困在已失效的页面里。 */
+    } finally {
+      clearToken()
+      queryClient.clear()
+      await navigate({ to: '/admin/login' })
+    }
   }
 
   const name = me.data?.username ?? '…'
@@ -69,7 +75,7 @@ export function UserMenu() {
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={logout}>
+        <DropdownMenuItem onClick={() => void logout()}>
           <LogOut />
           退出登录
         </DropdownMenuItem>

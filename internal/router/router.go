@@ -55,6 +55,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	widgets := service.NewWidgetService(db)
 
 	authH := handler.NewAuthHandler(authSvc)
+	sessionH := handler.NewSessionHandler(authSvc)
 	categoryH := handler.NewCategoryHandler(categories)
 	linkH := handler.NewLinkHandler(links)
 	navH := handler.NewNavigationHandler(categories)
@@ -75,6 +76,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			auth.POST("/login", authH.Login)
 			auth.POST("/register", portal.Register)
 			auth.GET("/me", middleware.RequireAuth(authSvc), authH.Me)
+			auth.POST("/logout", middleware.RequireAuth(authSvc), authH.Logout)
 		}
 
 		// 带了 token 就按登录用户合并私人数据；没有 token 只看公开的。
@@ -121,6 +123,9 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			me.PUT("/preferences", portal.SavePreferences)
 			me.PUT("/profile", portal.UpdateProfile)
 			me.PUT("/password", portal.ChangePassword)
+			me.GET("/sessions", sessionH.List)
+			me.DELETE("/sessions", sessionH.RevokeOthers)
+			me.DELETE("/sessions/:id", sessionH.Revoke)
 			me.PUT("/reorder/categories", portal.ReorderMyCategories)
 			me.PUT("/reorder/links", portal.ReorderMyLinks)
 			me.PUT("/reorder/tags", portal.ReorderMyTags)

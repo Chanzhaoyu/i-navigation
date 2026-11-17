@@ -245,3 +245,13 @@ export type WeatherPlace = {
   latitude: number
   longitude: number
 }
+
+export type LoginSession = {
+  id: number
+  userAgent: string
+  ip: string
+  createdAt: string
+  lastSeenAt: string
+  expiresAt: string
+  current: boolean
+}

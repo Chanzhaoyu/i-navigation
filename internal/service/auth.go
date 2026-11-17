@@ -32,7 +32,7 @@ func NewAuthService(db *gorm.DB, cfg *config.Config) *AuthService {
 
 // Login 校验用户名密码，成功就签发 JWT。
 // 用户不存在和密码错误返回同一个哨兵错误，避免别人靠报错探测账号。
-func (s *AuthService) Login(username, password string) (model.LoginResult, error) {
+func (s *AuthService) Login(username, password string, client SessionClient) (model.LoginResult, error) {
 	var user model.User
 	err := s.db.Where("username = ?", username).First(&user).Error
 	// First 的第一个参数是指针：GORM 要把查到的行写进这块内存。
@@ -50,11 +50,9 @@ func (s *AuthService) Login(username, password string) (model.LoginResult, error
 		return model.LoginResult{}, ErrInvalidCredentials
 	}
 
-	token, err := signToken(s.secret, s.ttl, user)
-	if err != nil {
-		return model.LoginResult{}, err
-	}
-	return model.LoginResult{Token: token, User: toUserDTO(user)}, nil
+	_ = s.db.Where("expires_at < ? OR revoked_at < ?", time.Now().Add(-30*24*time.Hour), time.Now().Add(-30*24*time.Hour)).
+		Delete(&model.UserSession{}).Error
+	return s.issueSession(s.db, user, client)
 }
 
 // CurrentUser 按 token 里的用户 id 再查一次库。
@@ -87,6 +85,7 @@ func toUserDTO(user model.User) model.UserDTO {
 // JSON 和 jwt 库能直接看到 ExpiresAt，像混入了一个 mixin。
 type TokenClaims struct {
 	UserID       uint   `json:"uid"`
+	SessionID    uint   `json:"sid"`
 	Username     string `json:"username"`
 	TokenVersion uint   `json:"ver"`
 	jwt.RegisteredClaims
@@ -97,10 +96,11 @@ func (s *AuthService) Secret() []byte {
 	return s.secret
 }
 
-func signToken(secret []byte, ttl time.Duration, user model.User) (string, error) {
+func signToken(secret []byte, ttl time.Duration, user model.User, sessionID uint) (string, error) {
 	now := time.Now()
 	claims := TokenClaims{
 		UserID:       user.ID,
+		SessionID:    sessionID,
 		Username:     user.Username,
 		TokenVersion: user.TokenVersion,
 		RegisteredClaims: jwt.RegisteredClaims{

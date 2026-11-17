@@ -96,10 +96,15 @@ func (s *AuthService) ResetPassword(id uint, next string) error {
 	if err != nil {
 		return err
 	}
-	return s.db.Model(&user).Updates(map[string]any{
-		"password_hash": hash,
-		"token_version": gorm.Expr("token_version + 1"),
-	}).Error
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&user).Updates(map[string]any{
+			"password_hash": hash,
+			"token_version": gorm.Expr("token_version + 1"),
+		}).Error; err != nil {
+			return err
+		}
+		return s.revokeAllSessions(tx, id)
+	})
 }
 
 func normalizeBrand(brand model.BrandingDTO) (model.BrandingDTO, error) {

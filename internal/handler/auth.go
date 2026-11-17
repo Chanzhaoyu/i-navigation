@@ -42,7 +42,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
-	result, err := h.auth.Login(req.Username, req.Password)
+	result, err := h.auth.Login(req.Username, req.Password, sessionClient(c))
 	if err != nil {
 		writeServiceError(c, err)
 		return
@@ -71,4 +71,22 @@ func (h *AuthHandler) Me(c *gin.Context) {
 		return
 	}
 	response.OK(c, user)
+}
+
+// Logout 撤销当前 JWT 对应的服务端会话。
+//
+//	@Summary		退出当前设备
+//	@Tags			auth
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	response.Envelope
+//	@Router			/api/auth/logout [post]
+func (h *AuthHandler) Logout(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	sessionID, _ := middleware.CurrentSessionID(c)
+	if err := h.auth.RevokeSession(user.ID, sessionID); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"ok": true})
 }

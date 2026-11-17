@@ -1045,6 +1045,20 @@ paths:
       summary: 管理员登录
       tags:
       - auth
+  /api/auth/logout:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 退出当前设备
+      tags:
+      - auth
   /api/auth/me:
     get:
       produces:
@@ -1790,6 +1804,53 @@ paths:
       summary: 私人标签排序
       tags:
       - me
+  /api/me/sessions:
+    delete:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 下线其他登录设备
+      tags:
+      - me-sessions
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 登录设备
+      tags:
+      - me-sessions
+  /api/me/sessions/{id}:
+    delete:
+      parameters:
+      - description: 会话 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 下线登录设备
+      tags:
+      - me-sessions
   /api/me/tags:
     get:
       produces:

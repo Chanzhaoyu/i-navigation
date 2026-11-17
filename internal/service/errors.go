@@ -24,4 +24,5 @@ var (
 	ErrBuiltinFeed        = errors.New("内置节假日订阅不能删除")
 	ErrAdminProtected     = errors.New("超级管理员账号不能在这里删除")
 	ErrUnsafeFeedURL      = errors.New("订阅地址不能指向本机或内网")
+	ErrSessionInvalid     = errors.New("登录状态已失效，请重新登录")
 )

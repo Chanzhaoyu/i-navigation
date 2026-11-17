@@ -18,9 +18,10 @@ import (
 
 // 用字符串当 context key 足够清楚。Gin 的 c.Set 类似 Express 的 res.locals 或给 req 挂字段。
 const (
-	ContextUserID   = "userID"
-	ContextUsername = "username"
-	ContextUser     = "currentUser"
+	ContextUserID    = "userID"
+	ContextSessionID = "sessionID"
+	ContextUsername  = "username"
+	ContextUser      = "currentUser"
 )
 
 // RequireAuth 校验 Authorization: Bearer <jwt>，再按 id 查库。
@@ -91,7 +92,14 @@ func attachUser(c *gin.Context, auth *service.AuthService, required bool) (model
 		c.Abort()
 		return model.User{}, false
 	}
+	if err := auth.ValidateSession(claims.SessionID, user.ID); err != nil {
+		response.Fail(c, http.StatusUnauthorized, "登录状态已失效，请重新登录")
+		c.Abort()
+		return model.User{}, false
+	}
+	auth.TouchSession(claims.SessionID)
 	c.Set(ContextUserID, user.ID)
+	c.Set(ContextSessionID, claims.SessionID)
 	c.Set(ContextUsername, user.Username)
 	c.Set(ContextUser, user)
 	return user, true
@@ -112,6 +120,15 @@ func CurrentUser(c *gin.Context) (model.User, bool) {
 
 func CurrentUserID(c *gin.Context) (uint, bool) {
 	v, ok := c.Get(ContextUserID)
+	if !ok {
+		return 0, false
+	}
+	id, ok := v.(uint)
+	return id, ok
+}
+
+func CurrentSessionID(c *gin.Context) (uint, bool) {
+	v, ok := c.Get(ContextSessionID)
 	if !ok {
 		return 0, false
 	}

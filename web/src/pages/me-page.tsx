@@ -3,7 +3,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { CalendarDays, EyeOff, FolderTree, GripVertical, KeyRound, LayoutDashboard, Palette, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
+import { CalendarDays, EyeOff, FolderTree, GripVertical, KeyRound, LayoutDashboard, MonitorSmartphone, Palette, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -38,7 +38,7 @@ import { queryClient, queryKeys } from '@/lib/query'
 import type { CalendarEvent, Category, LinkRecord, Tag } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-type Section = 'overview' | 'library' | 'tags' | 'events' | 'hidden' | 'appearance' | 'account'
+type Section = 'overview' | 'library' | 'tags' | 'events' | 'hidden' | 'appearance' | 'sessions' | 'account'
 
 const sections: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: '概览', icon: LayoutDashboard },
@@ -47,6 +47,7 @@ const sections: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
   { id: 'events', label: '我的日程', icon: CalendarDays },
   { id: 'hidden', label: '隐藏的公共内容', icon: EyeOff },
   { id: 'appearance', label: '外观', icon: Palette },
+  { id: 'sessions', label: '登录设备', icon: MonitorSmartphone },
   { id: 'account', label: '账号设置', icon: KeyRound },
 ]
 
@@ -109,6 +110,7 @@ export function MePage() {
                   <AppearanceFields />
                 </div>
               )}
+              {section === 'sessions' && <SessionsSection />}
               {section === 'account' && <AccountSection username={me.data?.username ?? ''} />}
             </>
           )}
@@ -918,6 +920,118 @@ function HiddenSection() {
       </section>
     </div>
   )
+}
+
+function SessionsSection() {
+  const sessions = useQuery({ queryKey: queryKeys.sessions, queryFn: api.sessions })
+  const revoke = useMutation({
+    mutationFn: api.revokeSession,
+    onSuccess: async () => {
+      toast.success('设备已下线')
+      await queryClient.invalidateQueries({ queryKey: queryKeys.sessions })
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+  const revokeOthers = useMutation({
+    mutationFn: api.revokeOtherSessions,
+    onSuccess: async (result) => {
+      toast.success(result.revoked > 0 ? `已下线 ${result.revoked} 台设备` : '没有其他在线设备')
+      await queryClient.invalidateQueries({ queryKey: queryKeys.sessions })
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+  const others = (sessions.data ?? []).filter((session) => !session.current)
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="font-medium">登录设备</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            修改密码会撤销全部会话；在这里可以单独下线某台设备，或退出除当前设备外的所有会话。
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={others.length === 0 || revokeOthers.isPending}
+          onClick={() => revokeOthers.mutate()}
+        >
+          退出其他设备
+        </Button>
+      </div>
+      {sessions.isLoading && <Skeleton className="h-32 rounded-2xl" />}
+      {sessions.isError && (
+        <div className="rounded-2xl border bg-card p-4 text-sm">
+          <p>{(sessions.error as Error).message}</p>
+          <Button className="mt-3" size="sm" variant="outline" onClick={() => sessions.refetch()}>
+            重试
+          </Button>
+        </div>
+      )}
+      <ul className="divide-y rounded-2xl border bg-card">
+        {(sessions.data ?? []).map((session) => (
+          <li key={session.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted">
+              <MonitorSmartphone className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <p className="truncate text-sm font-medium">{sessionDevice(session.userAgent)}</p>
+                {session.current && <Badge className="h-4 px-1.5 text-[10px]">当前设备</Badge>}
+              </div>
+              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                {session.ip ? `${session.ip} · ` : ''}最近活动 {formatSessionTime(session.lastSeenAt)}
+              </p>
+              <p className="truncate text-[11px] text-muted-foreground">
+                登录于 {formatSessionTime(session.createdAt)} · 有效至 {formatSessionTime(session.expiresAt)}
+              </p>
+            </div>
+            {!session.current && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={revoke.isPending}
+                onClick={() => revoke.mutate(session.id)}
+              >
+                退出
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function sessionDevice(userAgent: string) {
+  const browser = /Edg\//.test(userAgent)
+    ? 'Edge'
+    : /Chrome\//.test(userAgent)
+      ? 'Chrome'
+      : /Firefox\//.test(userAgent)
+        ? 'Firefox'
+        : /Safari\//.test(userAgent)
+          ? 'Safari'
+          : '浏览器'
+  const system = /iPhone|iPad/.test(userAgent)
+    ? 'iOS/iPadOS'
+    : /Android/.test(userAgent)
+      ? 'Android'
+      : /Macintosh/.test(userAgent)
+        ? 'macOS'
+        : /Windows/.test(userAgent)
+          ? 'Windows'
+          : /Linux/.test(userAgent)
+            ? 'Linux'
+            : '未知系统'
+  return `${browser} · ${system}`
+}
+
+function formatSessionTime(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString('zh-CN', { hour12: false })
 }
 
 function AccountSection({ username }: { username: string }) {

@@ -40,11 +40,20 @@ func parseID(c *gin.Context) (uint, bool) {
 	return uint(id64), true
 }
 
+func sessionClient(c *gin.Context) service.SessionClient {
+	return service.SessionClient{
+		UserAgent: c.Request.UserAgent(),
+		IP:        c.ClientIP(),
+	}
+}
+
 // writeServiceError 把 service 的哨兵错误翻译成 HTTP 状态。
 // errors.Is 而不是 switch err，因为错误可能被 fmt.Errorf("%w") 包过一层。
 func writeServiceError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, service.ErrInvalidCredentials):
+		response.Fail(c, http.StatusUnauthorized, err.Error())
+	case errors.Is(err, service.ErrSessionInvalid):
 		response.Fail(c, http.StatusUnauthorized, err.Error())
 	case errors.Is(err, service.ErrNotFound):
 		response.Fail(c, http.StatusNotFound, err.Error())

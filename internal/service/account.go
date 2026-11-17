@@ -59,7 +59,7 @@ func (s *AuthService) CreateUser(username, password, role string) (model.UserDTO
 }
 
 // Register 在注册开关打开时创建普通用户并直接登录。
-func (s *AuthService) Register(username, password string) (model.LoginResult, error) {
+func (s *AuthService) Register(username, password string, client SessionClient) (model.LoginResult, error) {
 	enabled, err := registrationEnabled(s.db)
 	if err != nil {
 		return model.LoginResult{}, err
@@ -72,15 +72,16 @@ func (s *AuthService) Register(username, password string) (model.LoginResult, er
 		return model.LoginResult{}, err
 	}
 	user := model.User{ID: dto.ID, Username: dto.Username, Role: dto.Role}
-	token, err := signToken(s.secret, s.ttl, user)
+	result, err := s.issueSession(s.db, user, client)
 	if err != nil {
 		return model.LoginResult{}, err
 	}
-	return model.LoginResult{Token: token, User: dto}, nil
+	result.User = dto
+	return result, nil
 }
 
 // ChangePassword 先核对当前密码，再写入新的 bcrypt 哈希，并让旧 token 全部失效。
-func (s *AuthService) ChangePassword(id uint, current, next string) (model.LoginResult, error) {
+func (s *AuthService) ChangePassword(id uint, current, next string, client SessionClient) (model.LoginResult, error) {
 	if len(next) < 6 || len(next) > 128 {
 		return model.LoginResult{}, ErrBadRequest
 	}
@@ -97,17 +98,25 @@ func (s *AuthService) ChangePassword(id uint, current, next string) (model.Login
 	}
 	user.PasswordHash = string(hash)
 	user.TokenVersion++
-	if err := s.db.Model(&user).Updates(map[string]any{
-		"password_hash": user.PasswordHash,
-		"token_version": user.TokenVersion,
-	}).Error; err != nil {
-		return model.LoginResult{}, err
-	}
-	token, err := signToken(s.secret, s.ttl, user)
-	if err != nil {
-		return model.LoginResult{}, err
-	}
-	return model.LoginResult{Token: token, User: toUserDTO(user)}, nil
+	var result model.LoginResult
+	err = s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&user).Updates(map[string]any{
+			"password_hash": user.PasswordHash,
+			"token_version": user.TokenVersion,
+		}).Error; err != nil {
+			return err
+		}
+		if err := s.revokeAllSessions(tx, user.ID); err != nil {
+			return err
+		}
+		issued, err := s.issueSession(tx, user, client)
+		if err != nil {
+			return err
+		}
+		result = issued
+		return nil
+	})
+	return result, err
 }
 
 func (s *AuthService) ListUsers() ([]model.UserDTO, error) {
@@ -158,6 +167,7 @@ func (s *AuthService) DeleteUser(actorID, id uint) error {
 		for _, row := range []any{
 			&model.Favorite{},
 			&model.LinkVisit{},
+			&model.UserSession{},
 			&model.HiddenItem{},
 			&model.LinkNote{},
 			&model.LinkParamMemory{},

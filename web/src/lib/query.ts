@@ -22,6 +22,7 @@ export const queryKeys = {
   meEvents: ['me', 'events'] as const,
   meCatalog: ['me', 'catalog'] as const,
   meHidden: ['me', 'hidden'] as const,
+  sessions: ['me', 'sessions'] as const,
   siteBranding: ['site-branding'] as const,
   siteTheme: ['site-theme'] as const,
   registration: ['registration'] as const,

@@ -42,6 +42,28 @@ type User struct {
 	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
+// UserSession 是可撤销的登录设备。JWT 里只带 SessionID，撤销后立即失效。
+type UserSession struct {
+	ID         uint       `gorm:"primaryKey" json:"id"`
+	UserID     uint       `gorm:"not null;index" json:"userId"`
+	UserAgent  string     `gorm:"size:512" json:"userAgent"`
+	IP         string     `gorm:"size:64" json:"ip"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	LastSeenAt time.Time  `gorm:"not null;index" json:"lastSeenAt"`
+	ExpiresAt  time.Time  `gorm:"not null;index" json:"expiresAt"`
+	RevokedAt  *time.Time `json:"revokedAt"`
+}
+
+type SessionDTO struct {
+	ID         uint      `json:"id"`
+	UserAgent  string    `json:"userAgent"`
+	IP         string    `json:"ip"`
+	CreatedAt  time.Time `json:"createdAt"`
+	LastSeenAt time.Time `json:"lastSeenAt"`
+	ExpiresAt  time.Time `json:"expiresAt"`
+	Current    bool      `json:"current"`
+}
+
 // Category 是导航分类。Sort 越小越靠前，拖拽排序只改这一列。
 type Category struct {
 	ID   uint   `gorm:"primaryKey" json:"id"`

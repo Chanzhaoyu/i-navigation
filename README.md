@@ -147,7 +147,7 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 
 外观存在一份 JSON 里（皮肤、明暗、强调色、圆角、密度、卡片、背景）。内置皮肤有默认、纸张、墨绿、午夜、玫瑰、海盐；强调色有 24 色色板、系统色板和自定义取色。背景图支持外链和本地压缩上传。登录用户走 `GET/PUT /api/me/preferences`，记在 `users.preferences`。没登录就放在浏览器的 `localStorage`。管理员用 `PUT /api/admin/settings/theme` 改全站默认，公开读取是 `GET /api/settings/theme`。`index.html` 里有一小段脚本，在 React 启动前先把本地外观写到 `<html>` 上，避免先闪一下默认色。背景层固定在最底层，页面根容器在图片/渐变模式下透明，避免又把壁纸盖住。
 
-站点名称和图标可以在「管理后台 → 用户与设置」修改，公开读取 `GET /api/settings/branding`。登录用户可以在「我的 → 账号设置」用自己的名称和图标覆盖站点默认；留空就沿用站点。管理员可以给其他账号重置密码，也可以验证当前密码后修改自己的密码。密码变更后旧 JWT 会立即失效；本人改密会返回新 token，管理员重置则要求对方重新登录。登录后右上角是头像菜单：我的、管理后台（管理员）、退出登录。「我的」是侧边栏：概览、分类与链接、标签、日程、隐藏的公共内容、外观、账号设置。
+站点名称和图标可以在「管理后台 → 用户与设置」修改，公开读取 `GET /api/settings/branding`。登录用户可以在「我的 → 账号设置」用自己的名称和图标覆盖站点默认；留空就沿用站点。管理员可以给其他账号重置密码，也可以验证当前密码后修改自己的密码。密码变更后旧 JWT 会立即失效；本人改密会返回新 token，管理员重置则要求对方重新登录。每次登录都会写入 `user_sessions`，JWT 带会话 ID，撤销设备后 token 立即失效；「我的 → 登录设备」可以查看浏览器、系统、IP、最近活动时间，单独下线或一次退出其他设备。正常「退出登录」也会撤销当前服务端会话。登录后右上角是头像菜单：我的、管理后台（管理员）、退出登录。「我的」是侧边栏：概览、分类与链接、标签、日程、隐藏的公共内容、外观、登录设备、账号设置。
 
 分类、链接、标签的图标存在一个字符串里，由 `web/src/components/site-icon.tsx` 的 `AppIcon` 统一渲染：
 
@@ -183,6 +183,7 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 | POST | `/api/auth/login` | 公开。返回 `{token, user}`，user 带 `role` |
 | POST | `/api/auth/register` | 公开，但注册开关关掉时是 403 |
 | GET | `/api/auth/me` | 登录 |
+| POST | `/api/auth/logout` | 撤销当前设备的会话 |
 | GET | `/api/navigation` | 游客只看公开。带 token 则加上自己的，并去掉隐藏项 |
 | GET | `/api/tags` | 顶栏短标签，规则同上 |
 | GET | `/api/quote/today` | 当天一句 |
@@ -202,6 +203,9 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 | GET | `/api/me/widgets/data` | 首页组件的天气、RSS、待办、最近访问和收藏数据 |
 | GET | `/api/me/widgets/weather/search?q=` | 搜索天气组件地点 |
 | POST | `/api/me/visits` | 记录最近打开的链接 |
+| GET | `/api/me/sessions` | 当前用户的登录设备 |
+| DELETE | `/api/me/sessions` | 下线除当前设备外的所有会话 |
+| DELETE | `/api/me/sessions/:id` | 下线指定登录设备 |
 | `/api/admin/...` | 超级管理员 | 公开数据、用户、注册开关、订阅。普通用户是 403 |
 
 排序没有放在 `/categories/reorder`。Gin 用的 httprouter 不允许同一层同时有 `/categories/:id` 和 `/categories/reorder`，进程会在启动时 panic。

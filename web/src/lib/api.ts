@@ -10,6 +10,7 @@ import type {
   LinkInput,
   LinkRecord,
   LoginResult,
+  LoginSession,
   PublicCategory,
   Quote,
   Tag,
@@ -105,6 +106,18 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     })
+  },
+  logout() {
+    return request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' })
+  },
+  sessions() {
+    return request<LoginSession[]>('/api/me/sessions')
+  },
+  revokeSession(id: number) {
+    return request<{ id: number }>(`/api/me/sessions/${id}`, { method: 'DELETE' })
+  },
+  revokeOtherSessions() {
+    return request<{ revoked: number }>('/api/me/sessions', { method: 'DELETE' })
   },
   me() {
     return request<User>('/api/auth/me')

@@ -67,6 +67,7 @@ func Open(cfg *config.Config) (*gorm.DB, error) {
 func Migrate(db *gorm.DB) error {
 	if err := db.AutoMigrate(
 		&model.User{},
+		&model.UserSession{},
 		&model.Category{},
 		&model.Link{},
 		&model.Tag{},

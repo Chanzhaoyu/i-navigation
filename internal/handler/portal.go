@@ -52,7 +52,7 @@ func (h *Portal) Register(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
-	result, err := h.auth.Register(req.Username, req.Password)
+	result, err := h.auth.Register(req.Username, req.Password, sessionClient(c))
 	if err != nil {
 		writeServiceError(c, err)
 		return
@@ -488,7 +488,7 @@ func (h *Portal) ChangePassword(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
-	result, err := h.auth.ChangePassword(user.ID, req.Current, req.Next)
+	result, err := h.auth.ChangePassword(user.ID, req.Current, req.Next, sessionClient(c))
 	if err != nil {
 		writeServiceError(c, err)
 		return
