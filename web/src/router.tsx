@@ -16,6 +16,7 @@ const SettingsPage = lazyRouteComponent(() => import('@/pages/admin/settings-pag
 const TagsAdminPage = lazyRouteComponent(() => import('@/pages/admin/tags-admin-page'), 'TagsAdminPage')
 const CategoriesPage = lazyRouteComponent(() => import('@/pages/admin/categories-page'), 'CategoriesPage')
 const LinksPage = lazyRouteComponent(() => import('@/pages/admin/links-page'), 'LinksPage')
+const TransferPage = lazyRouteComponent(() => import('@/pages/admin/transfer-page'), 'TransferPage')
 const AppsPage = lazyRouteComponent(() => import('@/pages/apps-page'), 'AppsPage')
 const CalendarPage = lazyRouteComponent(() => import('@/pages/calendar-page'), 'CalendarPage')
 const HomePage = lazyRouteComponent(() => import('@/pages/home-page'), 'HomePage')
@@ -103,6 +104,12 @@ const linksRoute = createRoute({
   component: LinksPage,
 })
 
+const transferRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'transfer',
+  component: TransferPage,
+})
+
 const tagsAdminRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'tags',
@@ -132,6 +139,7 @@ const routeTree = rootRoute.addChildren([
     adminIndexRoute,
     categoriesRoute,
     linksRoute,
+    transferRoute,
     tagsAdminRoute,
     settingsRoute,
     calendarAdminRoute,

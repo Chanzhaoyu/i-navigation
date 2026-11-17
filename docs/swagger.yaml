@@ -799,6 +799,60 @@ paths:
       summary: 更新公开标签
       tags:
       - admin-tags
+  /api/admin/transfer/export:
+    get:
+      parameters:
+      - description: json 或 html
+        in: query
+        name: format
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 导出公开导航
+      tags:
+      - admin-transfer
+  /api/admin/transfer/import:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: format 和 content
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 导入公开导航
+      tags:
+      - admin-transfer
   /api/admin/users:
     get:
       produces:

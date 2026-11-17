@@ -51,11 +51,13 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	events := service.NewCalendarService(db)
 	feeds := service.NewFeedService(db)
 	quotes := service.NewQuoteService(db)
+	transfer := service.NewTransferService(db)
 
 	authH := handler.NewAuthHandler(authSvc)
 	categoryH := handler.NewCategoryHandler(categories)
 	linkH := handler.NewLinkHandler(links)
 	navH := handler.NewNavigationHandler(categories)
+	transferH := handler.NewTransferHandler(transfer)
 	portal := handler.NewPortal(authSvc, settings, categories, links, tags, hides, events, feeds, quotes)
 
 	api := r.Group("/api")
@@ -152,6 +154,8 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			admin.PUT("/settings/theme", portal.SetTheme)
 			admin.PUT("/settings/branding", portal.SetBranding)
 			admin.DELETE("/settings/branding", portal.ResetBranding)
+			admin.GET("/transfer/export", transferH.Export)
+			admin.POST("/transfer/import", transferH.Import)
 
 			admin.GET("/events", portal.AdminEvents)
 			admin.POST("/events", portal.CreateAdminEvent)

@@ -13,6 +13,7 @@ import type {
   PublicCategory,
   Quote,
   Tag,
+  TransferResult,
   User,
 } from '@/lib/types'
 
@@ -76,6 +77,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(response.status, body?.code ?? response.status, body?.message || '请求失败')
   }
   return body.data
+}
+
+async function download(path: string): Promise<Blob> {
+  const headers = new Headers()
+  const token = getToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const response = await fetch(path, { headers })
+  if (!response.ok) {
+    if (response.status === 401) {
+      clearToken()
+      if (!window.location.pathname.startsWith('/admin/login')) {
+        window.location.assign('/admin/login')
+      }
+    }
+    throw new ApiError(response.status, response.status, '下载失败')
+  }
+  return response.blob()
 }
 
 export const api = {
@@ -184,6 +202,15 @@ export const api = {
   },
   resetBranding() {
     return request<Branding>('/api/admin/settings/branding', { method: 'DELETE' })
+  },
+  exportTransfer(format: 'json' | 'html') {
+    return download(`/api/admin/transfer/export?format=${format}`)
+  },
+  importTransfer(format: 'json' | 'html', content: string) {
+    return request<TransferResult>('/api/admin/transfer/import', {
+      method: 'POST',
+      body: JSON.stringify({ format, content }),
+    })
   },
   updateProfile(input: { displayName: string; icon: string }) {
     return request<User>('/api/me/profile', {

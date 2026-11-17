@@ -170,3 +170,12 @@ export type Envelope<T> = {
   message: string
   data: T
 }
+
+export type TransferResult = {
+  categoriesCreated: number
+  categoriesReused: number
+  linksCreated: number
+  linksSkipped: number
+  tagsCreated: number
+  tagsSkipped: number
+}
