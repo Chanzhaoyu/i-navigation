@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/redon-chen/navigation/internal/middleware"
 	"github.com/redon-chen/navigation/internal/response"
 	"github.com/redon-chen/navigation/internal/service"
 )
@@ -39,6 +40,12 @@ type LinkUpdateRequest struct {
 	Enabled     *bool           `json:"enabled"`
 	Envs        *[]envRequest   `json:"envs"`
 	Params      *[]paramRequest `json:"params"`
+}
+
+type BulkLinksRequest struct {
+	IDs        []uint `json:"ids" binding:"required,min=1,max=500,dive,gt=0"`
+	Action     string `json:"action" binding:"required"`
+	CategoryID *uint  `json:"categoryId"`
 }
 
 type envRequest struct {
@@ -240,4 +247,52 @@ func (h *LinkHandler) Reorder(c *gin.Context) {
 		return
 	}
 	response.OK(c, gin.H{"ids": req.IDs})
+}
+
+// Bulk 批量启停、移动或删除公开链接。
+//
+//	@Summary		批量操作公开链接
+//	@Tags			admin-links
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			body	body		BulkLinksRequest	true	"链接和操作"
+//	@Success		200		{object}	response.Envelope
+//	@Failure		400		{object}	response.Envelope
+//	@Failure		401		{object}	response.Envelope
+//	@Failure		404		{object}	response.Envelope
+//	@Router			/api/admin/links/bulk [post]
+func (h *LinkHandler) Bulk(c *gin.Context) {
+	h.bulk(c, nil)
+}
+
+// BulkMine 批量操作当前用户自己的链接。
+//
+//	@Summary		批量操作我的链接
+//	@Tags			me-links
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			body	body		BulkLinksRequest	true	"链接和操作"
+//	@Success		200		{object}	response.Envelope
+//	@Failure		400		{object}	response.Envelope
+//	@Failure		401		{object}	response.Envelope
+//	@Failure		404		{object}	response.Envelope
+//	@Router			/api/me/links/bulk [post]
+func (h *LinkHandler) BulkMine(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	h.bulk(c, &user.ID)
+}
+
+func (h *LinkHandler) bulk(c *gin.Context, ownerID *uint) {
+	var req BulkLinksRequest
+	if !bindJSON(c, &req) {
+		return
+	}
+	result, err := h.links.Bulk(ownerID, req.IDs, req.Action, req.CategoryID)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, result)
 }

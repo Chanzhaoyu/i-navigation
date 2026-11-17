@@ -205,6 +205,9 @@ function LibrarySection() {
     id: number
     name: string
   } | null>(null)
+  const [selectedLinks, setSelectedLinks] = useState<Set<number>>(() => new Set())
+  const [bulkCategory, setBulkCategory] = useState('')
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
 
   const rows = useMemo(() => {
     const source = categories.data ?? []
@@ -223,6 +226,11 @@ function LibrarySection() {
     return [...map.values()]
   }, [catalog.data, categories.data])
 
+  const activeSelectedLinks = useMemo(() => {
+    const ids = new Set((links.data ?? []).map((link) => link.id))
+    return new Set([...selectedLinks].filter((id) => ids.has(id)))
+  }, [links.data, selectedLinks])
+
   const saveOrder = useMutation({
     mutationFn: api.reorderMyCategories,
     onSuccess: async () => {
@@ -233,6 +241,23 @@ function LibrarySection() {
       setOrder(null)
       toast.error(error.message)
     },
+  })
+
+  const bulkLinks = useMutation({
+    mutationFn: ({ action, categoryId }: { action: 'enable' | 'disable' | 'move' | 'delete'; categoryId?: number }) =>
+      api.bulkMyLinks([...activeSelectedLinks], action, categoryId),
+    onSuccess: async (result, variables) => {
+      toast.success(
+        variables.action === 'delete'
+          ? `已删除 ${result.deleted} 条链接`
+          : `已更新 ${result.updated} 条链接`,
+      )
+      setSelectedLinks(new Set())
+      setBulkCategory('')
+      setBulkDeleteOpen(false)
+      await refreshMine()
+    },
+    onError: (error: Error) => toast.error(error.message),
   })
 
   return (
@@ -301,12 +326,66 @@ function LibrarySection() {
             新建链接
           </Button>
         </div>
+        {activeSelectedLinks.size > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/25 p-2">
+            <span className="text-sm font-medium">已选 {activeSelectedLinks.size} 条</span>
+            <Button size="sm" variant="outline" disabled={bulkLinks.isPending} onClick={() => bulkLinks.mutate({ action: 'enable' })}>
+              启用
+            </Button>
+            <Button size="sm" variant="outline" disabled={bulkLinks.isPending} onClick={() => bulkLinks.mutate({ action: 'disable' })}>
+              停用
+            </Button>
+            <Select value={bulkCategory} onValueChange={setBulkCategory}>
+              <SelectTrigger className="h-8 w-36" aria-label="移动到分类">
+                <SelectValue placeholder="移动到…" />
+              </SelectTrigger>
+              <SelectContent>
+                {choices.map((category) => (
+                  <SelectItem key={category.id} value={String(category.id)}>
+                    {category.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={bulkLinks.isPending || !bulkCategory}
+              onClick={() => bulkLinks.mutate({ action: 'move', categoryId: Number(bulkCategory) })}
+            >
+              移动
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              className="ml-auto"
+              disabled={bulkLinks.isPending}
+              onClick={() => setBulkDeleteOpen(true)}
+            >
+              删除
+            </Button>
+          </div>
+        )}
         {(links.data ?? []).length === 0 ? (
           <Empty text="链接可以放进自己的分类，也可以挂在一个公开分类下面。只有你能看见。" />
         ) : (
           <ul className="divide-y rounded-2xl border bg-card">
             {(links.data ?? []).map((link) => (
               <li key={link.id} className="flex items-center gap-3 px-3 py-2">
+                <input
+                  type="checkbox"
+                  className="size-4 shrink-0 accent-primary"
+                  checked={activeSelectedLinks.has(link.id)}
+                  onChange={(event) => {
+                    setSelectedLinks((current) => {
+                      const next = new Set(current)
+                      if (event.target.checked) next.add(link.id)
+                      else next.delete(link.id)
+                      return next
+                    })
+                  }}
+                  aria-label={`选择 ${link.name}`}
+                />
                 <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-8 rounded-lg text-sm" />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{link.name}</p>
@@ -371,6 +450,13 @@ function LibrarySection() {
             })
             .catch((error: Error) => toast.error(error.message))
         }}
+      />
+      <ConfirmDelete
+        open={bulkDeleteOpen}
+        title={`删除选中的 ${activeSelectedLinks.size} 条链接？`}
+        description="链接对应的环境、模板参数、收藏和私人备注会一起清理，不能恢复。"
+        onOpenChange={setBulkDeleteOpen}
+        onConfirm={() => bulkLinks.mutate({ action: 'delete' })}
       />
     </div>
   )

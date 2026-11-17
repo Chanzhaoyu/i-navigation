@@ -1,5 +1,21 @@
 basePath: /
 definitions:
+  handler.BulkLinksRequest:
+    properties:
+      action:
+        type: string
+      categoryId:
+        type: integer
+      ids:
+        items:
+          type: integer
+        maxItems: 500
+        minItems: 1
+        type: array
+    required:
+    - action
+    - ids
+    type: object
   handler.CategoryCreateRequest:
     properties:
       enabled:
@@ -547,6 +563,41 @@ paths:
       security:
       - BearerAuth: []
       summary: 更新链接
+      tags:
+      - admin-links
+  /api/admin/links/bulk:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 链接和操作
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.BulkLinksRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 批量操作公开链接
       tags:
       - admin-links
   /api/admin/reorder/categories:
@@ -1526,6 +1577,41 @@ paths:
       summary: 保存参数记忆
       tags:
       - me
+  /api/me/links/bulk:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 链接和操作
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handler.BulkLinksRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 批量操作我的链接
+      tags:
+      - me-links
   /api/me/password:
     put:
       consumes:

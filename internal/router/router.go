@@ -93,6 +93,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			me.DELETE("/categories/:id", portal.DeleteMyCategory)
 			me.GET("/links", portal.MyLinks)
 			me.POST("/links", portal.CreateMyLink)
+			me.POST("/links/bulk", linkH.BulkMine)
 			me.PUT("/links/:id", portal.UpdateMyLink)
 			me.DELETE("/links/:id", portal.DeleteMyLink)
 			me.GET("/tags", portal.MyTags)
@@ -133,6 +134,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 
 			admin.GET("/links", linkH.List)
 			admin.POST("/links", linkH.Create)
+			admin.POST("/links/bulk", linkH.Bulk)
 			admin.PUT("/links/:id", linkH.Update)
 			admin.DELETE("/links/:id", linkH.Delete)
 

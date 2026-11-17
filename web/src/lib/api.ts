@@ -152,6 +152,12 @@ export const api = {
   deleteLink(id: number) {
     return request<{ id: number }>(`/api/admin/links/${id}`, { method: 'DELETE' })
   },
+  bulkLinks(ids: number[], action: 'enable' | 'disable' | 'move' | 'delete', categoryId?: number) {
+    return request<{ updated: number; deleted: number }>('/api/admin/links/bulk', {
+      method: 'POST',
+      body: JSON.stringify({ ids, action, categoryId }),
+    })
+  },
   reorderLinks(ids: number[]) {
     return request<{ ids: number[] }>('/api/admin/reorder/links', {
       method: 'PUT',
@@ -322,6 +328,12 @@ export const api = {
   },
   deleteMyLink(id: number) {
     return request<{ id: number }>(`/api/me/links/${id}`, { method: 'DELETE' })
+  },
+  bulkMyLinks(ids: number[], action: 'enable' | 'disable' | 'move' | 'delete', categoryId?: number) {
+    return request<{ updated: number; deleted: number }>('/api/me/links/bulk', {
+      method: 'POST',
+      body: JSON.stringify({ ids, action, categoryId }),
+    })
   },
   hidden() {
     return request<{ categories: number[]; tags: number[] }>('/api/me/hidden')

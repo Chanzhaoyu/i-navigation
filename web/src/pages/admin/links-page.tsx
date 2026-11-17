@@ -86,6 +86,9 @@ export function LinksPage() {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<LinkRecord | null>(null)
   const [pendingDelete, setPendingDelete] = useState<LinkRecord | null>(null)
+  const [selectedLinkIds, setSelectedLinkIds] = useState<Set<number>>(() => new Set())
+  const [bulkCategory, setBulkCategory] = useState('')
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
 
   const selectedCategoryId =
     selectedId != null && categories.data?.some((item) => item.id === selectedId)
@@ -107,6 +110,11 @@ export function LinksPage() {
       ...source.filter((link) => !order.includes(link.id)),
     ]
   }, [links.data, order])
+
+  const activeSelectedIds = useMemo(() => {
+    const ids = new Set(rows.map((row) => row.id))
+    return new Set([...selectedLinkIds].filter((id) => ids.has(id)))
+  }, [rows, selectedLinkIds])
 
   const saveOrder = useMutation({
     mutationFn: api.reorderLinks,
@@ -171,6 +179,40 @@ export function LinksPage() {
     onError: (error: Error) => toast.error(error.message),
   })
 
+  const bulk = useMutation({
+    mutationFn: ({ action, categoryId }: { action: 'enable' | 'disable' | 'move' | 'delete'; categoryId?: number }) =>
+      api.bulkLinks([...activeSelectedIds], action, categoryId),
+    onSuccess: async (result, variables) => {
+      toast.success(
+        variables.action === 'delete'
+          ? `已删除 ${result.deleted} 条链接`
+          : `已更新 ${result.updated} 条链接`,
+      )
+      setSelectedLinkIds(new Set())
+      setBulkCategory('')
+      setBulkDeleteOpen(false)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.links }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.categories }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.navigation }),
+      ])
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+
+  function toggleSelected(id: number, checked: boolean) {
+    setSelectedLinkIds((current) => {
+      const next = new Set(current)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  function toggleAll(checked: boolean) {
+    setSelectedLinkIds(checked ? new Set(rows.map((row) => row.id)) : new Set())
+  }
+
   function onDragEnd(event: DragEndEvent) {
     const next = reorderById(rows, event)
     if (!next) return
@@ -201,6 +243,7 @@ export function LinksPage() {
               onClick={() => {
                 setSelectedId(category.id)
                 setOrder(null)
+              setSelectedLinkIds(new Set())
               }}
               className={cn(
                 'flex items-center justify-between rounded-lg px-2 py-2 text-left text-sm',
@@ -255,10 +298,69 @@ export function LinksPage() {
         )}
         {rows.length > 0 && (
           <div className="rounded-xl border bg-card">
+            {activeSelectedIds.size > 0 && (
+              <div className="flex flex-wrap items-center gap-2 border-b bg-muted/25 px-3 py-2">
+                <span className="text-sm font-medium">已选 {activeSelectedIds.size} 条</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={bulk.isPending}
+                  onClick={() => bulk.mutate({ action: 'enable' })}
+                >
+                  启用
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={bulk.isPending}
+                  onClick={() => bulk.mutate({ action: 'disable' })}
+                >
+                  停用
+                </Button>
+                <Select value={bulkCategory} onValueChange={setBulkCategory}>
+                  <SelectTrigger className="h-8 w-36" aria-label="移动到分类">
+                    <SelectValue placeholder="移动到…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(categories.data ?? []).map((category) => (
+                      <SelectItem key={category.id} value={String(category.id)}>
+                        {category.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={bulk.isPending || !bulkCategory}
+                  onClick={() => bulk.mutate({ action: 'move', categoryId: Number(bulkCategory) })}
+                >
+                  移动
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  className="ml-auto"
+                  disabled={bulk.isPending}
+                  onClick={() => setBulkDeleteOpen(true)}
+                >
+                  删除
+                </Button>
+              </div>
+            )}
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-10">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        checked={rows.length > 0 && rows.every((row) => activeSelectedIds.has(row.id))}
+                        onChange={(event) => toggleAll(event.target.checked)}
+                        aria-label="全选当前分类"
+                      />
+                    </TableHead>
                     <TableHead className="w-10" />
                     <TableHead>链接</TableHead>
                     <TableHead className="hidden md:table-cell">地址</TableHead>
@@ -272,6 +374,8 @@ export function LinksPage() {
                       <LinkRow
                         key={row.id}
                         link={row}
+                          selected={activeSelectedIds.has(row.id)}
+                          onSelect={(checked) => toggleSelected(row.id, checked)}
                         onEdit={() => {
                           setEditing(row)
                           setOpen(true)
@@ -318,17 +422,41 @@ export function LinksPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>删除选中的 {activeSelectedIds.size} 条链接？</AlertDialogTitle>
+            <AlertDialogDescription>
+              对应的环境、模板参数、收藏和私人备注会一起清理，不能恢复。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => bulk.mutate({ action: 'delete' })}
+            >
+              删除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
 
 function LinkRow({
   link,
+  selected,
+  onSelect,
   onEdit,
   onDelete,
   onToggle,
 }: {
   link: LinkRecord
+  selected: boolean
+  onSelect: (checked: boolean) => void
   onEdit: () => void
   onDelete: () => void
   onToggle: (enabled: boolean) => void
@@ -340,8 +468,17 @@ function LinkRow({
     <TableRow
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={isDragging ? 'bg-muted' : undefined}
+      className={isDragging ? 'bg-muted' : selected ? 'bg-primary/5' : undefined}
     >
+      <TableCell>
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={selected}
+          onChange={(event) => onSelect(event.target.checked)}
+          aria-label={`选择 ${link.name}`}
+        />
+      </TableCell>
       <TableCell>
         <button
           type="button"
