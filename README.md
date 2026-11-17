@@ -243,6 +243,89 @@ docker run --rm -p 8080:8080 \
 
 容器里数据库在 `/data/nav.db`，端口 8080。镜像以非 root 用户运行。SQLite 是纯 Go 实现，所以构建阶段 `CGO_ENABLED=0`。
 
+### PM2
+
+PM2 在这里只负责守护编译后的 Go 二进制，运行时不需要 Node。仓库根目录的 `ecosystem.config.cjs` 已经设置好 `fork` 模式、单实例、工作目录和优雅退出等待时间。
+
+服务器上需要安装 Go 1.27+、Node.js 22、pnpm 和 PM2。首次部署：
+
+```bash
+cd /opt/isee-navigation
+cp .env.example .env
+```
+
+`make build` 生成的是当前系统和 CPU 架构的二进制。部署到 Linux 时要在服务器上构建，或者交叉编译成目标架构；不要把本机 macOS 的 `bin/navigation` 直接上传运行。
+
+至少修改 `.env` 中的这些值：
+
+```dotenv
+APP_ENV=production
+APP_PORT=8791
+DATABASE_PATH=/var/lib/isee-navigation/nav.db
+JWT_SECRET=把 openssl rand -hex 32 的输出粘贴到这里
+ADMIN_PASSWORD=换成强密码
+```
+
+创建数据库目录，确保 PM2 的运行用户可写：
+
+```bash
+sudo mkdir -p /var/lib/isee-navigation
+sudo chown "$USER":"$(id -gn)" /var/lib/isee-navigation
+```
+
+安装 PM2、构建并启动：
+
+```bash
+npm install -g pm2
+make build
+pm2 start ecosystem.config.cjs
+pm2 status
+pm2 logs isee-navigation --lines 100
+```
+
+`ecosystem.config.cjs` 把工作目录固定为仓库根目录，所以程序会读取同目录的 `.env`。配置里的 `APP_ENV=production` 会覆盖 `.env` 中的同名值。
+
+确认本机接口可访问：
+
+```bash
+curl -fsS http://127.0.0.1:8791/api/navigation >/dev/null
+```
+
+设置开机自启。`pm2 startup` 会打印一条带 `sudo` 的命令，执行该命令后保存当前进程列表：
+
+```bash
+pm2 startup
+pm2 save
+```
+
+生产环境建议让 PM2 只监听回环地址，前面用 Nginx 终结 HTTPS：
+
+```nginx
+server {
+    listen 80;
+    server_name nav.example.com;
+    client_max_body_size 25m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8791;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+后续更新：
+
+```bash
+git pull --ff-only
+make build
+pm2 restart ecosystem.config.cjs --update-env
+```
+
+不要用 `pm2 scale` 提高实例数，也不要把 `instances` 改成大于 1。SQLite 只适合单写进程，项目内的缓存和定时任务也按单实例设计。`fork` 模式没有零停机重载，更新时直接 `restart`。
+
 刷新 `/admin/links` 不会 404：找不到静态文件时回退到 `index.html`，由前端路由接手。`/api` 仍然返回 JSON 404。
 
 ## Go 上手指南 / 学习路线
