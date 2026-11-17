@@ -99,7 +99,7 @@ export function LoginPage() {
               { icon: CalendarDays, title: '日程', detail: '不再错过' },
               { icon: LayoutGrid, title: '工具', detail: '随手可用' },
             ].map((feature) => (
-              <div key={feature.title} className="rounded-2xl border border-white/10 bg-white/[0.055] p-3 backdrop-blur">
+              <div key={feature.title} className="rounded-2xl border border-white/10 bg-white/5.5 p-3 backdrop-blur">
                 <feature.icon className="mb-3 size-4 text-zinc-300" />
                 <p className="text-sm font-medium">{feature.title}</p>
                 <p className="mt-0.5 text-[11px] text-zinc-500">{feature.detail}</p>
