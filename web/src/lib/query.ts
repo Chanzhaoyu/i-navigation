@@ -34,6 +34,8 @@ export const queryKeys = {
   tagsAll: ['tags'] as const,
   tags: (loggedIn: boolean) => ['tags', loggedIn] as const,
   favorites: ['favorites'] as const,
+  widgets: ['widgets'] as const,
+  widgetData: ['widgets', 'data'] as const,
   quote: ['quote'] as const,
   countdowns: ['countdowns'] as const,
 }

@@ -1,0 +1,77 @@
+package integration
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/redon-chen/navigation/internal/model"
+	"github.com/redon-chen/navigation/internal/router"
+	"github.com/redon-chen/navigation/internal/seed"
+	"github.com/redon-chen/navigation/internal/service"
+)
+
+func TestWidgetPreferencesAndRecentVisit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cfg, db := openTestDB(t)
+	if err := seed.EnsureAdmin(db, cfg.AdminUsername, cfg.AdminPassword); err != nil {
+		t.Fatal(err)
+	}
+	engine := router.New(cfg, db)
+	_, _, data := do(t, engine, http.MethodPost, "/api/auth/login", "", `{"username":"admin","password":"admin123"}`)
+	var login model.LoginResult
+	mustJSON(t, data, &login)
+	if err := db.Exec("UPDATE users SET widgets = NULL WHERE id = ?", login.User.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, data = do(t, engine, http.MethodGet, "/api/me/widgets", login.Token, "")
+	var prefs service.WidgetPreferences
+	mustJSON(t, data, &prefs)
+	if len(prefs.Items) != 5 || !prefs.Items[0].Enabled {
+		t.Fatalf("unexpected default widgets: %#v", prefs)
+	}
+
+	_, _, data = do(t, engine, http.MethodPut, "/api/me/widgets", login.Token, `{
+		"items": [
+			{"type":"recent","enabled":true},
+			{"type":"todo","enabled":false},
+			{"type":"random","enabled":true},
+			{"type":"weather","enabled":false},
+			{"type":"rss","enabled":false,"settings":{"rssUrl":"https://example.com/feed.xml"}}
+		]
+	}`)
+	mustJSON(t, data, &prefs)
+	if prefs.Items[0].Type != "recent" || prefs.Items[1].Type != "todo" {
+		t.Fatalf("widget order was not saved: %#v", prefs)
+	}
+
+	_, _, data = do(t, engine, http.MethodPost, "/api/admin/categories", login.Token, `{"name":"工具"}`)
+	var category model.CategoryDTO
+	mustJSON(t, data, &category)
+	_, _, data = do(t, engine, http.MethodPost, "/api/admin/links", login.Token, `{
+		"categoryId": `+id(category.ID)+`,
+		"name": "Example",
+		"url": "https://example.com"
+	}`)
+	var link model.LinkDTO
+	mustJSON(t, data, &link)
+	do(t, engine, http.MethodPost, "/api/me/visits", login.Token, `{"linkId":`+id(link.ID)+`}`)
+
+	_, _, data = do(t, engine, http.MethodGet, "/api/me/widgets/data", login.Token, "")
+	var widgetData struct {
+		Recent    []service.WidgetLink `json:"recent"`
+		Favorites []service.WidgetLink `json:"favorites"`
+	}
+	mustJSON(t, data, &widgetData)
+	if len(widgetData.Recent) != 1 || widgetData.Recent[0].ID != link.ID {
+		t.Fatalf("recent widget data %#v", widgetData.Recent)
+	}
+
+	bad := request(t, engine, http.MethodPut, "/api/me/widgets", login.Token, `{
+		"items": [{"type":"weather","enabled":true}]
+	}`)
+	if bad.Code != http.StatusBadRequest {
+		t.Fatalf("weather without coordinates should fail: %d %s", bad.Code, bad.Body.String())
+	}
+}

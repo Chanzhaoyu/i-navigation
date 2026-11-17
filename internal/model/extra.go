@@ -54,6 +54,14 @@ type Favorite struct {
 	CreatedAt time.Time
 }
 
+// LinkVisit 记录用户最近打开的链接，供首页“最近访问”组件使用。
+type LinkVisit struct {
+	UserID        uint      `gorm:"primaryKey"`
+	LinkID        uint      `gorm:"primaryKey"`
+	LastVisitedAt time.Time `gorm:"not null;index"`
+	Count         int       `gorm:"not null;default:1"`
+}
+
 // Setting 是一小行一小行的站点开关。
 // Value 用 text：外观默认值是一整段 JSON，放不进 255 个字符。
 type Setting struct {

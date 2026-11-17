@@ -179,3 +179,69 @@ export type TransferResult = {
   tagsCreated: number
   tagsSkipped: number
 }
+
+export type WidgetType = 'weather' | 'rss' | 'todo' | 'recent' | 'random'
+
+export type WidgetSettings = {
+  location?: string
+  latitude?: number
+  longitude?: number
+  rssUrl?: string
+}
+
+export type WidgetPreference = {
+  type: WidgetType
+  enabled: boolean
+  settings: WidgetSettings
+}
+
+export type WidgetPreferences = {
+  items: WidgetPreference[]
+}
+
+export type WeatherWidget = {
+  location: string
+  condition: string
+  temperature: number
+  high: number
+  low: number
+  isDay: boolean
+  updatedAt: string
+}
+
+export type RSSWidget = {
+  title: string
+  items: { title: string; url: string; published: string }[]
+}
+
+export type WidgetLink = {
+  id: number
+  name: string
+  url: string
+  description: string
+  icon: string
+  sort: number
+  ownerId: number | null
+  categoryName: string
+  envs: LinkEnv[]
+  params: LinkParam[]
+  paramValues: Record<string, string>
+}
+
+export type WidgetData = {
+  weather: WeatherWidget | null
+  weatherError: string
+  rss: RSSWidget | null
+  rssError: string
+  todos: CalendarEvent[]
+  recent: WidgetLink[]
+  favorites: WidgetLink[]
+}
+
+export type WeatherPlace = {
+  name: string
+  admin1: string
+  country: string
+  latitude: number
+  longitude: number
+}

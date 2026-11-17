@@ -143,6 +143,8 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 
 首页是一条薄顶栏：标志、搜索（⌘K）、日历、应用、明暗、外观、头像。命令面板除了按名称、描述、域名搜索链接，还能前往日历、应用、我的和各管理页，执行新建链接、打开随机收藏、切换明暗和打开外观设置。快捷标签在第二行左侧，问候、日期和农历在右侧第一行，每日一句及出处在右侧第二行；长句最多显示两行。标签来自 `GET /api/tags`，放不下就横滑或从「更多」打开。每日一句接口是 `GET /api/quote/today`：先查当天缓存，没有就请求 [hitokoto](https://v1.hitokoto.cn)，失败就用本地句子。登录后侧栏先列「我的」，再列「公共」，正文分类顺序和侧栏一致。
 
+登录后的「今日面板」可放天气、RSS、待办、最近访问和随机收藏。点右上角「组件设置」开关、拖动排序；每张卡片右上角的关闭按钮也会直接停用该组件。配置存在 `users.widgets`，按用户独立。最近访问记录在 `link_visits`，打开链接时异步写入，失败不会阻断跳转。天气先通过 Open-Meteo Geocoding 搜索城市，再用坐标请求 wttr.in；RSS 支持 RSS 2.0 和 Atom，外部请求走同一套 SSRF 防护，并在进程内缓存 10–15 分钟。天气和 RSS 默认关闭，未配置时不会主动联网。
+
 外观存在一份 JSON 里（皮肤、明暗、强调色、圆角、密度、卡片、背景）。内置皮肤有默认、纸张、墨绿、午夜、玫瑰、海盐；强调色有 24 色色板、系统色板和自定义取色。背景图支持外链和本地压缩上传。登录用户走 `GET/PUT /api/me/preferences`，记在 `users.preferences`。没登录就放在浏览器的 `localStorage`。管理员用 `PUT /api/admin/settings/theme` 改全站默认，公开读取是 `GET /api/settings/theme`。`index.html` 里有一小段脚本，在 React 启动前先把本地外观写到 `<html>` 上，避免先闪一下默认色。背景层固定在最底层，页面根容器在图片/渐变模式下透明，避免又把壁纸盖住。
 
 站点名称和图标可以在「管理后台 → 用户与设置」修改，公开读取 `GET /api/settings/branding`。登录用户可以在「我的 → 账号设置」用自己的名称和图标覆盖站点默认；留空就沿用站点。管理员可以给其他账号重置密码，也可以验证当前密码后修改自己的密码。密码变更后旧 JWT 会立即失效；本人改密会返回新 token，管理员重置则要求对方重新登录。登录后右上角是头像菜单：我的、管理后台（管理员）、退出登录。「我的」是侧边栏：概览、分类与链接、标签、日程、隐藏的公共内容、外观、账号设置。
@@ -196,6 +198,10 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 | POST | `/api/admin/transfer/import` | 管理员合并导入 JSON 或书签 HTML |
 | POST | `/api/admin/links/bulk` | 管理员批量启停、移动或删除公开链接 |
 | POST | `/api/me/links/bulk` | 登录用户批量操作自己的链接 |
+| GET/PUT | `/api/me/widgets` | 读取或保存当前用户的首页组件 |
+| GET | `/api/me/widgets/data` | 首页组件的天气、RSS、待办、最近访问和收藏数据 |
+| GET | `/api/me/widgets/weather/search?q=` | 搜索天气组件地点 |
+| POST | `/api/me/visits` | 记录最近打开的链接 |
 | `/api/admin/...` | 超级管理员 | 公开数据、用户、注册开关、订阅。普通用户是 403 |
 
 排序没有放在 `/categories/reorder`。Gin 用的 httprouter 不允许同一层同时有 `/categories/:id` 和 `/categories/reorder`，进程会在启动时 panic。

@@ -15,6 +15,9 @@ import type {
   Tag,
   TransferResult,
   User,
+  WeatherPlace,
+  WidgetData,
+  WidgetPreferences,
 } from '@/lib/types'
 
 const TOKEN_KEY = 'nav.token'
@@ -313,6 +316,27 @@ export const api = {
   },
   favorites() {
     return request<{ ids: number[] }>('/api/me/favorites')
+  },
+  widgetPreferences() {
+    return request<WidgetPreferences>('/api/me/widgets')
+  },
+  saveWidgetPreferences(input: WidgetPreferences) {
+    return request<WidgetPreferences>('/api/me/widgets', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    })
+  },
+  widgetData() {
+    return request<WidgetData>('/api/me/widgets/data')
+  },
+  searchWeather(query: string) {
+    return request<WeatherPlace[]>(`/api/me/widgets/weather/search?q=${encodeURIComponent(query)}`)
+  },
+  recordVisit(linkId: number) {
+    return request<{ linkId: number }>('/api/me/visits', {
+      method: 'POST',
+      body: JSON.stringify({ linkId }),
+    })
   },
   addFavorite(linkId: number) {
     return request<{ linkId: number }>('/api/me/favorites', {

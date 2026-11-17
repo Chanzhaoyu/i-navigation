@@ -34,6 +34,7 @@ import { hostnameOf } from '@/lib/format'
 import { envFor, fillTemplate, mergedValues, missingRequired } from '@/lib/link-template'
 import { queryKeys } from '@/lib/query'
 import type { PublicCategory, PublicLink } from '@/lib/types'
+import { recordVisit } from '@/lib/visits'
 
 type RouteTarget =
   | '/'
@@ -90,6 +91,7 @@ export function CommandPalette({
       toast.error(`请先在首页卡片里填写${missing.map((item) => item.label || item.key).join('、')}`)
       return
     }
+    recordVisit(link.id)
     window.open(fillTemplate(env.url, values), '_blank', 'noopener,noreferrer')
   }
 
@@ -199,6 +201,7 @@ export function CommandPalette({
                       onOpenChange(false)
                       return
                     }
+                    recordVisit(link.id)
                     window.open(fillTemplate(env.url, values), '_blank', 'noopener,noreferrer')
                     onOpenChange(false)
                   }}

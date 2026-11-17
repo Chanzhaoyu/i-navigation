@@ -157,6 +157,7 @@ func (s *AuthService) DeleteUser(actorID, id uint) error {
 		}
 		for _, row := range []any{
 			&model.Favorite{},
+			&model.LinkVisit{},
 			&model.HiddenItem{},
 			&model.LinkNote{},
 			&model.LinkParamMemory{},

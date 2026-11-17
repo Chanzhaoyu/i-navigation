@@ -164,6 +164,33 @@ definitions:
       message:
         type: string
     type: object
+  service.WidgetPreference:
+    properties:
+      enabled:
+        type: boolean
+      settings:
+        $ref: '#/definitions/service.WidgetSettings'
+      type:
+        type: string
+    type: object
+  service.WidgetPreferences:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/service.WidgetPreference'
+        type: array
+    type: object
+  service.WidgetSettings:
+    properties:
+      latitude:
+        type: number
+      location:
+        type: string
+      longitude:
+        type: number
+      rssUrl:
+        type: string
+    type: object
 host: localhost:8791
 info:
   contact: {}
@@ -1846,6 +1873,99 @@ paths:
       summary: 更新私人标签
       tags:
       - me
+  /api/me/visits:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: linkId
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 记录最近访问
+      tags:
+      - me-widgets
+  /api/me/widgets:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 首页组件设置
+      tags:
+      - me-widgets
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 组件列表
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/service.WidgetPreferences'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 保存首页组件设置
+      tags:
+      - me-widgets
+  /api/me/widgets/data:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 首页组件数据
+      tags:
+      - me-widgets
+  /api/me/widgets/weather/search:
+    get:
+      parameters:
+      - description: 地点名称
+        in: query
+        name: q
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 搜索天气地点
+      tags:
+      - me-widgets
   /api/navigation:
     get:
       description: 首页用。只包含 enabled 的分类和链接，按 sort 升序。

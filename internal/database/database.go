@@ -77,6 +77,7 @@ func Migrate(db *gorm.DB) error {
 		&model.CalendarFeed{},
 		&model.FeedItem{},
 		&model.Favorite{},
+		&model.LinkVisit{},
 		&model.LinkEnv{},
 		&model.LinkParam{},
 		&model.LinkNote{},

@@ -9,6 +9,7 @@ import { api, getToken } from '@/lib/api'
 import { fillTemplate, mergedValues, missingRequired } from '@/lib/link-template'
 import { writeLocalValues } from '@/lib/link-template'
 import type { LinkEnv, PublicLink } from '@/lib/types'
+import { recordVisit } from '@/lib/visits'
 
 export function ParamDialog({
   link,
@@ -40,6 +41,7 @@ export function ParamDialog({
     } else {
       writeLocalValues(link.id, values)
     }
+    recordVisit(link.id)
     window.open(preview, '_blank', 'noopener,noreferrer')
     onOpenChange(false)
   }

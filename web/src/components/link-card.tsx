@@ -21,6 +21,7 @@ import { hostnameOf } from '@/lib/format'
 import { defaultEnv, envFor, fillTemplate, hasParams, mergedValues, type LinkEnv } from '@/lib/link-template'
 import { renderNote } from '@/lib/note'
 import type { PublicLink } from '@/lib/types'
+import { recordVisit } from '@/lib/visits'
 
 export function LinkCard({
   link,
@@ -70,6 +71,7 @@ export function LinkCard({
       return
     }
     const values = mergedValues(link)
+    recordVisit(link.id)
     window.open(fillTemplate(env.url, values), '_blank', 'noopener,noreferrer')
   }
 

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { CommandPalette } from '@/components/command-palette'
 import { CountdownStrip } from '@/components/countdown-strip'
+import { HomeWidgets } from '@/components/home-widgets'
 import { LinkCard } from '@/components/link-card'
 import { AppIcon } from '@/components/site-icon'
 import { SiteHeader } from '@/components/site-header'
@@ -306,6 +307,7 @@ export function HomePage() {
 
         <div className="min-w-0">
           <CountdownStrip />
+          <HomeWidgets currentEnv={activeEnv} />
           <div className="mb-3 flex items-center gap-2">
             <p className="text-xs text-muted-foreground">
               {ordered.length} 个分类 · {linkCount} 个链接

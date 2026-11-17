@@ -14,6 +14,7 @@ func deleteLinkDependents(tx *gorm.DB, linkIDs []uint) error {
 	}
 	for _, row := range []any{
 		&model.Favorite{},
+		&model.LinkVisit{},
 		&model.LinkNote{},
 		&model.LinkParamMemory{},
 		&model.LinkEnv{},

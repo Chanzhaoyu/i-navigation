@@ -16,7 +16,7 @@ export function useSortableSensors() {
   )
 }
 
-export function reorderById<T extends { id: number }>(items: T[], event: DragEndEvent) {
+export function reorderById<T extends { id: number | string }>(items: T[], event: DragEndEvent) {
   const { active, over } = event
   if (!over || active.id === over.id) return null
   const oldIndex = items.findIndex((item) => item.id === active.id)
