@@ -76,7 +76,6 @@ export function UserMenu() {
           <Link to="/me">我的</Link>
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => void openWidgets()}>
-          <Sparkles />
           首页组件
         </DropdownMenuItem>
         {me.data?.role === 'admin' && (
