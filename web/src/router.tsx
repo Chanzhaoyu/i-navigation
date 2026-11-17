@@ -101,6 +101,9 @@ const categoriesRoute = createRoute({
 const linksRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'links',
+  validateSearch: (search: Record<string, unknown>): { new?: boolean } => ({
+    new: search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,
+  }),
   component: LinksPage,
 })
 

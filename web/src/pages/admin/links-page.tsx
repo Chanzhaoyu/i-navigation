@@ -7,7 +7,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
@@ -79,11 +79,13 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>
 
 export function LinksPage() {
+  const navigate = useNavigate()
+  const search = useSearch({ from: '/admin/links' })
   const sensors = useSortableSensors()
   const categories = useQuery({ queryKey: queryKeys.categories, queryFn: api.categories })
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [order, setOrder] = useState<number[] | null>(null)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(() => Boolean(search.new))
   const [editing, setEditing] = useState<LinkRecord | null>(null)
   const [pendingDelete, setPendingDelete] = useState<LinkRecord | null>(null)
   const [selectedLinkIds, setSelectedLinkIds] = useState<Set<number>>(() => new Set())
@@ -148,7 +150,7 @@ export function LinksPage() {
     onSuccess: async () => {
       setOrder(null)
       toast.success(editing ? '链接已保存' : '链接已创建')
-      setOpen(false)
+      setEditorOpen(false)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
       await queryClient.invalidateQueries({ queryKey: queryKeys.navigation })
@@ -222,6 +224,13 @@ export function LinksPage() {
 
   const selected = categories.data?.find((item) => item.id === selectedCategoryId) ?? null
 
+  function setEditorOpen(next: boolean) {
+    setOpen(next)
+    if (!next && search.new) {
+      void navigate({ to: '/admin/links', search: {}, replace: true })
+    }
+  }
+
   return (
     <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
       <aside className="h-fit rounded-xl border bg-card p-2">
@@ -273,7 +282,7 @@ export function LinksPage() {
                 return
               }
               setEditing(null)
-              setOpen(true)
+              setEditorOpen(true)
             }}
           >
             <Plus />
@@ -378,7 +387,7 @@ export function LinksPage() {
                           onSelect={(checked) => toggleSelected(row.id, checked)}
                         onEdit={() => {
                           setEditing(row)
-                          setOpen(true)
+                          setEditorOpen(true)
                         }}
                         onDelete={() => setPendingDelete(row)}
                         onToggle={(enabled) => toggle.mutate({ id: row.id, enabled })}
@@ -392,7 +401,7 @@ export function LinksPage() {
         )}
       </section>
 
-      {open && (
+      {open && categories.isSuccess && (
         <LinkDialog
           key={editing?.id ?? `new-${selectedCategoryId ?? 0}`}
           open
@@ -400,7 +409,7 @@ export function LinksPage() {
           categories={categories.data ?? []}
           defaultCategoryId={selectedCategoryId}
           pending={save.isPending}
-          onOpenChange={setOpen}
+          onOpenChange={setEditorOpen}
           onSubmit={(values) => save.mutate(values)}
         />
       )}
