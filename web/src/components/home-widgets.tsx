@@ -19,7 +19,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 
 import { AppIcon } from '@/components/site-icon'
@@ -51,6 +51,10 @@ import type {
 } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { recordVisit } from '@/lib/visits'
+import {
+  consumeWidgetSettingsRequest,
+  onWidgetSettingsRequested,
+} from '@/lib/widget-settings'
 
 const meta: Record<WidgetType, { label: string; description: string; icon: typeof CloudSun }> = {
   weather: { label: '天气', description: '当前温度和今日高低温', icon: CloudSun },
@@ -72,8 +76,12 @@ const defaultPreferences: WidgetPreferences = {
 
 export function HomeWidgets({ currentEnv }: { currentEnv: string }) {
   const loggedIn = !!getToken()
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(consumeWidgetSettingsRequest)
   const [randomId, setRandomId] = useState<number | null>(null)
+  useEffect(
+    () => onWidgetSettingsRequested(() => setSettingsOpen(true)),
+    [],
+  )
   const prefs = useQuery({
     queryKey: queryKeys.widgets,
     queryFn: api.widgetPreferences,
@@ -86,17 +94,17 @@ export function HomeWidgets({ currentEnv }: { currentEnv: string }) {
     refetchInterval: 15 * 60_000,
   })
   const disable = useMutation({
-    mutationFn: (type: WidgetType) => {
+    mutationFn: (type: WidgetType | 'all') => {
       if (!prefs.data) throw new Error('组件设置还没有加载')
       return api.saveWidgetPreferences({
         items: prefs.data.items.map((item) =>
-          item.type === type ? { ...item, enabled: false } : item,
+          type === 'all' || item.type === type ? { ...item, enabled: false } : item,
         ),
       })
     },
-    onSuccess: async (saved) => {
+    onSuccess: async (saved, type) => {
       queryClient.setQueryData(queryKeys.widgets, saved)
-      toast.success('组件已关闭')
+      toast.success(type === 'all' ? '今日面板已关闭' : '组件已关闭')
       await queryClient.invalidateQueries({ queryKey: queryKeys.widgetData })
     },
     onError: (error: Error) => toast.error(error.message),
@@ -116,7 +124,7 @@ export function HomeWidgets({ currentEnv }: { currentEnv: string }) {
 
   return (
     <>
-      <section className="mb-4 rounded-2xl border bg-card/75 p-3 shadow-sm backdrop-blur-sm">
+      {enabled.length > 0 && <section className="mb-4 rounded-2xl border bg-card/75 p-3 shadow-sm backdrop-blur-sm">
         <div className="mb-2.5 flex items-center gap-2">
           <span className="grid size-7 place-items-center rounded-lg bg-primary/10 text-primary">
             <Sparkles className="size-4" />
@@ -125,42 +133,43 @@ export function HomeWidgets({ currentEnv }: { currentEnv: string }) {
             <h2 className="text-sm font-semibold tracking-tight">今日面板</h2>
             <p className="text-[11px] text-muted-foreground">天气、订阅、待办和你的常用入口</p>
           </div>
-          <Button variant="outline" size="sm" className="ml-auto" onClick={() => setSettingsOpen(true)}>
-            <Settings2 />
-            组件设置
-          </Button>
-        </div>
-        {enabled.length === 0 ? (
-          <button
-            type="button"
-            className="w-full rounded-xl border border-dashed p-5 text-sm text-muted-foreground hover:border-primary/40 hover:text-foreground"
-            onClick={() => setSettingsOpen(true)}
-          >
-            还没有启用组件，点这里添加天气、RSS、待办或最近访问。
-          </button>
-        ) : (
-          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-            {enabled.map((item) => (
-              <WidgetCard
-                key={item.type}
-                item={item}
-                data={data.data}
-                loading={data.isLoading}
-                currentEnv={currentEnv}
-                randomLink={randomLink}
-                onDisable={() => disable.mutate(item.type)}
-                onShuffle={() => {
-                  const favorites = data.data?.favorites ?? []
-                  if (favorites.length === 0) return
-                  const candidates = favorites.filter((link) => link.id !== randomLink?.id)
-                  const pool = candidates.length > 0 ? candidates : favorites
-                  setRandomId(pool[Math.floor(Math.random() * pool.length)].id)
-                }}
-              />
-            ))}
+          <div className="ml-auto flex items-center gap-1">
+            <Button variant="ghost" size="sm" onClick={() => setSettingsOpen(true)}>
+              <Settings2 />
+              组件设置
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={disable.isPending}
+              onClick={() => disable.mutate('all')}
+            >
+              <X />
+              关闭面板
+            </Button>
           </div>
-        )}
-      </section>
+        </div>
+        <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+          {enabled.map((item) => (
+            <WidgetCard
+              key={item.type}
+              item={item}
+              data={data.data}
+              loading={data.isLoading}
+              currentEnv={currentEnv}
+              randomLink={randomLink}
+              onDisable={() => disable.mutate(item.type)}
+              onShuffle={() => {
+                const favorites = data.data?.favorites ?? []
+                if (favorites.length === 0) return
+                const candidates = favorites.filter((link) => link.id !== randomLink?.id)
+                const pool = candidates.length > 0 ? candidates : favorites
+                setRandomId(pool[Math.floor(Math.random() * pool.length)].id)
+              }}
+            />
+          ))}
+        </div>
+      </section>}
       {settingsOpen && prefs.data && (
         <WidgetSettingsDialog
           open

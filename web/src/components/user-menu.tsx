@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { LogOut } from 'lucide-react'
+import { LogOut, Sparkles } from 'lucide-react'
 
 import { useBranding } from '@/components/branding-provider'
 import { AppIcon } from '@/components/site-icon'
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { api, clearToken, getToken } from '@/lib/api'
 import { queryClient, queryKeys } from '@/lib/query'
+import { requestWidgetSettings } from '@/lib/widget-settings'
 
 export function UserMenu() {
   const navigate = useNavigate()
@@ -43,6 +44,11 @@ export function UserMenu() {
     }
   }
 
+  async function openWidgets() {
+    await navigate({ to: '/' })
+    requestWidgetSettings()
+  }
+
   const name = me.data?.username ?? '…'
   const label = branding.profile.displayName || name
   return (
@@ -68,6 +74,10 @@ export function UserMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link to="/me">我的</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => void openWidgets()}>
+          <Sparkles />
+          首页组件
         </DropdownMenuItem>
         {me.data?.role === 'admin' && (
           <DropdownMenuItem asChild>
