@@ -20,6 +20,15 @@ import type { CalendarEvent } from '@/lib/types'
 type Kind = 'birthday' | 'todo' | 'event'
 type CalendarKind = 'gregorian' | 'lunar'
 
+const reminderOptions: [number, string][] = [
+  [10080, '提前 1 周'],
+  [4320, '提前 3 天'],
+  [1440, '提前 1 天'],
+  [360, '提前 6 小时'],
+  [60, '提前 1 小时'],
+  [10, '提前 10 分钟'],
+]
+
 type Draft = {
   title: string
   notes: string
@@ -33,7 +42,7 @@ type Draft = {
   day: number
   isPublic: boolean
   countdown: boolean
-  remindBeforeMinutes: number
+  reminderMinutes: number[]
 }
 
 export function EventEditorDialog({
@@ -64,7 +73,7 @@ export function EventEditorDialog({
         calendar: yearly ? draft.calendar : 'gregorian',
         repeatYearly: yearly,
         countdown: draft.kind === 'todo' && !yearly && draft.countdown,
-        remindBeforeMinutes: draft.remindBeforeMinutes,
+        reminderMinutes: draft.reminderMinutes,
         eventDate: yearly ? '' : draft.date,
         month: yearly ? draft.month : Number(draft.date.slice(5, 7)),
         day: yearly ? draft.day : Number(draft.date.slice(8, 10)),
@@ -186,24 +195,37 @@ export function EventEditorDialog({
                 />
               </label>
               {draft.countdown && (
-                <label className="grid gap-1.5 text-xs text-muted-foreground">
-                  提前多久提醒
-                  <Select
-                    value={String(draft.remindBeforeMinutes)}
-                    onValueChange={(value) => setDraft({ ...draft, remindBeforeMinutes: Number(value) })}
-                  >
-                    <SelectTrigger aria-label="提前多久提醒">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="60">提前 1 小时</SelectItem>
-                      <SelectItem value="360">提前 6 小时</SelectItem>
-                      <SelectItem value="1440">提前 1 天</SelectItem>
-                      <SelectItem value="4320">提前 3 天</SelectItem>
-                      <SelectItem value="10080">提前 1 周</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </label>
+                <div className="grid gap-1.5 text-xs text-muted-foreground">
+                  <span>提醒档位（可多选）</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {reminderOptions.map(([minutes, label]) => {
+                      const active = draft.reminderMinutes.includes(minutes)
+                      return (
+                        <button
+                          key={minutes}
+                          type="button"
+                          aria-pressed={active}
+                          className={
+                            active
+                              ? 'rounded-full border border-primary bg-primary px-2.5 py-1 text-primary-foreground'
+                              : 'rounded-full border bg-background px-2.5 py-1 hover:border-primary/40'
+                          }
+                          onClick={() =>
+                            setDraft({
+                              ...draft,
+                              reminderMinutes: active
+                                ? draft.reminderMinutes.filter((value) => value !== minutes)
+                                : [...draft.reminderMinutes, minutes].sort((a, b) => b - a),
+                            })
+                          }
+                        >
+                          {label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <span className="text-[11px]">从最早一档开始显示，进入更近的档位时会强化提醒。</span>
+                </div>
               )}
             </div>
           )}
@@ -243,7 +265,7 @@ function emptyDraft(initialDate?: string): Draft {
     day: Number(date.slice(8, 10)) || 1,
     isPublic: false,
     countdown: false,
-    remindBeforeMinutes: 1440,
+    reminderMinutes: [1440],
   }
 }
 
@@ -262,7 +284,10 @@ function draftFromEvent(event: CalendarEvent): Draft {
     day: event.day || 1,
     isPublic: event.ownerId == null,
     countdown: event.countdown ?? false,
-    remindBeforeMinutes: event.remindBeforeMinutes || 1440,
+    reminderMinutes:
+      event.reminderMinutes?.length > 0
+        ? [...event.reminderMinutes].sort((a, b) => b - a)
+        : [event.remindBeforeMinutes || 1440],
   }
 }
 

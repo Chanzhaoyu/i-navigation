@@ -14,6 +14,7 @@ type ActiveCountdown = {
   start: Date
   remaining: string
   due: string
+  level: string
   urgent: boolean
 }
 
@@ -55,7 +56,7 @@ export function CountdownStrip() {
         </span>
         <div className="min-w-0">
           <h2 className="text-sm font-semibold tracking-tight">正在靠近</h2>
-          <p className="text-[11px] text-muted-foreground">到提醒时间才出现，过期自动收起</p>
+          <p className="text-[11px] text-muted-foreground">从最早一档出现，进入更近档位会强化提示</p>
         </div>
         <Link to="/calendar" className="ml-auto inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground">
           日历
@@ -80,7 +81,10 @@ export function CountdownStrip() {
                   {item.event.ownerId == null ? '公开' : '我的'}
                 </Badge>
               </div>
-              <p className="truncate text-[11px] text-muted-foreground">{item.due}</p>
+              <p className="truncate text-[11px] text-muted-foreground">
+                {item.due}
+                {item.level ? ` · ${item.level}` : ''}
+              </p>
             </div>
             <span className={cn('shrink-0 text-xs font-medium tabular-nums', item.urgent ? 'text-destructive' : 'text-primary')}>
               {item.remaining}
@@ -105,16 +109,33 @@ function activeCountdown(event: CalendarEvent, now: Date): ActiveCountdown | nul
     ? new Date(year, month - 1, day + 1)
     : new Date(year, month - 1, day, ...clockParts(event.endTime || event.startTime || '23:59'))
   if (expires <= start) expires.setTime(start.getTime() + 60 * 60_000)
-  const revealAt = start.getTime() - Math.max(0, event.remindBeforeMinutes) * 60_000
+  const reminders = (
+    event.reminderMinutes?.length
+      ? [...event.reminderMinutes]
+      : [Math.max(0, event.remindBeforeMinutes)]
+  ).sort((a, b) => b - a)
+  const revealAt = start.getTime() - Math.max(0, reminders[0] ?? 0) * 60_000
   if (now.getTime() < revealAt || now.getTime() >= expires.getTime()) return null
+  const minutesLeft = (start.getTime() - now.getTime()) / 60_000
+  const crossed = reminders.filter((minutes) => minutesLeft <= minutes)
+  const currentLevel = (crossed.length > 0 ? crossed[crossed.length - 1] : reminders[0]) ?? 0
 
   return {
     event,
     start,
     remaining: remainingLabel(now, start, event.allDay),
     due: dueLabel(start, event),
+    level: minutesLeft <= 0 ? '已经到时间' : reminderLevelLabel(currentLevel),
     urgent: start.getTime() - now.getTime() <= 24 * 60 * 60_000,
   }
+}
+
+function reminderLevelLabel(minutes: number) {
+  if (minutes >= 10080) return '提前 1 周提醒'
+  if (minutes >= 1440) return `提前 ${Math.round(minutes / 1440)} 天提醒`
+  if (minutes >= 60) return `提前 ${Math.round(minutes / 60)} 小时提醒`
+  if (minutes > 0) return `提前 ${minutes} 分钟提醒`
+  return '已到时间'
 }
 
 function remainingLabel(now: Date, start: Date, allDay: boolean) {

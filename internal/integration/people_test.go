@@ -205,6 +205,19 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 	if len(countdowns) != 1 || countdowns[0].ID != todo.ID {
 		t.Fatalf("countdowns %#v", countdowns)
 	}
+	_, _, data = do(t, engine, http.MethodPost, "/api/me/events", user.Token, `{
+		"title": "多级提醒",
+		"kind": "todo",
+		"eventDate": "2026-11-21",
+		"allDay": true,
+		"countdown": true,
+		"reminderMinutes": [10080, 1440, 60]
+	}`)
+	var multi model.CalendarEvent
+	mustJSON(t, data, &multi)
+	if len(multi.ReminderMinutes) != 3 || multi.ReminderMinutes[0] != 10080 || multi.ReminderMinutes[2] != 60 {
+		t.Fatalf("multi reminder %#v", multi.ReminderMinutes)
+	}
 	_, _, data = do(t, engine, http.MethodGet, "/api/calendar/countdowns", "", "")
 	var publicCountdowns []model.CalendarEvent
 	mustJSON(t, data, &publicCountdowns)

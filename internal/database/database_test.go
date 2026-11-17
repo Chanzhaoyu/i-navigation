@@ -43,3 +43,34 @@ func TestBackfillLinkEnvs(t *testing.T) {
 		t.Fatalf("unexpected backfilled envs: %#v", envs)
 	}
 }
+
+func TestBackfillEventReminders(t *testing.T) {
+	cfg := &config.Config{
+		Env:          "production",
+		DatabasePath: filepath.Join(t.TempDir(), "test.db"),
+	}
+	db, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO calendar_events
+		(title, kind, all_day, repeat_yearly, countdown, remind_before_minutes, calendar)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		"旧倒计时", "todo", true, false, true, 1440, "gregorian",
+	).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	var event model.CalendarEvent
+	if err := db.Where("title = ?", "旧倒计时").First(&event).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(event.ReminderMinutes) != 1 || event.ReminderMinutes[0] != 1440 {
+		t.Fatalf("legacy reminder was not backfilled: %#v", event.ReminderMinutes)
+	}
+}

@@ -52,4 +52,36 @@ func TestNormalizeEventValidation(t *testing.T) {
 			t.Fatal("expected an error")
 		}
 	})
+
+	t.Run("multiple reminder levels are sorted and deduplicated", func(t *testing.T) {
+		row, err := normalizeEvent(EventInput{
+			Title: "交周报", Kind: "todo", EventDate: "2026-11-20", Countdown: true,
+			ReminderMinutes: []int{60, 10080, 1440, 1440},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(row.ReminderMinutes) != 3 ||
+			row.ReminderMinutes[0] != 10080 ||
+			row.ReminderMinutes[1] != 1440 ||
+			row.ReminderMinutes[2] != 60 {
+			t.Fatalf("unexpected reminder levels: %#v", row.ReminderMinutes)
+		}
+		if row.RemindBeforeMinutes != 10080 {
+			t.Fatalf("legacy reminder should keep the earliest level: %d", row.RemindBeforeMinutes)
+		}
+	})
+
+	t.Run("reminders are discarded when countdown is off", func(t *testing.T) {
+		row, err := normalizeEvent(EventInput{
+			Title: "普通日程", Kind: "event", EventDate: "2026-11-20",
+			ReminderMinutes: []int{60},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(row.ReminderMinutes) != 0 {
+			t.Fatalf("non-countdown should not keep reminders: %#v", row.ReminderMinutes)
+		}
+	})
 }

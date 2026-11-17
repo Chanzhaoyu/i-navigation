@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ type EventInput struct {
 	RepeatYearly        *bool
 	Countdown           bool
 	RemindBeforeMinutes int
+	ReminderMinutes     []int
 	Calendar            string
 	Month               int
 	Day                 int
@@ -51,6 +53,7 @@ func (s *CalendarService) List(viewerID *uint) ([]model.CalendarEvent, error) {
 	if rows == nil {
 		rows = []model.CalendarEvent{}
 	}
+	fillEventReminderMinutes(rows)
 	return rows, nil
 }
 
@@ -68,6 +71,7 @@ func (s *CalendarService) ListManaged(ownerID *uint) ([]model.CalendarEvent, err
 	if rows == nil {
 		rows = []model.CalendarEvent{}
 	}
+	fillEventReminderMinutes(rows)
 	return rows, nil
 }
 
@@ -166,15 +170,16 @@ func normalizeEvent(in EventInput) (model.CalendarEvent, error) {
 	if !repeat && in.EventDate == "" {
 		return model.CalendarEvent{}, ErrBadRequest
 	}
-	remindBefore := in.RemindBeforeMinutes
-	if remindBefore < 0 || remindBefore > 30*24*60 {
-		return model.CalendarEvent{}, ErrBadRequest
-	}
 	if in.Countdown && (kind != "todo" || repeat || in.EventDate == "") {
 		return model.CalendarEvent{}, ErrBadRequest
 	}
-	if !in.Countdown {
-		remindBefore = 0
+	reminders, err := normalizeReminderMinutes(in.ReminderMinutes, in.RemindBeforeMinutes, in.Countdown)
+	if err != nil {
+		return model.CalendarEvent{}, err
+	}
+	remindBefore := 0
+	if len(reminders) > 0 {
+		remindBefore = reminders[0]
 	}
 	if in.EventDate != "" {
 		if _, err := time.Parse("2006-01-02", in.EventDate); err != nil {
@@ -210,10 +215,54 @@ func normalizeEvent(in EventInput) (model.CalendarEvent, error) {
 		RepeatYearly:        repeat,
 		Countdown:           in.Countdown,
 		RemindBeforeMinutes: remindBefore,
+		ReminderMinutes:     reminders,
 		Calendar:            calendar,
 		Month:               month,
 		Day:                 day,
 	}, nil
+}
+
+func normalizeReminderMinutes(values []int, legacy int, countdown bool) ([]int, error) {
+	if !countdown {
+		return []int{}, nil
+	}
+	levels := append([]int(nil), values...)
+	if len(levels) == 0 && legacy > 0 {
+		levels = append(levels, legacy)
+	}
+	if len(levels) == 0 {
+		levels = append(levels, 1440)
+	}
+	if len(levels) > 6 {
+		return nil, ErrBadRequest
+	}
+	seen := map[int]bool{}
+	cleaned := make([]int, 0, len(levels))
+	for _, minutes := range levels {
+		if minutes < 0 || minutes > 30*24*60 {
+			return nil, ErrBadRequest
+		}
+		if seen[minutes] {
+			continue
+		}
+		seen[minutes] = true
+		cleaned = append(cleaned, minutes)
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(cleaned)))
+	return cleaned, nil
+}
+
+func fillEventReminderMinutes(rows []model.CalendarEvent) {
+	for i := range rows {
+		if !rows[i].Countdown || len(rows[i].ReminderMinutes) > 0 {
+			continue
+		}
+		minutes := rows[i].RemindBeforeMinutes
+		if minutes <= 0 {
+			minutes = 1440
+		}
+		rows[i].ReminderMinutes = []int{minutes}
+	}
 }
 
 func daysInMonth(month int) int {

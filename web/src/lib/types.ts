@@ -124,6 +124,7 @@ export type CalendarEvent = {
   repeatYearly: boolean
   countdown: boolean
   remindBeforeMinutes: number
+  reminderMinutes: number[]
   calendar: 'gregorian' | 'lunar'
   month: number
   day: number

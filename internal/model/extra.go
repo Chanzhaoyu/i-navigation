@@ -91,13 +91,16 @@ type CalendarEvent struct {
 	EndTime      string `gorm:"size:5" json:"endTime"`
 	RepeatYearly bool   `gorm:"not null" json:"repeatYearly"`
 	// Countdown 把待办显示在首页。RemindBeforeMinutes 控制从截止前多久开始提醒。
-	Countdown           bool      `gorm:"not null;default:false" json:"countdown"`
-	RemindBeforeMinutes int       `gorm:"not null;default:0" json:"remindBeforeMinutes"`
-	Calendar            string    `gorm:"size:16;not null" json:"calendar"` // gregorian, lunar
-	Month               int       `json:"month"`
-	Day                 int       `json:"day"`
-	CreatedAt           time.Time `json:"createdAt"`
-	UpdatedAt           time.Time `json:"updatedAt"`
+	Countdown bool `gorm:"not null;default:false" json:"countdown"`
+	// RemindBeforeMinutes 是旧版单档提醒，保留列用于兼容已有数据和新旧客户端。
+	RemindBeforeMinutes int `gorm:"not null;default:0" json:"remindBeforeMinutes"`
+	// ReminderMinutes 按分钟保存多档提醒，从大到小排列。serializer:json 让 SQLite 里仍是一列 TEXT。
+	ReminderMinutes []int     `gorm:"serializer:json;type:text" json:"reminderMinutes"`
+	Calendar        string    `gorm:"size:16;not null" json:"calendar"` // gregorian, lunar
+	Month           int       `json:"month"`
+	Day             int       `json:"day"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
 // CalendarFeed 是管理员添加的订阅。Kind 为 holiday-cn、holiday-json 或 ics。

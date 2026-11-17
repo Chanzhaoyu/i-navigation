@@ -90,7 +90,7 @@ func Migrate(db *gorm.DB) error {
 	if err := backfillLinkEnvs(db); err != nil {
 		return err
 	}
-	return nil
+	return backfillEventReminders(db)
 }
 
 func backfillLinkEnvs(db *gorm.DB) error {
@@ -109,6 +109,25 @@ func backfillLinkEnvs(db *gorm.DB) error {
 	}
 	if len(rows) > 0 {
 		return db.Create(&rows).Error
+	}
+	return nil
+}
+
+func backfillEventReminders(db *gorm.DB) error {
+	var events []model.CalendarEvent
+	if err := db.Where("countdown = ? AND (reminder_minutes IS NULL OR reminder_minutes = '')", true).
+		Find(&events).Error; err != nil {
+		return err
+	}
+	for _, event := range events {
+		minutes := event.RemindBeforeMinutes
+		if minutes <= 0 {
+			minutes = 1440
+		}
+		event.ReminderMinutes = []int{minutes}
+		if err := db.Model(&event).Select("ReminderMinutes").Updates(&event).Error; err != nil {
+			return err
+		}
 	}
 	return nil
 }

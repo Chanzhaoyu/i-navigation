@@ -936,6 +936,7 @@ func bindEvent(c *gin.Context) (service.EventInput, bool) {
 		RepeatYearly        *bool  `json:"repeatYearly"`
 		Countdown           bool   `json:"countdown"`
 		RemindBeforeMinutes int    `json:"remindBeforeMinutes"`
+		ReminderMinutes     []int  `json:"reminderMinutes"`
 		Calendar            string `json:"calendar"`
 		Month               int    `json:"month"`
 		Day                 int    `json:"day"`
@@ -948,6 +949,7 @@ func bindEvent(c *gin.Context) (service.EventInput, bool) {
 		EventDate: req.EventDate, StartTime: req.StartTime, EndTime: req.EndTime,
 		RepeatYearly: req.RepeatYearly, Countdown: req.Countdown,
 		RemindBeforeMinutes: req.RemindBeforeMinutes,
+		ReminderMinutes:     req.ReminderMinutes,
 		Calendar:            req.Calendar, Month: req.Month, Day: req.Day,
 	}, true
 }
