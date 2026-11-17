@@ -128,8 +128,8 @@ type FeedItem struct {
 	IsOff  *bool  `json:"isOff"`
 }
 
-// ChangelogEntry 是站点更新日志。草稿仅管理员可见，PublishedAt 为首次发布或
-// 撤回后再次发布的时间，公开页按它倒序展示。
+// ChangelogEntry 是站点更新日志。ReleaseAt 可覆盖公开页所显示的发布时间，
+// PublishedAt 仍记录实际发布操作；草稿仅管理员可见。
 type ChangelogEntry struct {
 	ID          uint       `gorm:"primaryKey" json:"id"`
 	Version     string     `gorm:"size:32;not null" json:"version"`
@@ -137,6 +137,7 @@ type ChangelogEntry struct {
 	Summary     string     `gorm:"size:500" json:"summary"`
 	Body        string     `gorm:"type:text;not null" json:"body"`
 	Published   bool       `gorm:"not null;index" json:"published"`
+	ReleaseAt   *time.Time `json:"releaseAt"`
 	PublishedAt *time.Time `gorm:"index" json:"publishedAt"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	UpdatedAt   time.Time  `json:"updatedAt"`

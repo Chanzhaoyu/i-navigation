@@ -305,6 +305,9 @@ export const api = {
   deleteAdminTag(id: number) {
     return request<{ id: number }>(`/api/admin/tags/${id}`, { method: 'DELETE' })
   },
+  reorderAdminTags(ids: number[]) {
+    return request<{ ids: number[] }>('/api/admin/reorder/tags', { method: 'PUT', body: JSON.stringify({ ids }) })
+  },
   myTags() {
     return request<Tag[]>('/api/me/tags')
   },

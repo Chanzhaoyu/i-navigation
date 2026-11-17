@@ -1,9 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
+import { DndContext, closestCenter } from '@dnd-kit/core'
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { ConfirmDelete } from '@/components/confirm-delete'
-import { AppIcon } from '@/components/site-icon'
+import { SortableTag } from '@/components/sortable-tag'
+import { reorderById, useSortableSensors } from '@/components/sortable'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { queryClient, queryKeys } from '@/lib/query'
@@ -11,13 +14,29 @@ import type { Tag } from '@/lib/types'
 import { TagDialog } from '@/pages/me-page'
 
 export function TagsAdminPage() {
+  const sensors = useSortableSensors()
   const tags = useQuery({ queryKey: queryKeys.adminTags, queryFn: api.adminTags })
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Tag | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Tag | null>(null)
+  const saveOrder = useMutation({
+    mutationFn: (next: Tag[]) => api.reorderAdminTags(next.map((tag) => tag.id)),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.adminTags }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.tagsAll }),
+      ])
+      toast.success('标签顺序已保存')
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+  const rows = saveOrder.isPending ? saveOrder.variables : (tags.data ?? [])
+  const nameOf = (id: string | number) => rows.find((tag) => tag.id === id)?.name ?? '标签'
+  const positionOf = (id: string | number) => rows.findIndex((tag) => tag.id === id) + 1
   return (
     <div className="mx-auto max-w-3xl space-y-3">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">拖动标签调整首页常用入口的顺序。</p>
         <Button
           onClick={() => {
             setEditing(null)
@@ -27,28 +46,38 @@ export function TagsAdminPage() {
           新建公开标签
         </Button>
       </div>
-      <ul className="rounded-2xl border bg-card text-sm">
-        {(tags.data ?? []).map((tag) => (
-          <li key={tag.id} className="flex items-center gap-2 border-b px-4 py-2 last:border-0">
-            <AppIcon name={tag.name} icon={tag.icon || 'favicon'} url={tag.url} className="size-7 rounded-lg text-sm" />
-            <span>{tag.name}</span>
-            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{tag.url}</span>
-            <button
-              type="button"
-              className="text-sm"
-              onClick={() => {
-                setEditing(tag)
-                setOpen(true)
-              }}
-            >
-              编辑
-            </button>
-            <button type="button" className="text-destructive" onClick={() => setPendingDelete(tag)}>
-              删除
-            </button>
-          </li>
-        ))}
-      </ul>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        accessibility={{
+          screenReaderInstructions: { draggable: '按空格拿起，使用上下方向键调整位置，再按空格放下；按 Escape 取消。' },
+          announcements: {
+            onDragStart: ({ active }) => `已拿起「${nameOf(active.id)}」。`,
+            onDragOver: ({ active, over }) => over ? `「${nameOf(active.id)}」移到第 ${positionOf(over.id)} 项。` : undefined,
+            onDragEnd: ({ active, over }) => over ? `「${nameOf(active.id)}」放在第 ${positionOf(over.id)} 项。` : '顺序未改变。',
+            onDragCancel: () => '已取消排序。',
+          },
+        }}
+        onDragEnd={(event) => {
+          if (saveOrder.isPending) return
+          const next = reorderById(rows, event)
+          if (next) saveOrder.mutate(next)
+        }}
+      >
+        <SortableContext items={rows.map((tag) => tag.id)} strategy={verticalListSortingStrategy}>
+          <ul className="divide-y rounded-2xl border bg-card text-sm" aria-label="公开标签" aria-busy={saveOrder.isPending}>
+            {rows.map((tag) => (
+              <SortableTag
+                key={tag.id}
+                tag={tag}
+                disabled={rows.length < 2}
+                onEdit={() => { setEditing(tag); setOpen(true) }}
+                onDelete={() => setPendingDelete(tag)}
+              />
+            ))}
+          </ul>
+        </SortableContext>
+      </DndContext>
       {open && (
         <TagDialog
           key={editing?.id ?? 'new'}

@@ -138,6 +138,7 @@ export type ChangelogEntry = {
   summary: string
   body: string
   published: boolean
+  releaseAt: string | null
   publishedAt: string | null
   createdAt: string
   updatedAt: string
@@ -148,6 +149,7 @@ export type ChangelogInput = {
   title: string
   summary: string
   body: string
+  releaseAt?: string
 }
 
 export type CalendarFeed = {

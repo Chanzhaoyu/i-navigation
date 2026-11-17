@@ -11,17 +11,19 @@ type ChangelogHandler struct {
 }
 
 type ChangelogCreateRequest struct {
-	Version string `json:"version" binding:"required,max=32"`
-	Title   string `json:"title" binding:"required,max=160"`
-	Summary string `json:"summary" binding:"max=500"`
-	Body    string `json:"body" binding:"required"`
+	Version   string `json:"version" binding:"required,max=32"`
+	Title     string `json:"title" binding:"required,max=160"`
+	Summary   string `json:"summary" binding:"max=500"`
+	Body      string `json:"body" binding:"required"`
+	ReleaseAt string `json:"releaseAt" binding:"max=64"` // RFC3339，留空使用实际发布时间。
 }
 
 type ChangelogUpdateRequest struct {
-	Version *string `json:"version" binding:"omitempty,max=32"`
-	Title   *string `json:"title" binding:"omitempty,max=160"`
-	Summary *string `json:"summary" binding:"omitempty,max=500"`
-	Body    *string `json:"body" binding:"omitempty"`
+	Version   *string `json:"version" binding:"omitempty,max=32"`
+	Title     *string `json:"title" binding:"omitempty,max=160"`
+	Summary   *string `json:"summary" binding:"omitempty,max=500"`
+	Body      *string `json:"body" binding:"omitempty"`
+	ReleaseAt *string `json:"releaseAt" binding:"omitempty,max=64"` // 传空字符串清除手动时间。
 }
 
 type ChangelogPublishRequest struct {
@@ -84,10 +86,11 @@ func (h *ChangelogHandler) Create(c *gin.Context) {
 		return
 	}
 	row, err := h.changelog.Create(service.ChangelogInput{
-		Version: req.Version,
-		Title:   req.Title,
-		Summary: req.Summary,
-		Body:    req.Body,
+		Version:   req.Version,
+		Title:     req.Title,
+		Summary:   req.Summary,
+		Body:      req.Body,
+		ReleaseAt: req.ReleaseAt,
 	})
 	if err != nil {
 		writeServiceError(c, err)
@@ -120,10 +123,11 @@ func (h *ChangelogHandler) Update(c *gin.Context) {
 		return
 	}
 	row, err := h.changelog.Update(id, service.ChangelogPatch{
-		Version: req.Version,
-		Title:   req.Title,
-		Summary: req.Summary,
-		Body:    req.Body,
+		Version:   req.Version,
+		Title:     req.Title,
+		Summary:   req.Summary,
+		Body:      req.Body,
+		ReleaseAt: req.ReleaseAt,
 	})
 	if err != nil {
 		writeServiceError(c, err)

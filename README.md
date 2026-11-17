@@ -159,7 +159,7 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 
 管理后台链接表格和「我的分类与链接」都支持复选批量启停、移动分类和删除。批量接口在事务里逐条校验所有权；普通用户不能用 `/api/me/links/bulk` 修改公开链接，也不能把链接移动到别人的私人分类。
 
-更新日志在公开页 `/changelog` 展示，管理员入口是 `/admin/changelog`。每条日志包含版本号、标题、摘要和正文；新建时保存为草稿，可反复编辑、发布、撤回和永久删除。公开接口 `GET /api/changelog` 只返回已发布记录，按发布时间倒序排列。正文沿用备注的安全 Markdown 子集，支持分段、加粗、行内代码和链接。
+更新日志在公开页 `/changelog` 展示，管理员入口是 `/admin/changelog`。新建时保存为草稿，可反复编辑、发布、撤回和永久删除。补录时可以选填显示的发布时间；留空使用实际发布时间。公开接口 `GET /api/changelog` 只返回已发布记录，按显示的发布时间倒序排列。正文沿用备注的安全 Markdown 子集，支持分段、加粗、行内代码和链接。
 
 日历在 `/calendar`。格子里的农历用前端的 `lunar-javascript`（6tail），首页只异步加载它，不拖慢初始包。生日可以按公历或农历每年重复。待办可以标记为首页倒计时，并同时选择多个提醒档位（10 分钟到 1 周）。后端把档位去重、从早到晚排序存在 `reminder_minutes` JSON 列里，旧版 `remind_before_minutes` 会在迁移时自动补成单档；首页从最早一档开始出现，跨入更近档位时更新当前提醒级别，过期自动消失，自己的待办排在公开待办前面。节假日订阅默认是 [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn)，地址 `https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master`，同步时再拼当前年和下一年的 `/YYYY.json`。`isOffDay: true` 显示「休」，`false` 显示「班」。这项内置订阅不能从前端删除；每次读取或同步订阅前都会确认它仍在，误删后无需重启即可恢复。新增订阅会立即尝试同步。为防止 SSRF，订阅地址解析到本机、内网、链路本地或其他非代理用保留地址时会拒绝连接；macOS 透明代理常见的 `198.18.0.0/15` fake-IP 段除外。`main` 里用 goroutine 每 6 小时拉一次，进程退出时通过 `context` 停掉。这就是 Go 里的 `setInterval`。
 

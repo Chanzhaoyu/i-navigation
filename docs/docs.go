@@ -3457,6 +3457,11 @@ const docTemplate = `{
                 "body": {
                     "type": "string"
                 },
+                "releaseAt": {
+                    "description": "RFC3339，留空使用实际发布时间。",
+                    "type": "string",
+                    "maxLength": 64
+                },
                 "summary": {
                     "type": "string",
                     "maxLength": 500
@@ -3487,6 +3492,11 @@ const docTemplate = `{
             "properties": {
                 "body": {
                     "type": "string"
+                },
+                "releaseAt": {
+                    "description": "传空字符串清除手动时间。",
+                    "type": "string",
+                    "maxLength": 64
                 },
                 "summary": {
                     "type": "string",

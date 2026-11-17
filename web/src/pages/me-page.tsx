@@ -18,6 +18,7 @@ import { reorderById, useSortableSensors } from '@/components/sortable'
 import { Field } from '@/components/field'
 import { LinkLabel } from '@/components/link-label'
 import { AppIcon } from '@/components/site-icon'
+import { SortableTag } from '@/components/sortable-tag'
 import { UserMenu } from '@/components/user-menu'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Badge } from '@/components/ui/badge'
@@ -741,22 +742,6 @@ function TagsSection() {
         }}
       />
     </div>
-  )
-}
-
-function SortableTag({ tag, onEdit, onDelete }: { tag: Tag; onEdit: () => void; onDelete: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: tag.id })
-  return (
-    <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className="flex items-center gap-2 px-3 py-2">
-      <button type="button" className="cursor-grab text-muted-foreground" aria-label={`拖动 ${tag.name}`} {...attributes} {...listeners}>
-        <GripVertical className="size-4" />
-      </button>
-      <AppIcon name={tag.name} icon={tag.icon || 'favicon'} url={tag.url} className="size-7 rounded-lg text-sm" />
-      <span className="text-sm">{tag.name}</span>
-      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{tag.url}</span>
-      <Button variant="ghost" size="icon-sm" aria-label="编辑" onClick={onEdit}><Pencil /></Button>
-      <Button variant="ghost" size="icon-sm" aria-label="删除" onClick={onDelete}><Trash2 /></Button>
-    </li>
   )
 }
 

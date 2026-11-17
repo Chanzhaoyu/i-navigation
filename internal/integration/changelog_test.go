@@ -126,3 +126,64 @@ func TestChangelogLifecycle(t *testing.T) {
 		t.Fatalf("deleted entry remained in admin list: %#v", adminRows)
 	}
 }
+
+func TestChangelogBackdatedRelease(t *testing.T) {
+	cfg, db := openTestDB(t)
+	if err := seed.EnsureAdmin(db, cfg.AdminUsername, cfg.AdminPassword); err != nil {
+		t.Fatal(err)
+	}
+	engine := router.New(cfg, db)
+	token := loginWithUserAgent(t, engine, "test").Token
+
+	_, _, data := do(t, engine, http.MethodPost, "/api/admin/changelog", token, `{
+		"version":"v4.0.0","title":"新版本","body":"当前发布"
+	}`)
+	var newer model.ChangelogEntry
+	mustJSON(t, data, &newer)
+	do(t, engine, http.MethodPut, "/api/admin/changelog/"+id(newer.ID)+"/publish", token, `{"published":true}`)
+
+	_, _, data = do(t, engine, http.MethodPost, "/api/admin/changelog", token, `{
+		"version":"v2.0.0","title":"历史版本","body":"补录","releaseAt":"2024-01-18T09:30:00+08:00"
+	}`)
+	var backfill model.ChangelogEntry
+	mustJSON(t, data, &backfill)
+	manual := time.Date(2024, time.January, 18, 1, 30, 0, 0, time.UTC)
+	if backfill.Published || backfill.PublishedAt != nil || backfill.ReleaseAt == nil || !backfill.ReleaseAt.Equal(manual) {
+		t.Fatalf("unexpected backdated draft: %+v", backfill)
+	}
+
+	_, _, data = do(t, engine, http.MethodGet, "/api/changelog", "", "")
+	var rows []model.ChangelogEntry
+	mustJSON(t, data, &rows)
+	if len(rows) != 1 || rows[0].ID != newer.ID {
+		t.Fatalf("draft should stay private: %+v", rows)
+	}
+
+	editPath := "/api/admin/changelog/" + id(backfill.ID)
+	publishPath := editPath + "/publish"
+	do(t, engine, http.MethodPut, publishPath, token, `{"published":true}`)
+	_, _, data = do(t, engine, http.MethodGet, "/api/changelog", "", "")
+	mustJSON(t, data, &rows)
+	if len(rows) != 2 || rows[0].ID != newer.ID || rows[1].ID != backfill.ID || rows[1].PublishedAt == nil || rows[1].ReleaseAt == nil || !rows[1].ReleaseAt.Equal(manual) {
+		t.Fatalf("backdated release did not appear in historical order: %+v", rows)
+	}
+
+	do(t, engine, http.MethodPut, editPath, token, `{"releaseAt":"2024-02-18T04:30:00Z"}`)
+	do(t, engine, http.MethodPut, publishPath, token, `{"published":false}`)
+	_, _, data = do(t, engine, http.MethodPut, publishPath, token, `{"published":true}`)
+	mustJSON(t, data, &backfill)
+	edited := time.Date(2024, time.February, 18, 4, 30, 0, 0, time.UTC)
+	if backfill.ReleaseAt == nil || !backfill.ReleaseAt.Equal(edited) {
+		t.Fatalf("republishing lost the manually edited time: %+v", backfill)
+	}
+
+	bad := request(t, engine, http.MethodPut, editPath, token, `{"releaseAt":"2024-02-30T12:00:00+08:00"}`)
+	if bad.Code != http.StatusBadRequest {
+		t.Fatalf("invalid calendar date accepted: %d", bad.Code)
+	}
+	_, _, data = do(t, engine, http.MethodPut, editPath, token, `{"releaseAt":""}`)
+	mustJSON(t, data, &backfill)
+	if backfill.ReleaseAt != nil || backfill.PublishedAt == nil {
+		t.Fatalf("clearing manual time should fall back to the actual publication: %+v", backfill)
+	}
+}

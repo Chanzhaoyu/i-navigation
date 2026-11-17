@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
+import { formatChangelogTime, fromLocalChangelogTime, toLocalChangelogTime } from '@/lib/changelog-time'
 import { queryClient, queryKeys } from '@/lib/query'
 import type { ChangelogEntry, ChangelogInput } from '@/lib/types'
 
@@ -88,52 +89,55 @@ export function ChangelogAdminPage() {
       )}
       {entries.isSuccess && entries.data.length > 0 && (
         <ul className="grid gap-3">
-          {entries.data.map((entry) => (
-            <li key={entry.id} className="rounded-2xl border bg-card p-5">
-              <div className="flex flex-wrap items-start gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={entry.published ? 'default' : 'secondary'}>
-                      {entry.published ? '已发布' : '草稿'}
-                    </Badge>
-                    <span className="text-xs font-medium text-muted-foreground">{entry.version}</span>
-                    {entry.publishedAt && (
-                      <time dateTime={entry.publishedAt} className="text-xs text-muted-foreground">
-                        {formatPublishedAt(entry.publishedAt)}
-                      </time>
-                    )}
+          {entries.data.map((entry) => {
+            const date = entry.releaseAt ?? entry.publishedAt
+            return (
+              <li key={entry.id} className="rounded-2xl border bg-card p-5">
+                <div className="flex flex-wrap items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={entry.published ? 'default' : 'secondary'}>
+                        {entry.published ? '已发布' : '草稿'}
+                      </Badge>
+                      <span className="text-xs font-medium text-muted-foreground">{entry.version}</span>
+                      {date && (
+                        <time dateTime={date} className="text-xs text-muted-foreground">
+                          {!entry.published && '设定时间 · '}{formatChangelogTime(date)}
+                        </time>
+                      )}
+                    </div>
+                    <h2 className="mt-2 truncate font-heading text-xl">{entry.title}</h2>
+                    <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
+                      {entry.summary || '没有摘要'}
+                    </p>
                   </div>
-                  <h2 className="mt-2 truncate font-heading text-xl">{entry.title}</h2>
-                  <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
-                    {entry.summary || '没有摘要'}
-                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant={entry.published ? 'outline' : 'default'}
+                      disabled={publish.isPending && publish.variables?.entry.id === entry.id}
+                      onClick={() => publish.mutate({ entry, published: !entry.published })}
+                    >
+                      {entry.published ? <EyeOff /> : <Eye />}
+                      {entry.published ? '撤回' : '发布'}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setEditor({ entry })}>
+                      <FilePenLine />
+                      编辑
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={`删除 ${entry.title}`}
+                      onClick={() => setPendingDelete(entry)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
-                    variant={entry.published ? 'outline' : 'default'}
-                    disabled={publish.isPending && publish.variables?.entry.id === entry.id}
-                    onClick={() => publish.mutate({ entry, published: !entry.published })}
-                  >
-                    {entry.published ? <EyeOff /> : <Eye />}
-                    {entry.published ? '撤回' : '发布'}
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => setEditor({ entry })}>
-                    <FilePenLine />
-                    编辑
-                  </Button>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={`删除 ${entry.title}`}
-                    onClick={() => setPendingDelete(entry)}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              </div>
-            </li>
-          ))}
+              </li>
+            )
+          })}
         </ul>
       )}
 
@@ -171,11 +175,14 @@ function ChangelogDialog({
     summary: entry?.summary ?? '',
     body: entry?.body ?? '',
   }))
+  const initialReleaseTime = toLocalChangelogTime(entry?.releaseAt)
+  const [releaseTime, setReleaseTime] = useState(initialReleaseTime)
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const [error, setError] = useState('')
   const errorRef = useRef<HTMLParagraphElement>(null)
   const save = useMutation({
-    mutationFn: () =>
-      entry ? api.updateChangelog(entry.id, form) : api.createChangelog(form),
+    mutationFn: (input: ChangelogInput) =>
+      entry ? api.updateChangelog(entry.id, input) : api.createChangelog(input),
     onSuccess: async () => {
       toast.success(entry ? '更新日志已保存' : '草稿已创建')
       onOpenChange(false)
@@ -211,7 +218,16 @@ function ChangelogDialog({
               setError(validation)
               return
             }
-            save.mutate()
+            const input = { ...form }
+            if (releaseTime !== initialReleaseTime) {
+              const releaseAt = releaseTime === '' ? '' : fromLocalChangelogTime(releaseTime)
+              if (releaseAt == null) {
+                setError('请选择有效的发布时间')
+                return
+              }
+              input.releaseAt = releaseAt
+            }
+            save.mutate(input)
           }}
         >
           <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
@@ -245,6 +261,23 @@ function ChangelogDialog({
               />
             </Field>
           </div>
+          <Field
+            label="显示的发布时间（选填）"
+            htmlFor="changelog-release-at"
+            hint={`按浏览器时区（${timeZone}）填写。留空则显示${entry?.publishedAt ? `实际发布时间：${formatChangelogTime(entry.publishedAt)}` : '实际发布时的时间'}。`}
+          >
+            <Input
+              id="changelog-release-at"
+              name="releaseAt"
+              type="datetime-local"
+              value={releaseTime}
+              onChange={(event) => {
+                setReleaseTime(event.target.value)
+                setError('')
+              }}
+              aria-describedby="changelog-release-at-message"
+            />
+          </Field>
           <Field
             label="摘要"
             htmlFor="changelog-summary"
@@ -308,14 +341,4 @@ function validateChangelog(form: ChangelogInput) {
   if (!form.title.trim()) return '标题不能为空'
   if (!form.body.trim()) return '更新内容不能为空'
   return ''
-}
-
-function formatPublishedAt(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  }).format(date)
 }

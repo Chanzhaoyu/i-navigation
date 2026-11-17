@@ -44,6 +44,10 @@ definitions:
     properties:
       body:
         type: string
+      releaseAt:
+        description: RFC3339，留空使用实际发布时间。
+        maxLength: 64
+        type: string
       summary:
         maxLength: 500
         type: string
@@ -68,6 +72,10 @@ definitions:
   handler.ChangelogUpdateRequest:
     properties:
       body:
+        type: string
+      releaseAt:
+        description: 传空字符串清除手动时间。
+        maxLength: 64
         type: string
       summary:
         maxLength: 500

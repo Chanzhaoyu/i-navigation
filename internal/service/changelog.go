@@ -16,17 +16,19 @@ type ChangelogService struct {
 }
 
 type ChangelogInput struct {
-	Version string
-	Title   string
-	Summary string
-	Body    string
+	Version   string
+	Title     string
+	Summary   string
+	Body      string
+	ReleaseAt string
 }
 
 type ChangelogPatch struct {
-	Version *string
-	Title   *string
-	Summary *string
-	Body    *string
+	Version   *string
+	Title     *string
+	Summary   *string
+	Body      *string
+	ReleaseAt *string
 }
 
 func NewChangelogService(db *gorm.DB) *ChangelogService {
@@ -37,7 +39,7 @@ func (s *ChangelogService) ListPublished() ([]model.ChangelogEntry, error) {
 	var rows []model.ChangelogEntry
 	if err := s.db.
 		Where("published = ?", true).
-		Order("published_at desc, id desc").
+		Order("julianday(coalesce(release_at, published_at)) desc, id desc").
 		Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -50,7 +52,7 @@ func (s *ChangelogService) ListPublished() ([]model.ChangelogEntry, error) {
 func (s *ChangelogService) ListAdmin() ([]model.ChangelogEntry, error) {
 	var rows []model.ChangelogEntry
 	if err := s.db.
-		Order("CASE WHEN published = 0 THEN 0 ELSE 1 END, published_at desc, updated_at desc, id desc").
+		Order("CASE WHEN published = 0 THEN 0 ELSE 1 END, julianday(coalesce(release_at, published_at)) desc, updated_at desc, id desc").
 		Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -65,13 +67,18 @@ func (s *ChangelogService) Create(in ChangelogInput) (model.ChangelogEntry, erro
 	if err != nil {
 		return model.ChangelogEntry{}, err
 	}
-	row := model.ChangelogEntry{
-		Version: clean.Version,
-		Title:   clean.Title,
-		Summary: clean.Summary,
-		Body:    clean.Body,
+	releaseAt, err := parseChangelogReleaseAt(in.ReleaseAt)
+	if err != nil {
+		return model.ChangelogEntry{}, err
 	}
-	if err := s.db.Select("Version", "Title", "Summary", "Body", "Published").Create(&row).Error; err != nil {
+	row := model.ChangelogEntry{
+		Version:   clean.Version,
+		Title:     clean.Title,
+		Summary:   clean.Summary,
+		Body:      clean.Body,
+		ReleaseAt: releaseAt,
+	}
+	if err := s.db.Select("Version", "Title", "Summary", "Body", "Published", "ReleaseAt").Create(&row).Error; err != nil {
 		return model.ChangelogEntry{}, err
 	}
 	return row, nil
@@ -99,12 +106,20 @@ func (s *ChangelogService) Update(id uint, patch ChangelogPatch) (model.Changelo
 	if err != nil {
 		return model.ChangelogEntry{}, err
 	}
-	if err := s.db.Model(&row).Updates(map[string]any{
+	updates := map[string]any{
 		"version": clean.Version,
 		"title":   clean.Title,
 		"summary": clean.Summary,
 		"body":    clean.Body,
-	}).Error; err != nil {
+	}
+	if patch.ReleaseAt != nil {
+		releaseAt, err := parseChangelogReleaseAt(*patch.ReleaseAt)
+		if err != nil {
+			return model.ChangelogEntry{}, err
+		}
+		updates["release_at"] = releaseAt
+	}
+	if err := s.db.Model(&row).Updates(updates).Error; err != nil {
 		return model.ChangelogEntry{}, err
 	}
 	return s.get(id)
@@ -147,6 +162,19 @@ func (s *ChangelogService) get(id uint) (model.ChangelogEntry, error) {
 		return model.ChangelogEntry{}, ErrNotFound
 	}
 	return row, err
+}
+
+func parseChangelogReleaseAt(value string) (*time.Time, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, nil
+	}
+	parsed, err := time.Parse(time.RFC3339, value)
+	utc := parsed.UTC()
+	if err != nil || utc.Year() < 1 || utc.Year() > 9999 {
+		return nil, fmt.Errorf("%w: 请选择有效的发布时间", ErrBadRequest)
+	}
+	return &utc, nil
 }
 
 func normalizeChangelog(in ChangelogInput) (ChangelogInput, error) {
