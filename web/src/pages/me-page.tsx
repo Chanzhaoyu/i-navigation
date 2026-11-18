@@ -2,13 +2,13 @@ import { DndContext, closestCenter } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { CalendarDays, EyeOff, FolderTree, GripVertical, KeyRound, LayoutDashboard, MonitorSmartphone, Palette, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
 import { AppearanceFields } from '@/components/appearance-fields'
-import { BrandLogo } from '@/components/branding-provider'
+import { ManagementLayout } from '@/components/management-layout'
 import { ProfileBrandingSection } from '@/components/branding-settings'
 import { ConfirmDelete } from '@/components/confirm-delete'
 import { EventEditorDialog } from '@/components/event-editor-dialog'
@@ -19,8 +19,6 @@ import { Field } from '@/components/field'
 import { LinkLabel } from '@/components/link-label'
 import { AppIcon } from '@/components/site-icon'
 import { SortableTag } from '@/components/sortable-tag'
-import { UserMenu } from '@/components/user-menu'
-import { ThemeToggle } from '@/components/theme-toggle'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -39,11 +37,10 @@ import { api } from '@/lib/api'
 import { isHttpUrl, linkAddressError } from '@/lib/format'
 import { invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
 import type { CalendarEvent, Category, LinkRecord, Tag } from '@/lib/types'
-import { cn } from '@/lib/utils'
 
-type Section = 'overview' | 'library' | 'tags' | 'events' | 'hidden' | 'appearance' | 'sessions' | 'account'
+export type MeSection = 'overview' | 'library' | 'tags' | 'events' | 'hidden' | 'appearance' | 'sessions' | 'account'
 
-const sections: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
+const sections: { id: MeSection; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: '概览', icon: LayoutDashboard },
   { id: 'library', label: '我的分类与链接', icon: FolderTree },
   { id: 'tags', label: '我的标签', icon: Tags },
@@ -63,121 +60,79 @@ async function refreshMine() {
 }
 
 export function MePage() {
-  const [section, setSection] = useState<Section>('overview')
+  const { section } = useSearch({ from: '/me' })
+  const navigate = useNavigate({ from: '/me' })
   const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me })
   const current = sections.find((item) => item.id === section) ?? sections[0]
+  const selectSection = (next: MeSection) => void navigate({ search: { section: next } })
 
   return (
-    <div className="flex min-h-svh bg-background">
-      <aside className="hidden w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
-        <Link to="/" aria-label="返回首页" className="flex h-14 min-w-0 items-center px-5">
-          <BrandLogo textClassName="truncate font-heading text-2xl tracking-tight" />
-        </Link>
-        <Nav section={section} onChange={setSection} />
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center gap-2 border-b px-3 md:px-6">
-          <h1 className="font-heading text-2xl">{current.label}</h1>
-          <div className="ml-auto flex items-center gap-2">
-            <ThemeToggle />
-            <UserMenu />
-          </div>
-        </header>
-        <div className="flex gap-2 overflow-x-auto border-b px-3 py-2 md:hidden">
-          {sections.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSection(item.id)}
-              className={cn(
-                'shrink-0 rounded-full border px-3 py-1 text-sm',
-                section === item.id ? 'border-primary bg-primary text-primary-foreground' : 'bg-card',
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <main className="flex-1 p-4 md:p-6">
-          {me.isLoading ? (
-            <Skeleton className="h-40 rounded-2xl" />
-          ) : (
-            <>
-              {section === 'overview' && <Overview name={me.data?.displayName || me.data?.username || ''} />}
-              {section === 'library' && <LibrarySection />}
-              {section === 'tags' && <TagsSection />}
-              {section === 'events' && <EventsSection />}
-              {section === 'hidden' && <HiddenSection />}
-              {section === 'appearance' && (
-                <div className="mx-auto max-w-md">
-                  <AppearanceFields />
-                </div>
-              )}
-              {section === 'sessions' && <SessionsSection />}
-              {section === 'account' && <AccountSection username={me.data?.username ?? ''} />}
-            </>
-          )}
-        </main>
-      </div>
-    </div>
-  )
-}
-
-function Nav({ section, onChange }: { section: Section; onChange: (section: Section) => void }) {
-  return (
-    <nav className="grid gap-1 px-3">
-      {sections.map((item) => (
-        <button
+    <ManagementLayout
+      label="个人中心"
+      title={current.label}
+      navigation={sections.map((item) => (
+        <Link
           key={item.id}
-          type="button"
-          onClick={() => onChange(item.id)}
-          className={cn(
-            'flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm',
-            section === item.id ? 'bg-sidebar-accent font-medium' : 'text-muted-foreground hover:bg-sidebar-accent',
-          )}
+          to="/me"
+          search={{ section: item.id }}
+          activeOptions={{ exact: true, includeSearch: true }}
+          inactiveProps={{ 'aria-current': current.id === item.id ? 'page' : undefined }}
         >
-          <item.icon className="size-4" />
-          {item.label}
-        </button>
+          <item.icon aria-hidden />{item.label}
+        </Link>
       ))}
-      <Link to="/" className="mt-4 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent">
-        返回首页
-      </Link>
-    </nav>
+    >
+      {me.isLoading ? (
+        <Skeleton className="h-40 rounded-2xl" />
+      ) : me.isError ? (
+        <div className="interior-panel p-5" role="alert">
+          <p>暂时无法读取账号信息。</p>
+          <Button variant="outline" className="mt-3" onClick={() => void me.refetch()}>重试</Button>
+        </div>
+      ) : (
+        <>
+          {current.id === 'overview' && <Overview name={me.data?.displayName || me.data?.username || ''} onSelect={selectSection} />}
+          {current.id === 'library' && <LibrarySection />}
+          {current.id === 'tags' && <TagsSection />}
+          {current.id === 'events' && <EventsSection />}
+          {current.id === 'hidden' && <HiddenSection />}
+          {current.id === 'appearance' && <div className="interior-panel max-w-2xl p-5 sm:p-6"><AppearanceFields /></div>}
+          {current.id === 'sessions' && <SessionsSection />}
+          {current.id === 'account' && <AccountSection username={me.data?.username ?? ''} />}
+        </>
+      )}
+    </ManagementLayout>
   )
 }
 
-function Overview({ name }: { name: string }) {
+function Overview({ name, onSelect }: { name: string; onSelect: (section: MeSection) => void }) {
   const categories = useQuery({ queryKey: queryKeys.meCategories, queryFn: api.myCategories })
   const links = useQuery({ queryKey: queryKeys.meLinks, queryFn: api.myLinks })
   const tags = useQuery({ queryKey: queryKeys.meTags, queryFn: api.myTags })
   const events = useQuery({ queryKey: queryKeys.meEvents, queryFn: api.myEvents })
   const cards = [
-    ['分类', categories.data?.length ?? 0],
-    ['链接', links.data?.length ?? 0],
-    ['标签', tags.data?.length ?? 0],
-    ['日程', events.data?.length ?? 0],
+    ['分类', categories.data?.length, 'library', FolderTree],
+    ['链接', links.data?.length, 'library', LayoutDashboard],
+    ['标签', tags.data?.length, 'tags', Tags],
+    ['日程', events.data?.length, 'events', CalendarDays],
   ] as const
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div>
-        <p className="text-sm text-muted-foreground">私人空间</p>
-        <h2 className="font-heading text-3xl">{name ? `${name} 的导航` : '我的导航'}</h2>
-        <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-          这里的分类、链接、标签和日程只有你能看见。公开内容在首页上可以单独藏起来，不会改到别人的页面。
-        </p>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-4">
-        {cards.map(([label, count]) => (
-          <div key={label} className="rounded-2xl border bg-card p-4">
-            <p className="text-sm text-muted-foreground">{label}</p>
-            <p className="font-heading mt-1 text-3xl">{count}</p>
-          </div>
+    <div className="space-y-5">
+      <h2 className="text-xl font-semibold">{name ? `${name} 的导航` : '我的导航'}</h2>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {cards.map(([label, count, target, Icon]) => (
+          <button type="button" key={label} className="interior-panel grid gap-3 p-4 text-start hover:border-primary/40" onClick={() => onSelect(target)}>
+            <span className="interior-icon"><Icon aria-hidden /></span>
+            <span className="text-sm text-muted-foreground">{label}</span>
+            <strong className="text-2xl leading-none tabular-nums">{count ?? '—'}</strong>
+          </button>
         ))}
       </div>
       <div className="rounded-2xl border bg-card p-4">
         <h3 className="font-medium">最近的链接</h3>
-        {(links.data ?? []).length === 0 ? (
+        {links.isLoading ? <Skeleton className="mt-3 h-12" /> : links.isError ? (
+          <Button variant="outline" className="mt-3" onClick={() => void links.refetch()}>重试加载链接</Button>
+        ) : (links.data ?? []).length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">还没有自己的链接。去「我的分类与链接」加一条。</p>
         ) : (
           <ul className="mt-3 divide-y text-sm">
@@ -266,7 +221,7 @@ function LibrarySection() {
   })
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
+    <div className="max-w-4xl space-y-8">
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-medium">分类</h2>
@@ -681,7 +636,7 @@ function TagsSection() {
     },
   })
   return (
-    <div className="mx-auto max-w-3xl space-y-3">
+    <div className="max-w-3xl space-y-3">
       <div className="flex justify-end">
         <Button size="sm" onClick={() => { setEditing(null); setOpen(true) }}>
           <Plus />
@@ -804,7 +759,7 @@ function EventsSection() {
   const [editor, setEditor] = useState<{ event: CalendarEvent | null } | null>(null)
   const [pendingDelete, setPendingDelete] = useState<CalendarEvent | null>(null)
   return (
-    <div className="mx-auto max-w-3xl space-y-3">
+    <div className="max-w-3xl space-y-3">
       <div className="flex justify-end">
         <Button size="sm" onClick={() => setEditor({ event: null })}>
           <Plus />
@@ -874,61 +829,89 @@ function EventsSection() {
 function HiddenSection() {
   const catalog = useQuery({ queryKey: queryKeys.meCatalog, queryFn: api.catalog })
   const hidden = useQuery({ queryKey: queryKeys.meHidden, queryFn: api.hidden })
-  const hiddenCategories = new Set(hidden.data?.categories ?? [])
-  const hiddenTags = new Set(hidden.data?.tags ?? [])
-  async function toggle(kind: 'category' | 'tag', id: number, hide: boolean) {
-    try {
-      if (hide) await api.hide(kind, id)
-      else await api.unhide(kind, id)
-      await refreshMine()
-    } catch (error) {
-      toast.error((error as Error).message)
-    }
+  const visibility = useMutation({
+    mutationFn: ({ kind, target, hide }: {
+      kind: 'category' | 'tag'
+      target: number | 'all'
+      hide: boolean
+    }) => api.setHidden(kind, target, hide),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.meHidden }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.tagsAll }),
+        invalidateNavigation(),
+      ])
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+
+  if (catalog.isError || hidden.isError) {
+    return (
+      <div className="interior-panel p-5" role="alert">
+        <p>暂时无法读取首页可见性设置。</p>
+        <Button className="mt-3" variant="outline" onClick={() => void Promise.all([catalog.refetch(), hidden.refetch()])}>重试</Button>
+      </div>
+    )
   }
+  if (!catalog.data || !hidden.data) return <Skeleton className="h-44 rounded-2xl" />
+
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <p className="text-sm text-muted-foreground">藏起来只影响你的首页。公开内容本身还在，管理员和其他人不受影响。</p>
-      <section className="space-y-2">
-        <h2 className="font-medium">公共分类</h2>
-        {(catalog.data?.categories ?? []).length === 0 ? (
-          <Empty text="没有可隐藏的公共分类。" />
-        ) : (
-          <ul className="divide-y rounded-2xl border bg-card">
-            {(catalog.data?.categories ?? []).map((category) => (
-              <li key={category.id} className="flex items-center justify-between px-3 py-2 text-sm">
-                <span className="flex items-center gap-2">
-                  <AppIcon name={category.name} icon={category.icon} className="size-7 rounded-lg text-sm" />
-                  {category.name}
-                </span>
-                <Switch
-                  checked={!hiddenCategories.has(category.id)}
-                  onCheckedChange={(checked) => void toggle('category', category.id, !checked)}
-                  aria-label={`${hiddenCategories.has(category.id) ? '显示' : '隐藏'} ${category.name}`}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section className="space-y-2">
-        <h2 className="font-medium">公共标签</h2>
-        <ul className="divide-y rounded-2xl border bg-card">
-          {(catalog.data?.tags ?? []).map((tag) => (
-            <li key={tag.id} className="flex items-center justify-between px-3 py-2 text-sm">
-              <span className="flex items-center gap-2">
-                <AppIcon name={tag.name} icon={tag.icon || 'favicon'} url={tag.url} className="size-7 rounded-lg text-sm" />
-                {tag.name}
-              </span>
-              <Switch
-                checked={!hiddenTags.has(tag.id)}
-                onCheckedChange={(checked) => void toggle('tag', tag.id, !checked)}
-                aria-label={`${hiddenTags.has(tag.id) ? '显示' : '隐藏'} ${tag.name}`}
-              />
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">设置哪些公共分类和快捷标签显示在你的首页。</p>
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <VisibilityGroup
+          title="公共分类"
+          rows={catalog.data.categories}
+          hiddenIds={hidden.data.categories}
+          pending={visibility.isPending}
+          onChange={(target, hide) => visibility.mutate({ kind: 'category', target, hide })}
+        />
+        <VisibilityGroup
+          title="公共标签"
+          rows={catalog.data.tags}
+          hiddenIds={hidden.data.tags}
+          pending={visibility.isPending}
+          onChange={(target, hide) => visibility.mutate({ kind: 'tag', target, hide })}
+        />
+      </div>
+    </div>
+  )
+}
+
+function VisibilityGroup({ title, rows, hiddenIds, pending, onChange }: {
+  title: string
+  rows: { id: number; name: string; icon: string; url?: string }[]
+  hiddenIds: number[]
+  pending: boolean
+  onChange: (target: number | 'all', hide: boolean) => void
+}) {
+  const hidden = new Set(hiddenIds)
+  const hiddenCount = rows.filter((row) => hidden.has(row.id)).length
+
+  return (
+    <section className="interior-panel">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5">
+        <div>
+          <h2 className="font-semibold">{title}</h2>
+          <p className="text-xs text-muted-foreground" aria-live="polite">已隐藏 {hiddenCount} / {rows.length}</p>
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${title}批量操作`}>
+          <Button variant="outline" size="sm" disabled={pending || hiddenCount === rows.length} onClick={() => onChange('all', true)}>全选隐藏</Button>
+          <Button variant="outline" size="sm" disabled={pending || hiddenCount === 0} onClick={() => onChange('all', false)}>全部显示</Button>
+        </div>
+      </div>
+      {rows.length === 0 ? <p className="px-4 py-5 text-sm text-muted-foreground">暂无{title}。</p> : (
+        <ul className="visibility-list" aria-busy={pending}>
+          {rows.map((row) => (
+            <li key={row.id} className="flex min-w-0 items-center gap-2.5 px-3 py-2">
+              <AppIcon name={row.name} icon={row.icon} url={row.url} className="size-7 rounded-md text-sm" />
+              <label htmlFor={`visibility-${title}-${row.id}`} className="min-w-0 flex-1 cursor-pointer break-words text-sm">{row.name}</label>
+              <Switch id={`visibility-${title}-${row.id}`} aria-label={`在首页显示 ${row.name}`} checked={!hidden.has(row.id)} disabled={pending} onCheckedChange={(visible) => onChange(row.id, !visible)} />
             </li>
           ))}
         </ul>
-      </section>
-    </div>
+      )}
+    </section>
   )
 }
 
@@ -953,7 +936,7 @@ function SessionsSection() {
   const others = (sessions.data ?? []).filter((session) => !session.current)
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="max-w-3xl space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="font-medium">登录设备</h2>

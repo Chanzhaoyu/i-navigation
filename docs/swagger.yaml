@@ -1644,7 +1644,7 @@ paths:
       consumes:
       - application/json
       parameters:
-      - description: 类型和 ID
+      - description: 类型和单项 ID，或 all=true 操作整个分组
         in: body
         name: body
         required: true
@@ -1679,7 +1679,7 @@ paths:
       consumes:
       - application/json
       parameters:
-      - description: 类型和 ID
+      - description: 类型和单项 ID，或 all=true 操作整个分组
         in: body
         name: body
         required: true

@@ -16,9 +16,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { api, clearToken, getToken } from '@/lib/api'
 import { queryClient, queryKeys } from '@/lib/query'
-import { requestWidgetSettings } from '@/lib/widget-settings'
 
-export function UserMenu() {
+export function UserMenu({ prominent = false }: { prominent?: boolean }) {
   const navigate = useNavigate()
   const branding = useBranding()
   const loggedIn = !!getToken()
@@ -26,7 +25,7 @@ export function UserMenu() {
 
   if (!loggedIn) {
     return (
-      <Button variant="outline" size="sm" asChild>
+      <Button variant={prominent ? 'default' : 'outline'} size="sm" className={prominent ? 'ms-1 rounded-full bg-foreground px-3.5 text-background hover:bg-foreground/85' : undefined} asChild>
         <Link to="/admin/login">登录</Link>
       </Button>
     )
@@ -42,11 +41,6 @@ export function UserMenu() {
       queryClient.clear()
       await navigate({ to: '/admin/login' })
     }
-  }
-
-  async function openWidgets() {
-    await navigate({ to: '/' })
-    requestWidgetSettings()
   }
 
   const name = me.data?.username ?? '…'
@@ -74,9 +68,6 @@ export function UserMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link to="/me">我的</Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void openWidgets()}>
-          首页组件
         </DropdownMenuItem>
         {me.data?.role === 'admin' && (
           <DropdownMenuItem asChild>

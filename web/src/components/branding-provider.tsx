@@ -1,3 +1,4 @@
+import { Compass } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 
@@ -54,10 +55,12 @@ export function useBranding() {
 
 export function BrandLogo({
   className,
+  compassFallback = false,
   iconClassName,
   textClassName,
 }: {
   className?: string
+  compassFallback?: boolean
   iconClassName?: string
   textClassName?: string
 }) {
@@ -66,6 +69,8 @@ export function BrandLogo({
     <span className={className ?? 'flex min-w-0 items-center gap-2'}>
       {icon ? (
         <AppIcon name={name} icon={icon} className={iconClassName ?? 'size-8 rounded-lg text-base'} />
+      ) : compassFallback ? (
+        <span className="workspace-brand-mark"><Compass aria-hidden /></span>
       ) : null}
       <span className={textClassName ?? 'truncate font-heading text-xl tracking-tight'}>{name}</span>
     </span>

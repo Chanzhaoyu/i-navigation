@@ -12,7 +12,7 @@ export function CalculatorTool() {
 
   return (
     <div className="grid max-w-md gap-3">
-      <Input value={expression} onChange={(event) => setExpression(event.target.value)} />
+      <Input aria-label="算式" className="font-mono" value={expression} onChange={(event) => setExpression(event.target.value)} />
       <Button
         type="button"
         onClick={() => {
@@ -26,7 +26,7 @@ export function CalculatorTool() {
       >
         计算
       </Button>
-      {error ? <p className="text-sm text-destructive">{error}</p> : <p className="font-heading text-3xl">{result}</p>}
+      {error ? <p className="text-sm text-destructive">{error}</p> : <output className="wrap-anywhere font-mono text-3xl tabular-nums">{result}</output>}
     </div>
   )
 }

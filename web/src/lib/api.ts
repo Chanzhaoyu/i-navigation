@@ -414,16 +414,10 @@ export const api = {
   catalog() {
     return request<{ categories: Category[]; tags: Tag[] }>('/api/me/catalog')
   },
-  hide(kind: 'category' | 'tag', itemId: number) {
+  setHidden(kind: 'category' | 'tag', target: number | 'all', hidden: boolean) {
     return request<{ ok: boolean }>('/api/me/hidden', {
-      method: 'POST',
-      body: JSON.stringify({ kind, itemId }),
-    })
-  },
-  unhide(kind: 'category' | 'tag', itemId: number) {
-    return request<{ ok: boolean }>('/api/me/hidden', {
-      method: 'DELETE',
-      body: JSON.stringify({ kind, itemId }),
+      method: hidden ? 'POST' : 'DELETE',
+      body: JSON.stringify(target === 'all' ? { kind, all: true } : { kind, itemId: target }),
     })
   },
   calendar(year: number) {

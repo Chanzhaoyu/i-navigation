@@ -93,6 +93,29 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 		t.Fatalf("hidden view %#v", hidden)
 	}
 
+	for _, method := range []string{http.MethodPost, http.MethodDelete} {
+		do(t, engine, method, "/api/me/hidden", user.Token, `{"kind":"category","all":true}`)
+		do(t, engine, method, "/api/me/hidden", user.Token, `{"kind":"category","all":true}`)
+		_, _, data = do(t, engine, http.MethodGet, "/api/navigation", user.Token, "")
+		mustJSON(t, data, &merged)
+		want := 1
+		if method == http.MethodDelete {
+			want = 2
+		}
+		if len(merged) != want || merged[len(merged)-1].ID != mine.ID {
+			t.Fatalf("bulk visibility %s: %#v", method, merged)
+		}
+		_, _, data = do(t, engine, http.MethodGet, "/api/navigation", "", "")
+		mustJSON(t, data, &anon)
+		if len(anon) != 1 || anon[0].ID != publicCat.ID {
+			t.Fatalf("bulk visibility affected guest: %#v", anon)
+		}
+	}
+	badBulk := request(t, engine, http.MethodPost, "/api/me/hidden", user.Token, `{"kind":"category","all":true,"itemId":1}`)
+	if badBulk.Code != http.StatusBadRequest {
+		t.Fatalf("ambiguous bulk target: %d", badBulk.Code)
+	}
+
 	do(t, engine, http.MethodPut, "/api/admin/settings/registration", admin.Token, `{"enabled":false}`)
 	closed := request(t, engine, http.MethodPost, "/api/auth/register", "", `{"username":"bea","password":"secret1"}`)
 	if closed.Code != http.StatusForbidden {
@@ -136,8 +159,13 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 	_, _, data = do(t, engine, http.MethodPut, "/api/me/preferences", user.Token, `{"preset":"rose","mode":"dark","radius":"lg","density":"compact","card":"glass","background":"solid"}`)
 	var saved serviceAppearance
 	mustJSON(t, data, &saved)
-	if saved.Preset != "rose" || saved.Mode != "dark" {
+	if saved.Preset != "rose" || saved.Mode != "dark" || saved.BannerStyle != "image" {
 		t.Fatalf("saved %#v", saved)
+	}
+	do(t, engine, http.MethodPut, "/api/me/preferences", user.Token, `{"preset":"rose","mode":"dark","bannerStyle":"tint","bannerImage":"/banners/prism.webp","bannerWeather":true}`)
+	badBanner := request(t, engine, http.MethodPut, "/api/me/preferences", user.Token, `{"bannerStyle":"image","bannerImage":"file:///image.jpg"}`)
+	if badBanner.Code != http.StatusBadRequest {
+		t.Fatalf("bad banner %d %s", badBanner.Code, badBanner.Body.String())
 	}
 	_, _, data = do(t, engine, http.MethodGet, "/api/me/preferences", user.Token, "")
 	var minePref struct {
@@ -145,7 +173,7 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 		Appearance serviceAppearance `json:"appearance"`
 	}
 	mustJSON(t, data, &minePref)
-	if !minePref.Saved || minePref.Appearance.Preset != "rose" {
+	if !minePref.Saved || minePref.Appearance.Preset != "rose" || minePref.Appearance.BannerStyle != "tint" || !minePref.Appearance.BannerWeather || minePref.Appearance.BannerImage != "/banners/prism.webp" {
 		t.Fatalf("prefs %#v", minePref)
 	}
 	do(t, engine, http.MethodPut, "/api/admin/settings/theme", admin.Token, `{"preset":"moss","mode":"system"}`)
@@ -322,6 +350,9 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 }
 
 type serviceAppearance struct {
-	Preset string `json:"preset"`
-	Mode   string `json:"mode"`
+	BannerWeather bool   `json:"bannerWeather"`
+	BannerStyle   string `json:"bannerStyle"`
+	BannerImage   string `json:"bannerImage"`
+	Preset        string `json:"preset"`
+	Mode          string `json:"mode"`
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { Solar } from 'lunar-javascript'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -16,7 +17,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Skeleton } from '@/components/ui/skeleton'
 import { api, getToken } from '@/lib/api'
 import { queryClient, queryKeys } from '@/lib/query'
 import type { CalendarEvent, FeedItem } from '@/lib/types'
@@ -56,17 +57,18 @@ export function CalendarPage() {
   const [pendingDelete, setPendingDelete] = useState<CalendarEvent | null>(null)
   const isAdmin = me.data?.role === 'admin'
 
-  const upcoming = useMemo(() => {
-    const events = data.data?.events ?? []
-    const items: { date: string; title: string; kind: string }[] = []
-    const days = new Date(cursor.year, cursor.month, 0).getDate()
-    for (let day = 1; day <= days; day++) {
-      const date = iso(cursor.year, cursor.month, day)
-      for (const event of events.filter((item) => occurs(item, cursor.year, cursor.month, day))) {
-        items.push({ date, title: event.title, kind: event.kind })
+  const agenda = useMemo(() => {
+    const { year, month } = cursor
+    const days = new Date(year, month, 0).getDate()
+    return Array.from({ length: days }, (_, index) => {
+      const day = index + 1
+      const date = iso(year, month, day)
+      return {
+        day,
+        events: (data.data?.events ?? []).filter((event) => occurs(event, year, month, day)),
+        holidays: (data.data?.items ?? []).filter((item) => item.date === date),
       }
-    }
-    return items.slice(0, 8)
+    }).filter(({ events, holidays }) => events.length || holidays.length)
   }, [data.data, cursor])
 
   function canEdit(event: CalendarEvent) {
@@ -106,91 +108,118 @@ export function CalendarPage() {
   }
 
   return (
-    <div className="min-h-svh bg-background">
+    <div className="interior min-h-svh">
       <SiteHeader />
-      <div className="mx-auto grid max-w-[100rem] gap-6 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
-        <div>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight">
-              {view === 'year' ? `${cursor.year} 年` : `${cursor.year} 年 ${cursor.month} 月`}
-            </h1>
-            <Button variant="outline" size="icon-sm" aria-label="上一页" onClick={() => shift(-1)}>
-              <ChevronLeft />
-            </Button>
-            <Button variant="outline" size="icon-sm" aria-label="下一页" onClick={() => shift(1)}>
-              <ChevronRight />
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setView('month')
-                setCursor({ year: today.getFullYear(), month: today.getMonth() + 1 })
-              }}
-            >
-              今天
-            </Button>
-            <JumpPicker
-              year={cursor.year}
-              month={cursor.month}
-              onJump={(year, month) => {
-                setCursor({ year, month })
-                setView('month')
-              }}
-            />
-            <Tabs value={view} onValueChange={(value) => setView(value as 'month' | 'year')} className="ml-auto">
-              <TabsList>
-                <TabsTrigger value="month">月</TabsTrigger>
-                <TabsTrigger value="year">年</TabsTrigger>
-              </TabsList>
-            </Tabs>
-            {isAdmin && (
-              <Button variant="outline" size="sm" onClick={() => setFeedsOpen(true)}>
-                节假日订阅
+      <main className="workspace-frame interior-main mx-auto">
+        <header className="interior-heading">
+          <div className="flex items-center gap-3">
+            <span className="interior-icon"><CalendarDays aria-hidden /></span>
+            <h1>日历</h1>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {isAdmin && <Button variant="outline" onClick={() => setFeedsOpen(true)}>节假日订阅</Button>}
+            {loggedIn && (
+              <Button onClick={() => openCreate(cursor.year, cursor.month, cursor.year === today.getFullYear() && cursor.month === today.getMonth() + 1 ? today.getDate() : 1)}>
+                <Plus aria-hidden />新建日程
               </Button>
             )}
           </div>
-          {view === 'month' ? (
-            <MonthGrid
-              year={cursor.year}
-              month={cursor.month}
-              events={data.data?.events ?? []}
-              items={data.data?.items ?? []}
-              canCreate={loggedIn}
-              canEdit={canEdit}
-              onCreate={openCreate}
-              onEdit={openEdit}
-              onDelete={setPendingDelete}
-            />
-          ) : (
-            <YearGrid
-              year={cursor.year}
-              events={data.data?.events ?? []}
-              items={data.data?.items ?? []}
-              onOpen={(month) => {
-                setCursor({ year: cursor.year, month })
-                setView('month')
-              }}
-            />
+        </header>
+        {data.isError && (
+          <div className="interior-panel mb-4 flex flex-wrap items-center gap-3 p-4" role="alert">
+            <p>日历数据暂时无法加载。</p>
+            <Button variant="outline" size="sm" onClick={() => void data.refetch()}>重试</Button>
+          </div>
+        )}
+        <div className={cn('calendar-layout', view === 'year' && 'calendar-layout-year')}>
+          <section className="interior-panel calendar-panel min-w-0 p-3 sm:p-5" aria-labelledby="calendar-period">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <h2 id="calendar-period" className="calendar-period me-1 text-lg font-semibold tracking-tight">
+                {view === 'year' ? `${cursor.year} 年` : `${cursor.year} 年 ${cursor.month} 月`}
+              </h2>
+              <Button variant="outline" size="icon-sm" aria-label={view === 'month' ? '上个月' : '上一年'} onClick={() => shift(-1)}>
+                <ChevronLeft />
+              </Button>
+              <Button variant="outline" size="icon-sm" aria-label={view === 'month' ? '下个月' : '下一年'} onClick={() => shift(1)}>
+                <ChevronRight />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setView('month')
+                  setCursor({ year: today.getFullYear(), month: today.getMonth() + 1 })
+                }}
+              >
+                今天
+              </Button>
+              <JumpPicker
+                year={cursor.year}
+                month={cursor.month}
+                onJump={(year, month) => {
+                  setCursor({ year, month })
+                  setView('month')
+                }}
+              />
+              <div className="ms-auto flex rounded-full bg-muted p-0.5" role="group" aria-label="日历视图">
+                <Button variant={view === 'month' ? 'secondary' : 'ghost'} size="sm" className="rounded-full aria-pressed:bg-card aria-pressed:shadow-sm" aria-pressed={view === 'month'} onClick={() => setView('month')}>月</Button>
+                <Button variant={view === 'year' ? 'secondary' : 'ghost'} size="sm" className="rounded-full aria-pressed:bg-card aria-pressed:shadow-sm" aria-pressed={view === 'year'} onClick={() => setView('year')}>年</Button>
+              </div>
+            </div>
+            {view === 'month' ? (
+              <MonthGrid
+                year={cursor.year}
+                month={cursor.month}
+                events={data.data?.events ?? []}
+                items={data.data?.items ?? []}
+                today={today}
+                canCreate={loggedIn}
+                canEdit={canEdit}
+                onCreate={openCreate}
+                onEdit={openEdit}
+                onDelete={setPendingDelete}
+              />
+            ) : (
+              <YearGrid
+                year={cursor.year}
+                events={data.data?.events ?? []}
+                items={data.data?.items ?? []}
+                onOpen={(month) => {
+                  setCursor({ year: cursor.year, month })
+                  setView('month')
+                }}
+              />
+            )}
+          </section>
+          {view === 'month' && (
+            <aside className="interior-panel self-start p-4" aria-labelledby="agenda-heading">
+              <h2 id="agenda-heading" className="font-semibold">{cursor.month} 月日程</h2>
+              {data.isLoading ? <Skeleton className="mt-3 h-20" /> : data.isError ? null : agenda.length === 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">本月没有日程。</p>
+              ) : (
+                <ul className="mt-2 divide-y">
+                  {agenda.map(({ day, events, holidays }) => (
+                    <li key={day} className="grid grid-cols-[3rem_minmax(0,1fr)] gap-2 py-3 text-sm">
+                      <span className="font-semibold tabular-nums">{day} 日</span>
+                      <ul className="grid gap-1.5">
+                        {holidays.map((item) => <li key={item.id} className="break-words text-primary">{item.title}</li>)}
+                        {events.map((event) => (
+                          <li key={event.id} className="break-words">
+                            {canEdit(event) ? (
+                              <button type="button" className="text-start hover:text-primary hover:underline" onClick={() => openEdit(event)}>{event.title}</button>
+                            ) : event.title}
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!loggedIn && <Button className="mt-3" variant="outline" size="sm" asChild><Link to="/admin/login" search={{ redirect: '/calendar' }}>登录后添加日程</Link></Button>}
+            </aside>
           )}
         </div>
-        <aside className="rounded-xl border bg-card p-3">
-          <h2 className="text-sm font-semibold">这个月</h2>
-          {upcoming.length === 0 ? (
-            <p className="mt-2 text-sm text-muted-foreground">没有记下的事。</p>
-          ) : (
-            <ul className="mt-2 space-y-2 text-sm">
-              {upcoming.map((item, index) => (
-                <li key={`${item.date}-${item.title}-${index}`} className="flex gap-2">
-                  <span className="w-12 shrink-0 text-xs text-muted-foreground">{item.date.slice(5)}</span>
-                  <span className="min-w-0 truncate">{item.title}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {!loggedIn && <p className="mt-3 text-xs text-muted-foreground">登录后可以记自己的日程。</p>}
-        </aside>
-      </div>
+      </main>
       {editor && (
         <EventEditorDialog
           key={`${editor.event?.id ?? 'new'}-${editor.date ?? ''}`}
@@ -217,6 +246,7 @@ function MonthGrid({
   month,
   events,
   items,
+  today,
   canCreate,
   canEdit,
   onCreate,
@@ -227,6 +257,7 @@ function MonthGrid({
   month: number
   events: CalendarEvent[]
   items: FeedItem[]
+  today: Date
   canCreate: boolean
   canEdit: (event: CalendarEvent) => boolean
   onCreate: (year: number, month: number, day: number) => void
@@ -236,7 +267,11 @@ function MonthGrid({
   const first = new Date(year, month - 1, 1)
   const days = new Date(year, month, 0).getDate()
   const lead = (first.getDay() + 6) % 7
-  const cells = [...Array.from({ length: lead }, () => null), ...Array.from({ length: days }, (_, index) => index + 1)]
+  const cellCount = Math.ceil((lead + days) / 7) * 7
+  const cells = Array.from({ length: cellCount }, (_, index) => {
+    const day = index - lead + 1
+    return day > 0 && day <= days ? day : null
+  })
   return (
     <div>
       <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground">
@@ -253,6 +288,7 @@ function MonthGrid({
             month={month}
             events={events}
             items={items}
+            today={today}
             canCreate={canCreate}
             canEdit={canEdit}
             onCreate={onCreate}
@@ -271,6 +307,7 @@ function DayCell({
   month,
   events,
   items,
+  today,
   canCreate,
   canEdit,
   onCreate,
@@ -282,22 +319,24 @@ function DayCell({
   month: number
   events: CalendarEvent[]
   items: FeedItem[]
+  today: Date
   canCreate: boolean
   canEdit: (event: CalendarEvent) => boolean
   onCreate: (year: number, month: number, day: number) => void
   onEdit: (event: CalendarEvent) => void
   onDelete: (event: CalendarEvent) => void
 }) {
-  if (!day) return <div className="min-h-24 rounded-lg bg-muted/40" />
+  if (!day) return <div className="calendar-day calendar-empty" />
   const lunar = lunarOf(year, month, day)
   const date = iso(year, month, day)
+  const isToday = today.getFullYear() === year && today.getMonth() + 1 === month && today.getDate() === day
   const marks = items.filter((item) => item.date === date)
   const off = marks.some((item) => item.isOff === true)
   const work = marks.some((item) => item.isOff === false)
   const mine = events.filter((event) => occurs(event, year, month, day))
   return (
     <div
-      className={cn('min-h-24 rounded-lg border bg-card p-1.5 text-left', canCreate && 'cursor-pointer hover:border-primary/40')}
+      className={cn('calendar-day min-w-0', isToday && 'calendar-today', canCreate && 'cursor-pointer hover:border-primary/40')}
       onClick={(click) => {
         if (!canCreate) return
         // Radix ContextMenu 通过 Portal 渲染，React 事件仍会沿组件树冒泡到这里。
@@ -317,11 +356,11 @@ function DayCell({
         }}
       >
         <span className="flex items-start justify-between gap-1">
-          <span className="text-sm font-medium">{day}</span>
+          <span className="calendar-date-number text-sm font-medium" aria-current={isToday ? 'date' : undefined}>{day}</span>
           {off && <span className="rounded bg-primary px-1 text-[10px] text-primary-foreground">休</span>}
           {work && !off && <span className="rounded bg-destructive px-1 text-[10px] text-white">班</span>}
         </span>
-        <span className="block text-[10px] text-muted-foreground">{lunar.getDayInChinese()}</span>
+        <span className="block truncate text-[10px] text-muted-foreground">{lunar.getDayInChinese()}</span>
       </button>
       <div className="mt-1 space-y-0.5">
         {marks.slice(0, 1).map((item) => (
@@ -378,10 +417,11 @@ function YearGrid({
   onOpen: (month: number) => void
 }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="calendar-year-grid grid gap-2.5 sm:gap-3">
       {Array.from({ length: 12 }, (_, index) => {
         const month = index + 1
         const days = new Date(year, month, 0).getDate()
+        const lead = (new Date(year, month - 1, 1).getDay() + 6) % 7
         const count =
           events.filter((event) => {
             for (let day = 1; day <= days; day++) if (occurs(event, year, month, day)) return true
@@ -392,13 +432,14 @@ function YearGrid({
             key={month}
             type="button"
             onClick={() => onOpen(month)}
-            className="rounded-xl border bg-card p-3 text-left hover:border-primary/40"
+            className="min-w-0 rounded-xl border bg-card p-2.5 text-start hover:border-primary/40 sm:p-3"
           >
             <div className="flex items-center justify-between">
               <span className="font-medium">{month} 月</span>
               <span className="text-xs text-muted-foreground">{count} 项</span>
             </div>
-            <div className="mt-2 grid grid-cols-7 gap-0.5 text-[10px] text-muted-foreground">
+            <div className="mt-2 grid grid-cols-7 gap-0.5 text-center text-[10px] tabular-nums text-muted-foreground">
+              {Array.from({ length: lead }, (_, index) => <span key={`blank-${index}`} aria-hidden />)}
               {Array.from({ length: days }, (_, day) => (
                 <span key={day} className={count > 0 && occursAny(events, items, year, month, day + 1) ? 'text-primary' : ''}>
                   {day + 1}

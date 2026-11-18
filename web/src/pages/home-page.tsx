@@ -1,15 +1,16 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowDown, FolderOpen, Star } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDownWideNarrow, CalendarDays, FolderClosed, PanelsTopLeft, Star } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 
 import { CommandPalette } from '@/components/command-palette'
 import { CountdownStrip } from '@/components/countdown-strip'
 import { Field } from '@/components/field'
-import { HomeWidgets } from '@/components/home-widgets'
+import { BannerWeather } from '@/components/banner-weather'
 import { LinkCard } from '@/components/link-card'
 import { AppIcon } from '@/components/site-icon'
 import { SiteHeader } from '@/components/site-header'
 import { TagStrip } from '@/components/tag-strip'
+import { useTheme } from '@/components/theme-provider'
 import { ToolsDialog } from '@/components/tools-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -43,6 +44,7 @@ function todayLabel() {
 
 export function HomePage() {
   const palette = useCommandPalette()
+  const { appearance: { bannerStyle, bannerImage, bannerWeather } } = useTheme()
   const [toolsOpen, setToolsOpen] = useState(false)
   const loggedIn = !!getToken()
   const tags = useQuery({ queryKey: queryKeys.tags(loggedIn), queryFn: api.tags })
@@ -205,7 +207,7 @@ export function HomePage() {
   return (
     <div className="workspace relative min-h-svh">
       <div ref={stackRef} className="sticky top-0 z-40">
-        <SiteHeader workspace onSearch={() => palette.setOpen(true)} onTools={() => setToolsOpen(true)} />
+        <SiteHeader onSearch={() => palette.setOpen(true)} onTools={() => setToolsOpen(true)} />
         {ordered.length > 0 && (
           <nav ref={mobileNavRef} aria-label="项目分类" className="workspace-mobile-nav flex gap-1.5 overflow-x-auto px-4 py-2 md:hidden">
             {ordered.map((category) => (
@@ -217,7 +219,7 @@ export function HomePage() {
                 onClick={() => jumpTo(category.id)}
                 className="workspace-category-chip inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs"
               >
-                <AppIcon name={category.name} icon={category.icon} className="size-4 rounded p-0" />
+                {category.icon && <AppIcon name={category.name} icon={category.icon} className="size-4 rounded p-0" />}
                 {category.name}
               </button>
             ))}
@@ -225,18 +227,39 @@ export function HomePage() {
         )}
       </div>
 
+      <div className="workspace-frame mx-auto">
+        {bannerStyle === 'off' ? (
+          tags.data?.length ? <div className="workspace-quick-access"><TagStrip tags={tags.data} /></div> : null
+        ) : (
+          <section
+            className="workspace-hero"
+            data-style={bannerStyle}
+            style={bannerImage ? { '--banner-image': `url(${JSON.stringify(bannerImage)})` } as CSSProperties : undefined}
+            aria-label="今日概览"
+          >
+            <div className="min-w-0">
+              <div className="workspace-date">
+                <CalendarDays aria-hidden className="size-4" />
+                <span>{today}</span>
+                {todayLunar && <span className="workspace-lunar">{todayLunar}</span>}
+              </div>
+              <h1>{greeting(me.data?.displayName || me.data?.username)}</h1>
+              {quoteLine && <p className="workspace-quote">{quoteLine}</p>}
+            </div>
+            {(tags.data?.length || (loggedIn && bannerWeather)) ? (
+              <div className="workspace-hero-actions">
+                {loggedIn && bannerWeather && <BannerWeather />}
+                <TagStrip tags={tags.data ?? []} />
+              </div>
+            ) : null}
+          </section>
+        )}
+      </div>
+
       <div className="workspace-frame workspace-layout mx-auto grid">
-        <aside className="hidden min-w-0 border-e md:block">
-          <nav ref={sidebarRef} className="workspace-side sticky overflow-y-auto pe-3" style={{ top: offset, maxHeight: `calc(100dvh - ${offset}px)` }} aria-label="工作台目录">
-            <p className="workspace-side-label">工作台</p>
-            <button type="button" className="workspace-side-item" onClick={() => {
-              selectScope('all')
-              directoryRef.current?.scrollIntoView({ behavior: 'instant' })
-            }}>
-              <FolderOpen className="workspace-side-symbol" aria-hidden />
-              <span>链接目录</span>
-              <span className="workspace-count ms-auto">{categories.length}</span>
-            </button>
+        <aside className="hidden min-w-0 md:block">
+          <nav ref={sidebarRef} className="workspace-side sticky overflow-y-auto" style={{ top: offset + 12, maxHeight: `calc(100dvh - ${offset + 24}px)` }} aria-label="工作台目录">
+            <div className="workspace-side-heading"><PanelsTopLeft aria-hidden className="size-4" />项目分类</div>
             {loggedIn && (
               <button type="button" className="workspace-side-item" aria-pressed={scope === 'saved'} onClick={() => selectScope(scope === 'saved' ? 'all' : 'saved')}>
                 <Star className="workspace-side-symbol" aria-hidden />
@@ -244,7 +267,7 @@ export function HomePage() {
                 <span className="workspace-count ms-auto">{favoriteIds.size}</span>
               </button>
             )}
-            <div className="mt-5 grid gap-4 border-t pt-3">
+            <div className="grid gap-3">
               {loggedIn && <SideGroup label="个人项目" categories={mineCategories} activeId={activeCategoryId} onJump={jumpTo} />}
               <SideGroup label="公共项目" categories={publicCategories} activeId={activeCategoryId} onJump={jumpTo} />
             </div>
@@ -252,28 +275,19 @@ export function HomePage() {
         </aside>
 
         <main className="min-w-0 pb-12">
-          <div className="workspace-overview">
-            <TagStrip tags={tags.data ?? []} />
-            <div className="workspace-context">
-              <p className="workspace-date">
-                <span>{greeting(me.data?.displayName || me.data?.username)}</span>
-                <span>{today}{todayLunar ? ` · ${todayLunar}` : ''}</span>
-              </p>
-              {quoteLine && <p className="workspace-quote">{quoteLine}</p>}
-            </div>
-          </div>
           <CountdownStrip />
-          <HomeWidgets />
           <section ref={directoryRef} className="workspace-directory" style={{ scrollMarginTop: offset + 16 }} aria-labelledby="directory-heading">
             <div className="workspace-directory-heading">
               <div>
-                <h1 id="directory-heading" className="font-heading text-2xl tracking-tight">链接目录</h1>
+                {bannerStyle === 'off'
+                  ? <h1 id="directory-heading" className="workspace-title">链接目录</h1>
+                  : <h2 id="directory-heading" className="workspace-title">链接目录</h2>}
                 <p className="mt-1 text-xs tabular-nums text-muted-foreground">{ordered.length} 个分类 <span className="mx-1 opacity-60">·</span> {linkCount} 个链接</p>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="链接目录设置">
                 <Select value={sortMode} onValueChange={(value) => setSortMode(value as SortMode)}>
                   <SelectTrigger className="workspace-select" aria-label="排序">
-                    <ArrowDown className="size-3.5 shrink-0" aria-hidden />
+                    <ArrowDownWideNarrow className="size-3.5 shrink-0" aria-hidden />
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -330,8 +344,8 @@ export function HomePage() {
                   style={{ scrollMarginTop: offset + 16 }}
                   aria-labelledby={`cat-title-${category.id}`}
                 >
-                  <h2 id={`cat-title-${category.id}`} className="workspace-group-title">
-                    <AppIcon name={category.name} icon={category.icon} className="size-7 rounded-lg" />
+                  <h3 id={`cat-title-${category.id}`} className="workspace-group-title">
+                    {category.icon && <AppIcon name={category.name} icon={category.icon} className="size-6 rounded-md" />}
                     {category.name}
                     {category.ownerId != null && (
                       <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
@@ -339,7 +353,7 @@ export function HomePage() {
                       </Badge>
                     )}
                     <span className="workspace-group-count">{category.links.length}</span>
-                  </h2>
+                  </h3>
                   {category.links.length === 0 ? (
                     <p className="text-sm text-muted-foreground">这个分类还没有启用的链接。</p>
                   ) : (
@@ -479,7 +493,7 @@ function SideGroup({
             onClick={() => onJump(category.id)}
             className="workspace-side-item"
           >
-            <AppIcon name={category.name} icon={category.icon} className="size-5 rounded-md p-0" />
+            {category.icon ? <AppIcon name={category.name} icon={category.icon} className="size-5 rounded-md p-0" /> : <FolderClosed className="workspace-side-symbol" aria-hidden />}
             <span className="min-w-0 flex-1 truncate">{category.name}</span>
             <span className="workspace-count">{category.links.length}</span>
           </button>

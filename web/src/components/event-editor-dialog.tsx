@@ -33,6 +33,7 @@ type Draft = {
   title: string
   notes: string
   kind: Kind
+  repeatYearly: boolean
   allDay: boolean
   startTime: string
   endTime: string
@@ -50,19 +51,21 @@ export function EventEditorDialog({
   event,
   isAdmin,
   initialDate,
+  publicOnly = false,
   onOpenChange,
 }: {
   open: boolean
   event: CalendarEvent | null
   isAdmin: boolean
   initialDate?: string
+  publicOnly?: boolean
   onOpenChange: (open: boolean) => void
 }) {
   const [draft, setDraft] = useState<Draft>(() => (event ? draftFromEvent(event) : emptyDraft(initialDate)))
 
   const save = useMutation({
     mutationFn: async () => {
-      const yearly = draft.kind === 'birthday' || draft.calendar === 'lunar'
+      const yearly = draft.kind === 'birthday' || draft.calendar === 'lunar' || draft.repeatYearly
       const input = {
         title: draft.title,
         notes: draft.notes,
@@ -81,7 +84,7 @@ export function EventEditorDialog({
       if (event) {
         return event.ownerId == null ? api.updateAdminEvent(event.id, input) : api.updateMyEvent(event.id, input)
       }
-      return draft.isPublic ? api.createAdminEvent(input) : api.createMyEvent(input)
+      return (isAdmin && (publicOnly || draft.isPublic)) ? api.createAdminEvent(input) : api.createMyEvent(input)
     },
     onSuccess: async () => {
       toast.success('已保存')
@@ -95,13 +98,13 @@ export function EventEditorDialog({
     onError: (error: Error) => toast.error(error.message),
   })
 
-  const yearly = draft.kind === 'birthday' || draft.calendar === 'lunar'
+  const yearly = draft.kind === 'birthday' || draft.calendar === 'lunar' || draft.repeatYearly
   const maxDay = repeatDayLimit(draft.month, draft.calendar)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{event ? '编辑日程' : '新建日程'}</DialogTitle>
+          <DialogTitle>{event ? '编辑日程' : publicOnly ? '新建公开日程' : '新建日程'}</DialogTitle>
         </DialogHeader>
         <form
           className="grid gap-3"
@@ -120,7 +123,7 @@ export function EventEditorDialog({
             <Select
               value={draft.kind}
               onValueChange={(kind) =>
-                setDraft({ ...draft, kind: kind as Kind, countdown: kind === 'todo' ? draft.countdown : false })
+                setDraft({ ...draft, kind: kind as Kind, repeatYearly: kind === 'event' && draft.repeatYearly, countdown: kind === 'todo' ? draft.countdown : false })
               }
             >
               <SelectTrigger aria-label="类型">
@@ -152,6 +155,12 @@ export function EventEditorDialog({
               </SelectContent>
             </Select>
           </div>
+          {draft.kind === 'event' && draft.calendar === 'gregorian' && (
+            <label className="flex items-center justify-between gap-3 text-sm">
+              每年重复
+              <Switch checked={draft.repeatYearly} onCheckedChange={(repeatYearly) => setDraft({ ...draft, repeatYearly })} />
+            </label>
+          )}
           {yearly ? (
             <div className="grid grid-cols-2 gap-2">
               <Input
@@ -230,7 +239,7 @@ export function EventEditorDialog({
               )}
             </div>
           )}
-          {isAdmin && !event && (
+          {isAdmin && !event && !publicOnly && (
             <label className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
               公开给所有人
               <Switch
@@ -257,6 +266,7 @@ function emptyDraft(initialDate?: string): Draft {
     title: '',
     notes: '',
     kind: 'event',
+    repeatYearly: false,
     allDay: true,
     startTime: '',
     endTime: '',
@@ -276,6 +286,7 @@ function draftFromEvent(event: CalendarEvent): Draft {
     title: event.title,
     notes: event.notes,
     kind: event.kind,
+    repeatYearly: event.repeatYearly && event.kind !== 'birthday' && event.calendar === 'gregorian',
     allDay: event.allDay,
     startTime: event.startTime,
     endTime: event.endTime,

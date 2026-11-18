@@ -9,6 +9,7 @@ import {
 
 import { getToken } from '@/lib/api'
 import { safeRedirect } from '@/lib/redirect'
+import type { MeSection } from '@/pages/me-page'
 import { NotFoundPage } from '@/pages/not-found-page'
 
 const AdminLayout = lazyRouteComponent(() => import('@/pages/admin/admin-layout'), 'AdminLayout')
@@ -76,8 +77,12 @@ const changelogRoute = createRoute({
 const meRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/me',
-  beforeLoad: () => {
-    if (!getToken()) throw redirect({ to: '/admin/login' })
+  validateSearch: (search: Record<string, unknown>): { section?: MeSection } => {
+    const allowed = ['overview', 'library', 'tags', 'events', 'hidden', 'appearance', 'sessions', 'account']
+    return { section: typeof search.section === 'string' && allowed.includes(search.section) ? search.section as MeSection : undefined }
+  },
+  beforeLoad: ({ location }) => {
+    if (!getToken()) throw redirect({ to: '/admin/login', search: { redirect: location.href } })
   },
   component: MePage,
 })
@@ -85,8 +90,8 @@ const meRoute = createRoute({
 const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/admin',
-  beforeLoad: () => {
-    if (!getToken()) throw redirect({ to: '/admin/login' })
+  beforeLoad: ({ location }) => {
+    if (!getToken()) throw redirect({ to: '/admin/login', search: { redirect: location.href } })
   },
   component: AdminLayout,
 })
@@ -166,6 +171,7 @@ const routeTree = rootRoute.addChildren([
 
 export const router = createRouter({
   routeTree,
+  scrollRestoration: true,
   defaultPreload: 'intent',
   defaultNotFoundComponent: NotFoundPage,
   defaultPendingComponent: () => (

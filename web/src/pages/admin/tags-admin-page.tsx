@@ -8,6 +8,7 @@ import { ConfirmDelete } from '@/components/confirm-delete'
 import { SortableTag } from '@/components/sortable-tag'
 import { reorderById, useSortableSensors } from '@/components/sortable'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
 import { queryClient, queryKeys } from '@/lib/query'
 import type { Tag } from '@/lib/types'
@@ -34,7 +35,7 @@ export function TagsAdminPage() {
   const nameOf = (id: string | number) => rows.find((tag) => tag.id === id)?.name ?? '标签'
   const positionOf = (id: string | number) => rows.findIndex((tag) => tag.id === id) + 1
   return (
-    <div className="mx-auto max-w-3xl space-y-3">
+    <div className="max-w-3xl space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">拖动标签调整首页常用入口的顺序。</p>
         <Button
@@ -46,6 +47,16 @@ export function TagsAdminPage() {
           新建公开标签
         </Button>
       </div>
+      {tags.isLoading && <Skeleton className="h-20 rounded-xl" />}
+      {tags.isError && (
+        <div className="interior-panel flex flex-wrap items-center gap-2 p-4 text-sm" role="alert">
+          <p>暂时无法读取公开标签。</p>
+          <Button variant="outline" size="sm" onClick={() => void tags.refetch()}>重试</Button>
+        </div>
+      )}
+      {tags.isSuccess && rows.length === 0 && (
+        <p className="interior-panel p-5 text-sm text-muted-foreground">还没有公开标签。</p>
+      )}
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -65,7 +76,7 @@ export function TagsAdminPage() {
         }}
       >
         <SortableContext items={rows.map((tag) => tag.id)} strategy={verticalListSortingStrategy}>
-          <ul className="divide-y rounded-2xl border bg-card text-sm" aria-label="公开标签" aria-busy={saveOrder.isPending}>
+          <ul hidden={!rows.length} className="divide-y rounded-2xl border bg-card text-sm" aria-label="公开标签" aria-busy={saveOrder.isPending}>
             {rows.map((tag) => (
               <SortableTag
                 key={tag.id}

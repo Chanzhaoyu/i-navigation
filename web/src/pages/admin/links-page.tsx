@@ -237,10 +237,16 @@ export function LinksPage() {
   }
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
+    <div className="grid gap-4 xl:grid-cols-[12rem_minmax(0,1fr)]">
       <aside className="h-fit rounded-xl border bg-card p-2">
         <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">分类</p>
-        {categories.isLoading && <Skeleton className="h-24" />}
+        {categories.isLoading && <Skeleton className="h-12" />}
+        {categories.isError && (
+          <div className="px-2 pb-2 text-sm">
+            <p>分类暂时无法加载。</p>
+            <Button size="sm" variant="outline" className="mt-2" onClick={() => void categories.refetch()}>重试</Button>
+          </div>
+        )}
         {categories.data?.length === 0 && (
           <p className="px-2 py-3 text-sm text-muted-foreground">
             还没有分类。
@@ -249,7 +255,7 @@ export function LinksPage() {
             </Link>
           </p>
         )}
-        <div className="grid gap-1">
+        <div className="flex gap-1 overflow-x-auto p-0.5 xl:grid" role="group" aria-label="链接分类">
           {categories.data?.map((category) => (
             <button
               key={category.id}
@@ -259,8 +265,9 @@ export function LinksPage() {
                 setOrder(null)
                 setSelectedLinkIds(new Set())
               }}
+              aria-pressed={category.id === selectedCategoryId}
               className={cn(
-                'flex items-center justify-between rounded-lg px-2 py-2 text-left text-sm',
+                'flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm',
                 category.id === selectedCategoryId ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
               )}
             >
@@ -276,9 +283,9 @@ export function LinksPage() {
 
       <section className="min-w-0">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
-            {selected ? `正在排列「${selected.name}」` : '选择一个分类'}
-          </p>
+          <h2 className="min-w-0 break-words font-semibold">
+            {selected?.name ?? '分类链接'}
+          </h2>
           <Button
             disabled={categories.isLoading}
             onClick={() => {
@@ -363,10 +370,10 @@ export function LinksPage() {
               </div>
             )}
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-              <Table>
+              <Table label="当前分类的链接" className="management-table table-fixed">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-10">
+                    <TableHead scope="col" className="w-9">
                       <input
                         type="checkbox"
                         className="size-4 accent-primary"
@@ -375,11 +382,11 @@ export function LinksPage() {
                         aria-label="全选当前分类"
                       />
                     </TableHead>
-                    <TableHead className="w-10" />
-                    <TableHead>链接</TableHead>
-                    <TableHead className="hidden md:table-cell">地址</TableHead>
-                    <TableHead className="w-20">启用</TableHead>
-                    <TableHead className="w-28 text-right">操作</TableHead>
+                    <TableHead scope="col" aria-label="排序" className="w-9" />
+                    <TableHead scope="col">链接</TableHead>
+                    <TableHead scope="col" className="management-table-address w-[23%]">地址</TableHead>
+                    <TableHead scope="col" className="w-12">启用</TableHead>
+                    <TableHead scope="col" className="w-18 text-end">操作</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -388,8 +395,8 @@ export function LinksPage() {
                       <LinkRow
                         key={row.id}
                         link={row}
-                          selected={activeSelectedIds.has(row.id)}
-                          onSelect={(checked) => toggleSelected(row.id, checked)}
+                        selected={activeSelectedIds.has(row.id)}
+                        onSelect={(checked) => toggleSelected(row.id, checked)}
                         onEdit={() => {
                           setEditing(row)
                           setEditorOpen(true)
@@ -505,20 +512,21 @@ function LinkRow({
         </button>
       </TableCell>
       <TableCell className="whitespace-normal">
-        <span className="flex items-center gap-3">
-          <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-8 rounded-lg" />
+        <span className="flex items-center gap-2">
+          <span className="management-table-icon shrink-0" aria-hidden="true">
+            <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-8 rounded-lg" />
+          </span>
           <span className="min-w-0">
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate font-medium">{link.name}</span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span className="min-w-0 wrap-anywhere font-medium">{link.name}</span>
               <LinkLabel label={link.label} color={link.labelColor} />
             </span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {link.description || '没有描述'}
-            </span>
+            {link.description && <span className="block truncate text-xs text-muted-foreground">{link.description}</span>}
+            <span className="management-table-address-inline truncate text-xs text-muted-foreground">{hostnameOf(link.url)}</span>
           </span>
         </span>
       </TableCell>
-      <TableCell className="hidden max-w-48 truncate text-muted-foreground md:table-cell">
+      <TableCell className="management-table-address truncate text-muted-foreground">
         {hostnameOf(link.url)}
       </TableCell>
       <TableCell>
@@ -528,13 +536,11 @@ function LinkRow({
           aria-label={`${link.enabled ? '关闭' : '启用'} ${link.name}`}
         />
       </TableCell>
-      <TableCell className="text-right">
-        <Button variant="ghost" size="icon-sm" aria-label="编辑" onClick={onEdit}>
-          <Pencil />
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="删除" onClick={onDelete}>
-          <Trash2 />
-        </Button>
+      <TableCell>
+        <div className="flex justify-end">
+          <Button variant="ghost" size="icon-sm" aria-label={`编辑 ${link.name}`} onClick={onEdit}><Pencil /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={`删除 ${link.name}`} onClick={onDelete}><Trash2 /></Button>
+        </div>
       </TableCell>
     </TableRow>
   )

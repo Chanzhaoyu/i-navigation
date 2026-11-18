@@ -37,7 +37,6 @@ import { fillTemplate, mergedValues, missingRequired } from '@/lib/link-template
 import { queryKeys } from '@/lib/query'
 import type { PublicCategory, PublicLink } from '@/lib/types'
 import { recordVisit } from '@/lib/visits'
-import { requestWidgetSettings } from '@/lib/widget-settings'
 
 type RouteTarget =
   | '/'
@@ -134,18 +133,6 @@ export function CommandPalette({
             <Palette />
             打开外观设置
           </CommandItem>
-          {loggedIn && (
-            <CommandItem
-              value="首页组件 今日面板 widgets weather rss todo"
-              onSelect={() => run(() => {
-                requestWidgetSettings()
-                void navigate({ to: '/' })
-              })}
-            >
-              <Settings />
-              设置首页组件
-            </CommandItem>
-          )}
         </CommandGroup>
         <CommandSeparator />
         <CommandGroup heading="页面">

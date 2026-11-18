@@ -9,23 +9,28 @@ import { api } from '@/lib/api'
 import { formatChangelogTime } from '@/lib/changelog-time'
 import { renderNote } from '@/lib/note'
 import { queryKeys } from '@/lib/query'
+import type { ChangelogEntry } from '@/lib/types'
 
 export function ChangelogPage() {
   const changelog = useQuery({ queryKey: queryKeys.changelog, queryFn: api.changelog })
+  const byYear = new Map<string, ChangelogEntry[]>()
+  for (const entry of changelog.data ?? []) {
+    const date = entry.releaseAt ?? entry.publishedAt
+    const year = date ? new Date(date).getFullYear() : NaN
+    const label = Number.isNaN(year) ? '未注明日期' : String(year)
+    const group = byYear.get(label)
+    if (group) group.push(entry)
+    else byYear.set(label, [entry])
+  }
 
   return (
-    <div className="min-h-svh bg-background">
+    <div className="interior min-h-svh">
       <SiteHeader />
-      <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:py-16">
-        <header className="mb-10 flex items-start gap-4">
-          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
-            <History className="size-6" />
-          </span>
-          <div>
-            <h1 className="font-heading text-3xl tracking-tight sm:text-4xl">更新日志</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              功能改进、体验调整和重要修复都会记录在这里。
-            </p>
+      <main className="workspace-frame interior-main mx-auto">
+        <header className="interior-heading">
+          <div className="flex items-center gap-3">
+            <span className="interior-icon"><History aria-hidden /></span>
+            <h1>更新日志</h1>
           </div>
         </header>
 
@@ -54,39 +59,49 @@ export function ChangelogPage() {
           </div>
         )}
 
-        {changelog.isSuccess && changelog.data.length > 0 && (
-          <div className="relative grid gap-5 before:absolute before:inset-y-5 before:left-[1.15rem] before:w-px before:bg-border sm:pl-14 sm:before:left-[1.65rem]">
-            {changelog.data.map((entry) => {
-              const date = entry.releaseAt ?? entry.publishedAt
-              return (
-                <article
-                  key={entry.id}
-                  className="relative rounded-2xl border bg-card px-5 py-5 shadow-[0_18px_50px_-38px_rgb(0_0_0/0.45)] sm:px-6"
-                >
-                  <span className="absolute top-6 -left-[2.85rem] hidden size-[1.1rem] rounded-full border-4 border-background bg-primary sm:block" />
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge>{entry.version}</Badge>
-                    {date && (
-                      <time
-                        dateTime={date}
-                        className="text-xs text-muted-foreground"
-                      >
-                        {formatChangelogTime(date)}
-                      </time>
-                    )}
+        {byYear.size > 0 && (
+          <div className="changelog-layout">
+            {byYear.size > 1 && (
+              <nav aria-label="按年份查看更新" className="changelog-years">
+                {[...byYear.keys()].map((year) => (
+                  <a href={`#releases-${year}`} key={year}>{year}</a>
+                ))}
+              </nav>
+            )}
+            <div className="min-w-0 space-y-6">
+              {[...byYear].map(([year, entries]) => (
+                <section key={year} id={`releases-${year}`} aria-labelledby={`year-${year}`} className="changelog-year">
+                  <h2 id={`year-${year}`} className="mb-2 text-base font-semibold tracking-tight">{year}</h2>
+                  <div className="interior-panel divide-y">
+                    {entries.map((entry) => <ReleaseEntry key={entry.id} entry={entry} />)}
                   </div>
-                  <h2 className="mt-3 font-heading text-2xl tracking-tight">{entry.title}</h2>
-                  {entry.summary && <p className="mt-2 text-sm leading-6 text-muted-foreground">{entry.summary}</p>}
-                  <div
-                    className="mt-5 text-sm leading-7 [&_a]:font-medium [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_p+p]:mt-3"
-                    dangerouslySetInnerHTML={{ __html: renderNote(entry.body) }}
-                  />
-                </article>
-              )
-            })}
+                </section>
+              ))}
+            </div>
           </div>
         )}
       </main>
     </div>
+  )
+}
+
+function ReleaseEntry({ entry }: { entry: ChangelogEntry }) {
+  const date = entry.releaseAt ?? entry.publishedAt
+
+  return (
+    <article className="px-4 py-4 sm:px-6">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h3 className="min-w-0 wrap-anywhere font-semibold tracking-tight">{entry.title}</h3>
+        {entry.version !== entry.title && <Badge variant="secondary">{entry.version}</Badge>}
+      </div>
+      {date && <time dateTime={date} className="mt-1 block text-xs tabular-nums text-muted-foreground">{formatChangelogTime(date)}</time>}
+      {entry.summary && <p className="mt-2 wrap-anywhere text-sm leading-6 text-muted-foreground">{entry.summary}</p>}
+      {entry.body !== entry.title && (
+        <div
+          className="mt-2 min-w-0 wrap-anywhere text-sm leading-7 [&_a]:font-medium [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1.5 [&_code]:py-0.5 [&_p+p]:mt-3"
+          dangerouslySetInnerHTML={{ __html: renderNote(entry.body) }}
+        />
+      )}
+    </article>
   )
 }

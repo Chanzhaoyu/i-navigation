@@ -1,15 +1,18 @@
 import { Link } from '@tanstack/react-router'
 
+import { SiteHeader } from '@/components/site-header'
 import { Button } from '@/components/ui/button'
 
 export function NotFoundPage() {
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center gap-4 px-4 text-center">
-      <p className="font-heading text-5xl">404</p>
-      <p className="text-muted-foreground">这个地址不在拾贰里。</p>
-      <Button asChild>
-        <Link to="/">回首页</Link>
-      </Button>
+    <div className="interior min-h-svh">
+      <SiteHeader />
+      <main className="workspace-frame interior-main mx-auto">
+        <div className="interior-panel mx-auto grid max-w-lg justify-items-center gap-4 px-4 py-12 text-center">
+          <h1 className="workspace-title">找不到这个页面</h1>
+          <Button asChild><Link to="/">回首页</Link></Button>
+        </div>
+      </main>
     </div>
   )
 }

@@ -13,23 +13,24 @@ export function ToolsDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   const pinned = pins.map((id) => findTool(id)).filter((tool) => tool != null)
   const list = pinned.length > 0 ? pinned : tools.slice(0, 4)
   const [current, setCurrent] = useState(list[0]?.id ?? tools[0]!.id)
-  const tool = findTool(current) ?? list[0] ?? tools[0]!
+  const tool = list.find((item) => item.id === current) ?? list[0] ?? tools[0]!
   const Icon = tool.icon
   const Panel = tool.component
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(640px,85vh)] flex-col gap-0 overflow-hidden bg-card p-0 sm:max-w-4xl">
-        <DialogHeader className="border-b px-4 py-3">
+      <DialogContent className="flex h-[min(40rem,85dvh)] flex-col gap-0 overflow-hidden bg-card p-0 sm:max-w-4xl">
+        <DialogHeader className="shrink-0 border-b py-3 ps-4 pe-10">
           <DialogTitle>应用</DialogTitle>
-          <DialogDescription>钉住的工具会出现在这里。更多工具去应用中心。</DialogDescription>
+          <DialogDescription>固定的应用会出现在这里。</DialogDescription>
         </DialogHeader>
-        <div className="grid min-h-0 flex-1 md:grid-cols-[200px_minmax(0,1fr)]">
-          <aside className="flex gap-1 overflow-x-auto border-b p-2 md:flex-col md:overflow-y-auto md:border-r md:border-b-0">
+        <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[12rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
+          <aside className="flex min-h-0 min-w-0 gap-1 overflow-auto border-b p-2 md:flex-col md:border-r md:border-b-0">
             {list.map((item) => (
               <button
                 key={item.id}
                 type="button"
+                aria-pressed={item.id === tool.id}
                 onClick={() => setCurrent(item.id)}
                 className={cn(
                   'flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm',
@@ -46,7 +47,7 @@ export function ToolsDialog({ open, onOpenChange }: { open: boolean; onOpenChang
               </Link>
             </Button>
           </aside>
-          <div className="min-h-0 overflow-y-auto p-4">
+          <div className="min-h-0 min-w-0 overflow-auto p-4">
             <div className="mb-3 flex items-center gap-2">
               <Icon className="size-4" />
               <h2 className="font-medium">{tool.name}</h2>

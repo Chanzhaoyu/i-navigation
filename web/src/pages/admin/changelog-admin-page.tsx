@@ -54,7 +54,7 @@ export function ChangelogAdminPage() {
   })
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="max-w-5xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm text-muted-foreground">先保存草稿，确认内容后再发布到公开更新页。</p>

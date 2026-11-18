@@ -1,13 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { ArrowRightLeft, CalendarDays, FolderTree, History, Link2, Menu, Settings, Tags } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowRightLeft, CalendarDays, FolderTree, History, Link2, Settings, Tags } from 'lucide-react'
+import { useEffect } from 'react'
 
-import { ThemeToggle } from '@/components/theme-toggle'
-import { UserMenu } from '@/components/user-menu'
-import { BrandLogo } from '@/components/branding-provider'
+import { ManagementLayout } from '@/components/management-layout'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
 import { queryKeys } from '@/lib/query'
 
@@ -21,83 +19,36 @@ const items = [
   { to: '/admin/settings', label: '用户与设置', icon: Settings },
 ] as const
 
-function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
-  return (
-    <nav className="grid gap-1 px-3">
-      {items.map((item) => (
-        <Link
-          key={item.to}
-          to={item.to}
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-sidebar-accent-foreground"
-        >
-          <item.icon className="size-4" />
-          {item.label}
-        </Link>
-      ))}
-      <Link
-        to="/"
-        onClick={onNavigate}
-        className="mt-4 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-      >
-        返回首页
-      </Link>
-    </nav>
-  )
-}
-
 export function AdminLayout() {
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
-  const [menuOpen, setMenuOpen] = useState(false)
   const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me })
   useEffect(() => {
     if (me.data && me.data.role !== 'admin') {
-      void navigate({ to: '/me' })
+      void navigate({ to: '/me', replace: true })
     }
   }, [me.data, navigate])
   const title =
     items.find((item) => pathname.startsWith(item.to))?.label ?? '管理'
 
   return (
-    <div className="flex min-h-svh bg-background">
-      <aside className="hidden w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
-        <Link to="/" aria-label="返回首页" className="flex h-16 min-w-0 items-center px-5">
-          <BrandLogo textClassName="truncate font-heading text-2xl tracking-tight" />
-        </Link>
-        <AdminNav />
-        <p className="mt-auto px-5 py-4 text-xs text-muted-foreground">本地导航</p>
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 items-center gap-2 border-b px-3 md:px-6">
-          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="md:hidden" aria-label="打开菜单">
-                <Menu />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="bg-sidebar p-0">
-              <SheetHeader className="px-5 pt-5">
-              <SheetTitle asChild>
-                <BrandLogo textClassName="truncate font-heading text-2xl tracking-tight" />
-              </SheetTitle>
-              </SheetHeader>
-              <AdminNav onNavigate={() => setMenuOpen(false)} />
-            </SheetContent>
-          </Sheet>
-          <h1 className="font-heading text-2xl">{title}</h1>
-          <div className="ml-auto flex items-center gap-2">
-            <span className="hidden text-sm text-muted-foreground sm:inline">
-              {me.data?.displayName || me.data?.username}
-            </span>
-            <ThemeToggle />
-            <UserMenu />
-          </div>
-        </header>
-        <main className="flex-1 p-4 md:p-6">
-          <Outlet />
-        </main>
-      </div>
-    </div>
+    <ManagementLayout
+      label="管理后台"
+      title={title}
+      navigation={items.map(({ to, label, icon: Icon }) => (
+        <Link key={to} to={to}><Icon aria-hidden />{label}</Link>
+      ))}
+    >
+      {me.isError ? (
+        <div className="interior-panel p-5" role="alert">
+          <p>暂时无法读取账号权限。</p>
+          <Button variant="outline" className="mt-3" onClick={() => void me.refetch()}>重试</Button>
+        </div>
+      ) : me.data?.role === 'admin' ? (
+        <Outlet />
+      ) : (
+        <Skeleton className="h-40 rounded-2xl" />
+      )}
+    </ManagementLayout>
   )
 }

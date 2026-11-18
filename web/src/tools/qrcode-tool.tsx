@@ -11,7 +11,7 @@ export function QrCodeTool() {
 
   return (
     <div className="grid gap-3">
-      <Textarea rows={4} value={text} onChange={(event) => setText(event.target.value)} />
+      <Textarea rows={4} aria-label="二维码内容" value={text} onChange={(event) => setText(event.target.value)} />
       <Button
         type="button"
         onClick={() => {
@@ -26,7 +26,7 @@ export function QrCodeTool() {
         生成二维码
       </Button>
       {error && <p className="text-sm text-destructive">{error}</p>}
-      {image && <img src={image} alt="二维码" className="h-56 w-56 rounded-xl border bg-white p-2" />}
+      {image && <img src={image} alt="二维码" className="aspect-square h-auto w-56 max-w-full rounded-xl border bg-white p-2" />}
     </div>
   )
 }

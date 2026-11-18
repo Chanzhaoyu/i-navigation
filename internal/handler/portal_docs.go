@@ -464,7 +464,7 @@ func swaggerCatalogDoc() {}
 //	@Security		BearerAuth
 //	@Accept			json
 //	@Produce		json
-//	@Param			body	body		object	true	"类型和 ID"
+//	@Param			body	body		object	true	"类型和单项 ID，或 all=true 操作整个分组"
 //	@Success		200		{object}	response.Envelope
 //	@Router			/api/me/hidden [post]
 func swaggerHideDoc() {}
@@ -476,7 +476,7 @@ func swaggerHideDoc() {}
 //	@Security		BearerAuth
 //	@Accept			json
 //	@Produce		json
-//	@Param			body	body		object	true	"类型和 ID"
+//	@Param			body	body		object	true	"类型和单项 ID，或 all=true 操作整个分组"
 //	@Success		200		{object}	response.Envelope
 //	@Router			/api/me/hidden [delete]
 func swaggerUnhideDoc() {}

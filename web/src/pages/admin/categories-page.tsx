@@ -136,7 +136,7 @@ export function CategoriesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="max-w-5xl">
       <div className="mb-4 flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">拖动手柄调整首页上的分类顺序。</p>
         <Button
@@ -168,14 +168,14 @@ export function CategoriesPage() {
       {rows.length > 0 && (
         <div className="rounded-xl border bg-card">
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-            <Table>
+            <Table label="公开分类" className="management-table table-fixed">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-10" />
-                  <TableHead>分类</TableHead>
-                  <TableHead className="w-24">链接</TableHead>
-                  <TableHead className="w-24">启用</TableHead>
-                  <TableHead className="w-28 text-right">操作</TableHead>
+                  <TableHead scope="col" aria-label="排序" className="w-9" />
+                  <TableHead scope="col">分类</TableHead>
+                  <TableHead scope="col" className="w-12">链接</TableHead>
+                  <TableHead scope="col" className="w-12">启用</TableHead>
+                  <TableHead scope="col" className="w-18 text-end">操作</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -264,10 +264,12 @@ function CategoryRow({
           <GripVertical className="size-4" />
         </button>
       </TableCell>
-      <TableCell>
-        <span className="inline-flex items-center gap-2">
-          <AppIcon name={category.name} icon={category.icon} className="size-7 rounded-lg text-sm" />
-          {category.name}
+      <TableCell className="whitespace-normal">
+        <span className="flex items-center gap-2">
+          <span className="management-table-icon shrink-0" aria-hidden="true">
+            <AppIcon name={category.name} icon={category.icon} className="size-7 rounded-lg text-sm" />
+          </span>
+          <span className="min-w-0 wrap-anywhere font-medium">{category.name}</span>
         </span>
       </TableCell>
       <TableCell>{category.linkCount}</TableCell>
@@ -278,13 +280,11 @@ function CategoryRow({
           aria-label={`${category.enabled ? '关闭' : '启用'} ${category.name}`}
         />
       </TableCell>
-      <TableCell className="text-right">
-        <Button variant="ghost" size="icon-sm" aria-label="编辑" onClick={onEdit}>
-          <Pencil />
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="删除" onClick={onDelete}>
-          <Trash2 />
-        </Button>
+      <TableCell>
+        <div className="flex justify-end">
+          <Button variant="ghost" size="icon-sm" aria-label={`编辑 ${category.name}`} onClick={onEdit}><Pencil /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={`删除 ${category.name}`} onClick={onDelete}><Trash2 /></Button>
+        </div>
       </TableCell>
     </TableRow>
   )

@@ -23,7 +23,7 @@ export function Base64Tool() {
   return (
     <div className="grid gap-3">
       <p className="text-sm text-muted-foreground">按 UTF-8 处理，中文不会变成乱码。</p>
-      <Textarea rows={6} value={text} onChange={(event) => setText(event.target.value)} />
+      <Textarea rows={6} aria-label="Base64 文本" className="font-mono" value={text} onChange={(event) => setText(event.target.value)} />
       <div className="flex gap-2">
         <Button
           type="button"

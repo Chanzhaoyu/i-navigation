@@ -1,22 +1,28 @@
-import type { ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { useTheme } from '@/components/theme-provider'
 import { ColorPicker } from '@/components/color-picker'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
+import { Switch } from '@/components/ui/switch'
 import {
   accentSwatches,
   accentForeground,
+  bannerPresets,
   presets,
   type Appearance,
   type BackgroundKind,
+  type BannerStyle,
   type CardStyle,
   type Density,
   type Radius,
   type ThemeMode,
 } from '@/lib/appearance'
+import { getToken } from '@/lib/api'
+import { isHttpUrl } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 // 这一组控件同时用在顶栏抽屉、「我的 → 外观」和后台的站点默认。
@@ -31,9 +37,52 @@ export function AppearanceFields({
   const theme = useTheme()
   const look = value ?? theme.appearance
   const update = onChange ?? theme.setAppearance
+  const weatherSwitchId = useId()
 
   return (
     <div className="space-y-5">
+      <Block label="首页横幅">
+        <Segment
+          label="首页横幅"
+          value={look.bannerStyle}
+          options={[['image', '图片'], ['tint', '渐变'], ['off', '关闭']]}
+          onChange={(bannerStyle) => update({ bannerStyle: bannerStyle as BannerStyle })}
+        />
+        {look.bannerStyle === 'image' && (
+          <>
+            <fieldset className="mt-3">
+              <legend className="mb-2 text-xs font-medium">内置壁纸</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {bannerPresets.map(({ image, preview, name }) => (
+                  <label key={name} className="relative grid cursor-pointer gap-1.5 rounded-xl border bg-card p-1.5 text-xs has-[:checked]:border-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2">
+                    <input type="radio" name={`${weatherSwitchId}-wallpaper`} className="peer sr-only" checked={look.bannerImage === image} onChange={() => update({ bannerImage: image })} />
+                    <img src={preview} alt="" className="aspect-[2.65] w-full rounded-lg object-cover" width={400} height={133} />
+                    <span className="px-1 pb-0.5 font-medium">{name}</span>
+                    <span className="absolute end-2.5 top-2.5 hidden size-5 place-items-center rounded-full bg-primary text-primary-foreground peer-checked:grid">
+                      <Check className="size-3.5" aria-hidden />
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <details className="mt-2 rounded-lg border px-3 py-2" open={!bannerPresets.some(({ image }) => image === look.bannerImage) || undefined}>
+              <summary className="cursor-pointer text-sm font-medium">自定义图片</summary>
+              <BannerImageFields key={look.bannerImage} value={bannerPresets.some(({ image }) => image === look.bannerImage) ? '' : look.bannerImage} onChange={(bannerImage) => update({ bannerImage })} />
+            </details>
+          </>
+        )}
+        {look.bannerStyle !== 'off' && (
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <div>
+              <label className="text-sm font-medium" htmlFor={weatherSwitchId}>横幅显示天气</label>
+              <p className="text-xs text-muted-foreground" id={`${weatherSwitchId}-hint`}>
+                {getToken() ? '开启后，点击首页横幅里的天气选择城市。' : '登录后可设置天气地点。'}
+              </p>
+            </div>
+            <Switch id={weatherSwitchId} aria-describedby={`${weatherSwitchId}-hint`} checked={look.bannerWeather} onCheckedChange={(bannerWeather) => update({ bannerWeather })} disabled={!getToken() && !value} />
+          </div>
+        )}
+      </Block>
       <Block label="明暗">
         <Segment
           value={look.mode}
@@ -197,15 +246,68 @@ export function AppearanceFields({
   )
 }
 
-async function wallpaperDataURL(file: File) {
+function BannerImageFields({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [url, setUrl] = useState(value.startsWith('data:') ? '' : value)
+  const [uploading, setUploading] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const urlId = useId()
+  const canApply = !!url.trim() && url.trim() !== value
+
+  function applyUrl() {
+    const address = url.trim()
+    if (!isHttpUrl(address)) {
+      toast.error('请输入完整的 http:// 或 https:// 图片地址')
+      return
+    }
+    // URL 规范化也统一了协议的大小写。
+    onChange(new URL(address).href)
+  }
+
+  return (
+    <div className="mt-2 grid gap-2">
+      <label htmlFor={urlId} className="sr-only">横幅图片地址</label>
+      <div className="flex gap-2">
+        <Input id={urlId} type="url" maxLength={2048} value={url} placeholder="https:// 图片地址" onChange={(event) => setUrl(event.target.value)} />
+        <Button type="button" variant="outline" disabled={!canApply || uploading} onClick={applyUrl}>应用</Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={uploading} onClick={() => fileInput.current?.click()}>
+          {uploading ? '正在处理…' : '上传横幅图片'}
+        </Button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/*"
+          hidden
+          aria-label="选择横幅图片"
+          onChange={async (event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (!file) return
+            setUploading(true)
+            try {
+              onChange(await wallpaperDataURL(file, 1600, 640, 440_000))
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : '无法读取图片')
+            } finally {
+              setUploading(false)
+            }
+          }}
+        />
+        {value && <Button type="button" size="sm" variant="ghost" disabled={uploading} onClick={() => onChange('')}>恢复默认图片</Button>}
+      </div>
+    </div>
+  )
+}
+
+async function wallpaperDataURL(file: File, maxWidth = 2200, maxHeight = 2200, maxLength = 3_400_000) {
   if (!file.type.startsWith('image/')) throw new Error('请选择图片文件')
   if (file.size > 8 * 1024 * 1024) throw new Error('图片需小于 8 MB')
   const bitmap = await createImageBitmap(file)
-  const maxWidth = 2200
-  const scale = Math.min(1, maxWidth / bitmap.width)
+  const scale = Math.min(1, maxWidth / bitmap.width, maxHeight / bitmap.height)
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round(bitmap.width * scale)
-  canvas.height = Math.round(bitmap.height * scale)
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
   const context = canvas.getContext('2d')
   if (!context) {
     bitmap.close()
@@ -213,9 +315,11 @@ async function wallpaperDataURL(file: File) {
   }
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
-  const data = canvas.toDataURL('image/jpeg', 0.84)
-  if (data.length > 3_400_000) throw new Error('压缩后仍然太大，请换一张尺寸更小的图片')
-  return data
+  for (const quality of [0.84, 0.72, 0.58]) {
+    const data = canvas.toDataURL('image/jpeg', quality)
+    if (data.length <= maxLength) return data
+  }
+  throw new Error('压缩后仍然太大，请换一张尺寸更小的图片')
 }
 
 function Block({ label, children }: { label: string; children: ReactNode }) {
@@ -228,20 +332,23 @@ function Block({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Segment({
+  label,
   value,
   options,
   onChange,
 }: {
+  label?: string
   value: string
   options: [string, string][]
   onChange: (value: string) => void
 }) {
   return (
-    <div className="flex rounded-lg bg-muted p-0.5">
+    <div className="flex rounded-lg bg-muted p-0.5" role={label ? 'group' : undefined} aria-label={label}>
       {options.map(([id, label]) => (
         <button
           key={id}
           type="button"
+          aria-pressed={value === id}
           onClick={() => onChange(id)}
           className={cn(
             'flex-1 rounded-md px-2 py-1 text-xs',

@@ -85,7 +85,7 @@ export function LinkCard({
     <>
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <div className="nav-card">
+          <article className="nav-card">
             <HoverCard openDelay={550}>
               <HoverCardTrigger asChild>
                 <a
@@ -110,7 +110,7 @@ export function LinkCard({
                     if (event.button === 1) recordVisit(link.id)
                   }}
                 >
-                  <AppIcon name={link.name} icon={link.icon} url={link.url} className="nav-card-icon" />
+                  <AppIcon name={link.name} icon={link.icon} url={link.url} className="nav-card-icon" linkFallback />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
                       <span className="truncate text-sm font-semibold tracking-tight">{link.name}</span>
@@ -148,7 +148,7 @@ export function LinkCard({
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-          </div>
+          </article>
         </ContextMenuTrigger>
         <ContextMenuContent className="max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto">
           <ContextMenuItem onSelect={() => openLink(true)}>直接打开</ContextMenuItem>

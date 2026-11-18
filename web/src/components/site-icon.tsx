@@ -1,3 +1,4 @@
+import { Braces, ChartNoAxesColumn, Monitor, PanelsTopLeft, Server, Smartphone } from 'lucide-react'
 import { createElement, useState } from 'react'
 
 import { lucideIcon } from '@/components/lucide-catalog'
@@ -42,10 +43,11 @@ type AppIconProps = {
   name?: string
   icon?: string
   url?: string
+  linkFallback?: boolean
   className?: string
 }
 
-export function AppIcon({ name = '', icon = '', url, className }: AppIconProps) {
+export function AppIcon({ name = '', icon = '', url, className, linkFallback }: AppIconProps) {
   const parsed = parseIcon(icon)
   const [failedSrc, setFailedSrc] = useState('')
   const box = cn(
@@ -77,6 +79,11 @@ export function AppIcon({ name = '', icon = '', url, className }: AppIconProps) 
     parsed.kind === 'image' ? parsed.src : parsed.kind === 'favicon' || (parsed.kind === 'empty' && url) ? (url ? faviconSrc(url) : '') : ''
 
   if (!src || failedSrc === src) {
+    const symbol = linkFallback && linkSymbols.find(({ match }) => match.test(name))
+    if (symbol) {
+      const Icon = symbol.icon
+      return <span aria-hidden="true" className={cn(box, 'link-symbol bg-[color-mix(in_srgb,var(--symbol-ink)_14%,var(--card))]', symbol.tone)}><Icon /></span>
+    }
     return (
       <span className={cn(box, 'text-sm font-semibold', letterTone(name || '?'))}>
         <Letter name={name} />
@@ -98,3 +105,12 @@ export function AppIcon({ name = '', icon = '', url, className }: AppIconProps) 
 function Letter({ name }: { name: string }) {
   return <>{(name || '?').slice(0, 1).toUpperCase()}</>
 }
+
+const linkSymbols = [
+  { match: /swagger|api|接口/i, icon: Braces, tone: 'symbol-green' },
+  { match: /client|desktop|客户端|桌面/i, icon: Monitor, tone: 'symbol-blue' },
+  { match: /idata|数据/i, icon: ChartNoAxesColumn, tone: 'symbol-purple' },
+  { match: /server|服务端/i, icon: Server, tone: 'symbol-slate' },
+  { match: /app|mobile|手机|移动/i, icon: Smartphone, tone: 'symbol-orange' },
+  { match: /admin|管理|control/i, icon: PanelsTopLeft, tone: 'symbol-teal' },
+]

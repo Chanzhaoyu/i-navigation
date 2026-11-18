@@ -9,7 +9,7 @@ export function UrlTool() {
 
   return (
     <div className="grid gap-3">
-      <Textarea rows={6} value={text} onChange={(event) => setText(event.target.value)} />
+      <Textarea rows={6} aria-label="URL 文本" className="font-mono" value={text} onChange={(event) => setText(event.target.value)} />
       <div className="flex gap-2">
         <Button type="button" onClick={() => { setText(encodeURIComponent(text)); setError('') }}>
           编码

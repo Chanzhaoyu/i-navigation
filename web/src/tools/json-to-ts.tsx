@@ -13,7 +13,7 @@ export function JsonToTsTool() {
   return (
     <div className="grid gap-3">
       <p className="text-sm text-muted-foreground">把 JSON 对象转成一个 TypeScript interface。嵌套对象会内联。</p>
-      <Textarea rows={8} value={input} onChange={(event) => setInput(event.target.value)} />
+      <Textarea rows={8} aria-label="JSON 输入" className="font-mono" value={input} onChange={(event) => setInput(event.target.value)} />
       <div className="flex gap-2">
         <Button
           type="button"
@@ -41,7 +41,7 @@ export function JsonToTsTool() {
         </Button>
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <Textarea rows={8} readOnly value={output} />
+      <Textarea rows={8} aria-label="TypeScript 输出" className="font-mono" readOnly value={output} />
     </div>
   )
 }

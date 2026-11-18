@@ -7,6 +7,7 @@ export type ThemeMode = 'light' | 'dark' | 'system'
 export type Radius = 'none' | 'sm' | 'md' | 'lg'
 export type Density = 'compact' | 'comfortable'
 export type CardStyle = 'plain' | 'outline' | 'glass'
+export type BannerStyle = 'image' | 'tint' | 'off'
 export type BackgroundKind = 'solid' | 'gradient' | 'image'
 
 export type Appearance = {
@@ -20,6 +21,9 @@ export type Appearance = {
   backgroundImage: string
   backgroundBlur: number
   backgroundOverlay: number
+  bannerStyle: BannerStyle
+  bannerImage: string
+  bannerWeather: boolean
 }
 
 export const defaultAppearance: Appearance = {
@@ -33,7 +37,18 @@ export const defaultAppearance: Appearance = {
   backgroundImage: '',
   backgroundBlur: 8,
   backgroundOverlay: 55,
+  bannerStyle: 'image',
+  bannerImage: '',
+  bannerWeather: false,
 }
+
+export const bannerPresets = [
+  { image: '', preview: '/banners/alpine-preview.webp', name: '山湖晨光' },
+  { image: '/banners/coast.webp', preview: '/banners/coast-preview.webp', name: '雾海松岸' },
+  { image: '/banners/sandstone.webp', preview: '/banners/sandstone-preview.webp', name: '砂岩日落' },
+  { image: '/banners/orbit.webp', preview: '/banners/orbit-preview.webp', name: '蓝色地平线' },
+  { image: '/banners/prism.webp', preview: '/banners/prism-preview.webp', name: '琉璃光带' },
+] as const
 
 export const presets: { id: PresetId; label: string; swatch: string }[] = [
   { id: 'zinc', label: '默认', swatch: '#2563eb' },
@@ -72,10 +87,12 @@ export const accentSwatches = [
 ]
 
 const STORAGE_KEY = 'nav.appearance'
+const GUEST_STORAGE_KEY = 'nav.guestAppearance'
 
 export type StoredAppearance = {
   appearance: Appearance
   source: 'user' | 'site'
+  pending?: boolean
 }
 
 export function normalizeAppearance(raw: Partial<Appearance> | null | undefined): Appearance {
@@ -103,18 +120,39 @@ export function readStored(): StoredAppearance | null {
       return null
     }
     const parsed = JSON.parse(raw) as StoredAppearance
-    return { appearance: normalizeAppearance(parsed.appearance), source: parsed.source === 'user' ? 'user' : 'site' }
+    return {
+      appearance: normalizeAppearance(parsed.appearance),
+      source: parsed.source === 'user' ? 'user' : 'site',
+      pending: parsed.pending === true,
+    }
   } catch {
     return null
   }
 }
 
-export function writeStored(appearance: Appearance, source: 'user' | 'site') {
+export function writeStored(appearance: Appearance, source: 'user' | 'site', pending = false) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ appearance, source }))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ appearance, source, pending }))
     localStorage.setItem('theme', appearance.mode)
   } catch {
     // 浏览器禁用存储或大图超出配额时，本次外观仍然生效，只是无法跨刷新记住。
+  }
+}
+
+export function readGuestAppearance(): Appearance | null {
+  try {
+    const raw = localStorage.getItem(GUEST_STORAGE_KEY)
+    return raw ? normalizeAppearance(JSON.parse(raw)) : null
+  } catch {
+    return null
+  }
+}
+
+export function writeGuestAppearance(appearance: Appearance) {
+  try {
+    localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(appearance))
+  } catch {
+    // 当前会话仍可使用。
   }
 }
 

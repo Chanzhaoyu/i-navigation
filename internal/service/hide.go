@@ -3,6 +3,7 @@ package service
 import (
 	"github.com/Chanzhaoyu/i-navigation/internal/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // HideService 只影响单个用户的可见性，不改公开数据本身。
@@ -27,8 +28,42 @@ func (s *HideService) Hide(userID uint, kind string, itemID uint) error {
 }
 
 func (s *HideService) Unhide(userID uint, kind string, itemID uint) error {
+	if kind != model.HideCategory && kind != model.HideTag {
+		return ErrBadRequest
+	}
 	return s.db.Where("user_id = ? AND kind = ? AND item_id = ?", userID, kind, itemID).
 		Delete(&model.HiddenItem{}).Error
+}
+
+// SetAll updates one visibility group for the requesting user.
+func (s *HideService) SetAll(userID uint, kind string, hide bool) error {
+	var catalog any
+	switch kind {
+	case model.HideCategory:
+		catalog = &model.Category{}
+	case model.HideTag:
+		catalog = &model.Tag{}
+	default:
+		return ErrBadRequest
+	}
+
+	if !hide {
+		return s.db.Where("user_id = ? AND kind = ?", userID, kind).Delete(&model.HiddenItem{}).Error
+	}
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		var ids []uint
+		if err := tx.Model(catalog).Where("owner_id IS NULL").Pluck("id", &ids).Error; err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		rows := make([]model.HiddenItem, len(ids))
+		for i, id := range ids {
+			rows[i] = model.HiddenItem{UserID: userID, Kind: kind, ItemID: id}
+		}
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(&rows, 100).Error
+	})
 }
 
 func (s *HideService) List(userID uint) (categories []uint, tags []uint, err error) {

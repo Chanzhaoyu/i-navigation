@@ -668,31 +668,37 @@ func (h *Portal) DeleteMyLink(c *gin.Context) {
 }
 
 func (h *Portal) Hide(c *gin.Context) {
-	user, _ := middleware.CurrentUser(c)
-	var req struct {
-		Kind   string `json:"kind" binding:"required"`
-		ItemID uint   `json:"itemId" binding:"required"`
-	}
-	if !bindJSON(c, &req) {
-		return
-	}
-	if err := h.hides.Hide(user.ID, req.Kind, req.ItemID); err != nil {
-		writeServiceError(c, err)
-		return
-	}
-	response.OK(c, gin.H{"ok": true})
+	h.setHidden(c, true)
 }
 
 func (h *Portal) Unhide(c *gin.Context) {
+	h.setHidden(c, false)
+}
+
+func (h *Portal) setHidden(c *gin.Context, hide bool) {
 	user, _ := middleware.CurrentUser(c)
 	var req struct {
-		Kind   string `json:"kind" binding:"required"`
-		ItemID uint   `json:"itemId" binding:"required"`
+		Kind   string `json:"kind" binding:"required,oneof=category tag"`
+		ItemID uint   `json:"itemId"`
+		All    bool   `json:"all"`
 	}
 	if !bindJSON(c, &req) {
 		return
 	}
-	if err := h.hides.Unhide(user.ID, req.Kind, req.ItemID); err != nil {
+	if req.All == (req.ItemID != 0) {
+		writeServiceError(c, service.ErrBadRequest)
+		return
+	}
+	var err error
+	switch {
+	case req.All:
+		err = h.hides.SetAll(user.ID, req.Kind, hide)
+	case hide:
+		err = h.hides.Hide(user.ID, req.Kind, req.ItemID)
+	default:
+		err = h.hides.Unhide(user.ID, req.Kind, req.ItemID)
+	}
+	if err != nil {
 		writeServiceError(c, err)
 		return
 	}

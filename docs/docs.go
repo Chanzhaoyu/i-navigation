@@ -2314,7 +2314,7 @@ const docTemplate = `{
                 "summary": "隐藏公开项",
                 "parameters": [
                     {
-                        "description": "类型和 ID",
+                        "description": "类型和单项 ID，或 all=true 操作整个分组",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -2350,7 +2350,7 @@ const docTemplate = `{
                 "summary": "恢复隐藏项",
                 "parameters": [
                     {
-                        "description": "类型和 ID",
+                        "description": "类型和单项 ID，或 all=true 操作整个分组",
                         "name": "body",
                         "in": "body",
                         "required": true,

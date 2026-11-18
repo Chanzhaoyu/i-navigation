@@ -1,101 +1,88 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { ConfirmDelete } from '@/components/confirm-delete'
+import { EventEditorDialog } from '@/components/event-editor-dialog'
 import { FeedsManager } from '@/components/feeds-manager'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
 import { queryClient, queryKeys } from '@/lib/query'
+import type { CalendarEvent } from '@/lib/types'
 
 export function CalendarAdminPage() {
   const events = useQuery({ queryKey: queryKeys.adminEvents, queryFn: api.adminEvents })
-  const [title, setTitle] = useState('团队例会')
-  const [date, setDate] = useState(todayInputValue)
-  const [pendingEvent, setPendingEvent] = useState<{ id: number; title: string } | null>(null)
-  const createEvent = useMutation({
-    mutationFn: () =>
-      api.createAdminEvent({
-        title,
-        kind: 'event',
-        eventDate: date,
-        allDay: true,
-        calendar: 'gregorian',
-        month: Number(date.slice(5, 7)),
-        day: Number(date.slice(8, 10)),
-      }),
+  const [editor, setEditor] = useState<{ event: CalendarEvent | null } | null>(null)
+  const [pendingEvent, setPendingEvent] = useState<CalendarEvent | null>(null)
+  const remove = useMutation({
+    mutationFn: api.deleteAdminEvent,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.adminEvents })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.calendarAll })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.countdowns })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.widgetData })
+      setPendingEvent(null)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.adminEvents }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.calendarAll }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.countdowns }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.widgetData }),
+      ])
+      toast.success('日程已删除')
     },
     onError: (error: Error) => toast.error(error.message),
   })
-  function removeEvent(id: number) {
-    void api
-      .deleteAdminEvent(id)
-      .then(async () => {
-        toast.success('日程已删除')
-        await queryClient.invalidateQueries({ queryKey: queryKeys.adminEvents })
-        await queryClient.invalidateQueries({ queryKey: queryKeys.calendarAll })
-        await queryClient.invalidateQueries({ queryKey: queryKeys.countdowns })
-        await queryClient.invalidateQueries({ queryKey: queryKeys.widgetData })
-      })
-      .catch((error: Error) => toast.error(error.message))
-  }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <section className="space-y-3 rounded-2xl border bg-card p-4">
-        <h2 className="font-medium">公开日程</h2>
-        <form
-          className="grid gap-2 md:grid-cols-[1fr_auto_auto]"
-          onSubmit={(event) => {
-            event.preventDefault()
-            createEvent.mutate()
-          }}
-        >
-          <Input value={title} onChange={(event) => setTitle(event.target.value)} aria-label="日程标题" required />
-          <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="日程日期" required />
-          <Button type="submit" disabled={createEvent.isPending}>添加</Button>
-        </form>
-        <ul className="text-sm">
-          {(events.data ?? []).map((event) => (
-            <li key={event.id} className="flex justify-between border-b py-2">
-              <span>{event.title} · {event.eventDate || `${event.calendar} ${event.month}/${event.day}`}</span>
-              <button
-                type="button"
-                className="text-destructive"
-                onClick={() => setPendingEvent({ id: event.id, title: event.title })}
-              >
-                删除
-              </button>
+    <div className="max-w-3xl space-y-4">
+      <section className="interior-panel space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">公开日程</h2>
+          <Button onClick={() => setEditor({ event: null })}><Plus aria-hidden />新建公开日程</Button>
+        </div>
+        {events.isLoading && <Skeleton className="h-16" />}
+        {events.isError && (
+          <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
+            <p>暂时无法读取公开日程。</p>
+            <Button variant="outline" size="sm" onClick={() => void events.refetch()}>重试</Button>
+          </div>
+        )}
+        {events.data?.length === 0 && <p className="py-3 text-sm text-muted-foreground">还没有公开日程。</p>}
+        <ul className="divide-y text-sm">
+          {events.data?.map((event) => (
+            <li key={event.id} className="flex items-center gap-2 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="break-words font-medium">{event.title}</p>
+                <p className="text-xs text-muted-foreground">
+                  {event.eventDate || `${event.calendar === 'lunar' ? '农历' : '公历'} ${event.month} 月 ${event.day} 日`}
+                  {event.repeatYearly && ' · 每年重复'}
+                </p>
+              </div>
+              <Button variant="ghost" size="icon-sm" aria-label={`编辑 ${event.title}`} onClick={() => setEditor({ event })}><Pencil /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label={`删除 ${event.title}`} disabled={remove.isPending} onClick={() => setPendingEvent(event)}><Trash2 /></Button>
             </li>
           ))}
         </ul>
       </section>
+      <section className="interior-panel space-y-3 p-4">
+        <h2 className="font-semibold">节假日订阅</h2>
+        <FeedsManager help />
+      </section>
+      {editor && (
+        <EventEditorDialog
+          key={editor.event?.id ?? 'new'}
+          open
+          event={editor.event}
+          isAdmin
+          publicOnly
+          onOpenChange={(open) => !open && setEditor(null)}
+        />
+      )}
       <ConfirmDelete
         open={pendingEvent != null}
         title={`删除公开日程「${pendingEvent?.title ?? ''}」？`}
         description="所有访客的日历和首页倒计时会同步移除，不能恢复。"
-        onOpenChange={(next) => !next && setPendingEvent(null)}
-        onConfirm={() => {
-          if (!pendingEvent) return
-          removeEvent(pendingEvent.id)
-          setPendingEvent(null)
-        }}
+        onOpenChange={(open) => !open && setPendingEvent(null)}
+        onConfirm={() => pendingEvent && remove.mutate(pendingEvent.id)}
       />
-      <section className="space-y-3 rounded-2xl border bg-card p-4">
-        <h2 className="font-medium">订阅</h2>
-        <FeedsManager help />
-      </section>
     </div>
   )
-}
-
-function todayInputValue() {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }

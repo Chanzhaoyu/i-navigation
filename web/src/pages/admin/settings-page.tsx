@@ -1,11 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { AppearanceFields } from '@/components/appearance-fields'
 import { SiteBrandingSection } from '@/components/branding-settings'
 import { PasswordForm } from '@/components/password-form'
-import { useTheme } from '@/components/theme-provider'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,7 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { applyAppearance, defaultAppearance, type Appearance } from '@/lib/appearance'
+import { defaultAppearance, normalizeAppearance, type Appearance } from '@/lib/appearance'
 import { api } from '@/lib/api'
 import { queryClient, queryKeys } from '@/lib/query'
 import { passwordError } from '@/lib/password'
@@ -57,7 +56,7 @@ export function SettingsPage() {
   })
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-6">
       <SiteBrandingSection />
       <SiteThemeSection />
       <section className="flex items-center justify-between rounded-2xl border bg-card p-4">
@@ -67,13 +66,20 @@ export function SettingsPage() {
         </div>
         <Switch
           checked={registration.data?.enabled ?? false}
-          disabled={registration.isLoading || save.isPending}
+          disabled={!registration.isSuccess || save.isPending}
           onCheckedChange={(checked) => save.mutate(checked)}
           aria-label="允许自行注册"
         />
       </section>
       <section className="space-y-3 rounded-2xl border bg-card p-4">
         <h2 className="font-medium">用户</h2>
+        {users.isLoading && <p className="text-sm text-muted-foreground" role="status">正在加载用户…</p>}
+        {users.isError && (
+          <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
+            <p>暂时无法读取用户。</p>
+            <Button size="sm" variant="outline" onClick={() => void users.refetch()}>重试</Button>
+          </div>
+        )}
         <form
           className="grid gap-2 md:grid-cols-[1fr_1fr_auto]"
           onSubmit={(event) => {
@@ -96,7 +102,7 @@ export function SettingsPage() {
             placeholder="6–72 字节"
             aria-label="新用户密码"
           />
-          <Button type="submit" disabled={create.isPending}>创建用户</Button>
+          <Button type="submit" disabled={!username.trim() || !password || create.isPending}>创建用户</Button>
         </form>
         <ul className="text-sm">
           {(users.data ?? []).map((user) => (
@@ -229,51 +235,46 @@ function ResetPasswordDialog({
 }
 
 function SiteThemeSection() {
-  const personal = useTheme()
   const site = useQuery({ queryKey: queryKeys.siteTheme, queryFn: api.siteTheme })
   const [draft, setDraft] = useState<Appearance | null>(null)
-  const look = draft ?? site.data
-  useEffect(() => {
-    if (!look) return
-    applyAppearance(look)
-    return () => applyAppearance(personal.appearance)
-  }, [look, personal.appearance])
+  const look = normalizeAppearance(draft ?? site.data)
   const save = useMutation({
-    mutationFn: () => api.saveSiteTheme(look as Appearance),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.siteTheme })
+    mutationFn: api.saveSiteTheme,
+    onSuccess: (saved) => {
+      queryClient.setQueryData(queryKeys.siteTheme, saved)
+      setDraft(null)
       toast.success('已保存站点默认外观')
     },
     onError: (error: Error) => toast.error(error.message),
   })
-  const reset = useMutation({
-    mutationFn: () => api.saveSiteTheme(defaultAppearance),
-    onSuccess: async () => {
-      setDraft(defaultAppearance)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.siteTheme })
-      toast.success('已恢复默认外观')
-    },
-    onError: (error: Error) => toast.error(error.message),
-  })
-  if (!look) return null
+
   return (
-    <section className="rounded-2xl border bg-card p-4">
-      <h2 className="font-medium">站点默认外观</h2>
-      <p className="mt-1 mb-4 text-sm text-muted-foreground">
-        没有自己保存过外观的访客会看到这份。下面的改动会先出现在当前页面上。
-      </p>
-      <AppearanceFields
-        value={look}
-        onChange={(patch) => setDraft((current) => ({ ...(current ?? look), ...patch }))}
-      />
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button onClick={() => save.mutate()} disabled={save.isPending}>
-          保存为全站默认
-        </Button>
-        <Button variant="outline" onClick={() => reset.mutate()} disabled={reset.isPending}>
-          恢复默认外观
-        </Button>
-      </div>
+    <section className="interior-panel p-4">
+      <h2 className="font-semibold">站点默认外观</h2>
+      {site.isLoading ? (
+        <p className="mt-2 text-sm text-muted-foreground" role="status">正在加载默认外观…</p>
+      ) : site.isError ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm" role="alert">
+          <p>暂时无法读取默认外观。</p>
+          <Button variant="outline" size="sm" onClick={() => void site.refetch()}>重试</Button>
+        </div>
+      ) : (
+        <>
+          <p className="mt-1 mb-4 text-sm text-muted-foreground">保存后，未设置个人外观的访客会使用这套设置。</p>
+          <fieldset disabled={save.isPending}>
+            <legend className="sr-only">默认外观设置</legend>
+            <AppearanceFields
+              value={look}
+              onChange={(patch) => setDraft((current) => ({ ...(current ?? look), ...patch }))}
+            />
+          </fieldset>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button onClick={() => save.mutate(look)} disabled={!draft || save.isPending}>保存为全站默认</Button>
+            <Button variant="outline" onClick={() => setDraft(defaultAppearance)} disabled={save.isPending}>载入初始样式</Button>
+            {draft && <Button variant="ghost" onClick={() => setDraft(null)} disabled={save.isPending}>撤销未保存的更改</Button>}
+          </div>
+        </>
+      )}
     </section>
   )
 }

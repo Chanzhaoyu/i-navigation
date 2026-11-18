@@ -40,7 +40,7 @@ export function PasswordTool() {
       <Button type="submit">
         生成
       </Button>
-      <Input readOnly value={password} />
+      <Input readOnly aria-label="生成的密码" className="font-mono" value={password} />
       <Button
         type="button"
         variant="outline"

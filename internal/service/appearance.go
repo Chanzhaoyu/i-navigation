@@ -22,6 +22,9 @@ type Appearance struct {
 	BackgroundImage   string `json:"backgroundImage"`
 	BackgroundBlur    int    `json:"backgroundBlur"`
 	BackgroundOverlay int    `json:"backgroundOverlay"`
+	BannerStyle       string `json:"bannerStyle"`
+	BannerImage       string `json:"bannerImage"`
+	BannerWeather     bool   `json:"bannerWeather"`
 }
 
 func DefaultAppearance() Appearance {
@@ -34,6 +37,7 @@ func DefaultAppearance() Appearance {
 		Background:        "solid",
 		BackgroundBlur:    8,
 		BackgroundOverlay: 55,
+		BannerStyle:       "image",
 	}
 }
 
@@ -126,6 +130,17 @@ func normalizeAppearance(raw json.RawMessage) (Appearance, error) {
 		return Appearance{}, ErrBadRequest
 	}
 	if !oneOf(look.Background, "solid", "gradient", "image") {
+		return Appearance{}, ErrBadRequest
+	}
+	if !oneOf(look.BannerStyle, "image", "tint", "off") {
+		return Appearance{}, ErrBadRequest
+	}
+	look.BannerImage = strings.TrimSpace(look.BannerImage)
+	if len(look.BannerImage) > 450_000 {
+		return Appearance{}, ErrBadRequest
+	}
+	if !oneOf(look.BannerImage, "", "/banners/coast.webp", "/banners/sandstone.webp", "/banners/orbit.webp", "/banners/prism.webp") &&
+		!strings.HasPrefix(look.BannerImage, "https://") && !strings.HasPrefix(look.BannerImage, "http://") && !strings.HasPrefix(look.BannerImage, "data:image/jpeg;base64,") {
 		return Appearance{}, ErrBadRequest
 	}
 	look.Accent = strings.TrimSpace(look.Accent)
