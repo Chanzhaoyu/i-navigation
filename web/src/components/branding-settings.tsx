@@ -48,7 +48,7 @@ function SiteBrandingForm({ initial }: { initial: Branding }) {
     <section className="rounded-2xl border bg-card p-4">
       <h2 className="font-medium">站点名称与图标</h2>
       <p className="mt-1 mb-4 text-sm text-muted-foreground">
-        这是全站默认品牌。用户可在「我的 → 账号设置」里设置自己的名称和图标覆盖它。
+        站点名称也用于浏览器标签。用户可在「我的 → 账号设置」里自定义页面内的名称和图标。
       </p>
       <div className="mb-4 flex items-center gap-3 rounded-xl bg-muted/45 p-3">
         <BrandPreview name={name.trim() || defaultSiteName} icon={icon} large />

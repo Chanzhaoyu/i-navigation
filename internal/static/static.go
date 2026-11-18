@@ -6,10 +6,12 @@ package static
 
 import (
 	"errors"
+	"html"
 	"io/fs"
 	"mime"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/Chanzhaoyu/i-navigation/internal/response"
@@ -19,10 +21,28 @@ import (
 // ErrNotEmbedded 表示这个二进制编译时没有带上前端产物。
 var ErrNotEmbedded = errors.New("static: 这个二进制没有嵌入前端，构建时需加 -tags embeddist")
 
+var fallbackTitle = regexp.MustCompile(`<title data-site-title="fallback">[^<]*</title>`)
+
 // SPA 托管前端。命中真实文件就返回，否则回退到 index.html，
 // 这样刷新 /admin/links 不会 404。/api 和 /swagger 在这里直接返回 404。
-func SPA(dist fs.FS) gin.HandlerFunc {
+func SPA(dist fs.FS, siteTitle func() string) gin.HandlerFunc {
 	fileServer := http.FileServer(http.FS(dist))
+	index, indexErr := fs.ReadFile(dist, "index.html")
+	serveIndex := func(c *gin.Context) {
+		if indexErr != nil {
+			c.String(http.StatusNotFound, "前端还没有构建。在仓库根目录执行 make build 后重新编译。")
+			return
+		}
+		data := index
+		if siteTitle != nil && fallbackTitle.Match(index) {
+			if title := siteTitle(); title != "" {
+				tag := []byte(`<title data-site-title="server">` + html.EscapeString(title) + `</title>`)
+				data = fallbackTitle.ReplaceAllLiteral(index, tag)
+			}
+		}
+		c.Header("Cache-Control", "no-cache")
+		c.Data(http.StatusOK, "text/html; charset=utf-8", data)
+	}
 	return func(c *gin.Context) {
 		urlPath := c.Request.URL.Path
 		if urlPath == "/api" || strings.HasPrefix(urlPath, "/api/") || strings.HasPrefix(urlPath, "/swagger") {
@@ -32,8 +52,9 @@ func SPA(dist fs.FS) gin.HandlerFunc {
 
 		// path.Clean 去掉 ..，再交给 http.FS。不要自己用 filepath.Join 拼用户输入。
 		rel := strings.TrimPrefix(path.Clean("/"+urlPath), "/")
-		if rel == "" || rel == "." {
-			rel = "index.html"
+		if rel == "" || rel == "." || rel == "index.html" {
+			serveIndex(c)
+			return
 		}
 
 		if _, err := fs.Stat(dist, rel); err != nil {
@@ -43,12 +64,7 @@ func SPA(dist fs.FS) gin.HandlerFunc {
 				c.Status(http.StatusNotFound)
 				return
 			}
-			data, readErr := fs.ReadFile(dist, "index.html")
-			if readErr != nil {
-				c.String(http.StatusNotFound, "前端还没有构建。在仓库根目录执行 make build 后重新编译。")
-				return
-			}
-			c.Data(http.StatusOK, "text/html; charset=utf-8", data)
+			serveIndex(c)
 			return
 		}
 

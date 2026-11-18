@@ -23,6 +23,7 @@ const BrandingContext = createContext<BrandingContextValue>({
 })
 
 export function BrandingProvider({ children }: { children: ReactNode }) {
+  const [initialSite] = useState<Branding>(() => ({ ...fallback, name: document.title || fallback.name }))
   const [loggedIn, setLoggedIn] = useState(() => !!getToken())
   useEffect(() => {
     const sync = () => setLoggedIn(!!getToken())
@@ -35,16 +36,24 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     displayName: me.data?.displayName?.trim() ?? '',
     icon: me.data?.icon?.trim() ?? '',
   }
+  const currentSite = site.data ?? initialSite
+  const siteName = site.data?.name
   const value: BrandingContextValue = {
-    site: site.data ?? fallback,
+    site: currentSite,
     profile,
-    name: profile.displayName || site.data?.name || fallback.name,
-    icon: profile.icon || site.data?.icon || '',
+    name: profile.displayName || currentSite.name,
+    icon: profile.icon || currentSite.icon,
   }
 
   useEffect(() => {
-    document.title = value.name
-  }, [value.name])
+    if (!siteName) return
+    document.title = siteName
+    try {
+      localStorage.setItem('nav.siteTitle', siteName)
+    } catch {
+      // 浏览器禁用存储时，仍可使用服务端返回的站点标题。
+    }
+  }, [siteName])
 
   return <BrandingContext.Provider value={value}>{children}</BrandingContext.Provider>
 }

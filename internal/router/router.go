@@ -195,6 +195,12 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		r.NoRoute(static.NoFrontend())
 		return r
 	}
-	r.NoRoute(static.SPA(dist))
+	r.NoRoute(static.SPA(dist, func() string {
+		brand, err := settings.Branding()
+		if err != nil {
+			return ""
+		}
+		return brand.Name
+	}))
 	return r
 }
