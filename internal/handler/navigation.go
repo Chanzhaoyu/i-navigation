@@ -16,7 +16,7 @@ func NewNavigationHandler(categories *service.CategoryService) *NavigationHandle
 	return &NavigationHandler{categories: categories}
 }
 
-// List 返回启用的分类和其中启用的链接。
+// List 登录后额外包含自己的私有分类和链接。
 //
 //	@Summary		公开导航
 //	@Description	首页用。只包含 enabled 的分类和链接，按 sort 升序。

@@ -16,8 +16,8 @@ import (
 
 const transferVersion = 1
 
-// TransferService 导入导出公开导航数据。用户、密码、私人备注和私人链接
-// 不在备份范围内，避免一次“导出全部”把凭据和个人数据带进普通文件。
+// TransferService 导入导出公开导航数据。用户、密码、私人备注和私人链接不在备份范围内，
+// 避免一次“导出全部”把凭据和个人数据带进普通文件。
 type TransferService struct {
 	db *gorm.DB
 }

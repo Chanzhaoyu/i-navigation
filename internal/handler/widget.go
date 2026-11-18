@@ -17,7 +17,7 @@ func NewWidgetHandler(widgets *service.WidgetService) *WidgetHandler {
 	return &WidgetHandler{widgets: widgets}
 }
 
-// Get 读取当前用户的首页组件顺序和设置。
+// Get 未保存过时返回默认组件配置。
 //
 //	@Summary		首页组件设置
 //	@Tags			me-widgets
@@ -35,7 +35,7 @@ func (h *WidgetHandler) Get(c *gin.Context) {
 	response.OK(c, prefs)
 }
 
-// Save 保存当前用户的首页组件顺序和设置。
+// Save 会校验组件种类和地址后整份覆盖。
 //
 //	@Summary		保存首页组件设置
 //	@Tags			me-widgets
@@ -59,7 +59,7 @@ func (h *WidgetHandler) Save(c *gin.Context) {
 	response.OK(c, saved)
 }
 
-// Data 返回首页组件需要的本地数据和外部天气、RSS 摘要。
+// Data 汇总可见链接、待办、最近访问、收藏和外部天气、RSS。
 //
 //	@Summary		首页组件数据
 //	@Tags			me-widgets
@@ -77,7 +77,7 @@ func (h *WidgetHandler) Data(c *gin.Context) {
 	response.OK(c, data)
 }
 
-// SearchWeather 搜索天气组件使用的地点。
+// SearchWeather 代理 Open-Meteo 地点搜索，查询词最多 64 字符。
 //
 //	@Summary		搜索天气地点
 //	@Tags			me-widgets
@@ -96,7 +96,7 @@ func (h *WidgetHandler) SearchWeather(c *gin.Context) {
 	response.OK(c, places)
 }
 
-// Visit 记录一条最近打开链接。
+// Visit 只记录公开或自己的链接，并用 upsert 累加次数。
 //
 //	@Summary		记录最近访问
 //	@Tags			me-widgets

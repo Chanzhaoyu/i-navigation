@@ -17,7 +17,7 @@ func DefaultBranding() model.BrandingDTO {
 	return model.BrandingDTO{Name: defaultSiteName}
 }
 
-// Branding 返回站点默认名称和图标。用户自己的覆盖值随 UserDTO 返回。
+// 用户自己的名称和图标覆盖值随 UserDTO 返回。
 func (s *SettingService) Branding() (model.BrandingDTO, error) {
 	var row model.Setting
 	err := s.db.Where("key = ?", model.SettingBranding).First(&row).Error
@@ -52,7 +52,6 @@ func (s *SettingService) SetBranding(brand model.BrandingDTO) (model.BrandingDTO
 	return clean, nil
 }
 
-// ResetBranding 删除站点自定义品牌，返回内置默认值。
 func (s *SettingService) ResetBranding() (model.BrandingDTO, error) {
 	if err := s.db.Where("key = ?", model.SettingBranding).Delete(&model.Setting{}).Error; err != nil {
 		return model.BrandingDTO{}, err
@@ -60,7 +59,7 @@ func (s *SettingService) ResetBranding() (model.BrandingDTO, error) {
 	return DefaultBranding(), nil
 }
 
-// UpdateProfile 保存用户自己的名称和图标。空值表示恢复为站点默认。
+// 空值表示恢复为站点默认。
 func (s *AuthService) UpdateProfile(id uint, displayName, icon string) (model.UserDTO, error) {
 	name := strings.TrimSpace(displayName)
 	if utf8.RuneCountInString(name) > 32 {
@@ -83,7 +82,7 @@ func (s *AuthService) UpdateProfile(id uint, displayName, icon string) (model.Us
 	return toUserDTO(user), nil
 }
 
-// ResetPassword 是管理员给其他账号重设密码，不再要求旧密码。
+// 管理员重设密码，不校验旧密码。
 func (s *AuthService) ResetPassword(id uint, next string) error {
 	if err := validatePassword(next); err != nil {
 		return err

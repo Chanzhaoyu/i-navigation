@@ -11,7 +11,7 @@ export function toLocalChangelogTime(value?: string | null) {
 
 export function fromLocalChangelogTime(value: string) {
   const date = new Date(value)
-  // Check the round trip so a skipped local time cannot silently move by an hour.
+  // 往返比对：夏令时跳过的那一小时不能被静默挪到别处。
   return !Number.isNaN(date.getTime()) && localMinutes(date) === value ? date.toISOString() : null
 }
 

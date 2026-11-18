@@ -10,7 +10,10 @@ GO ?= go
 PNPM ?= pnpm
 BIN := bin/navigation
 
-.PHONY: dev dev-api dev-web build build-web run test test-web vet lint tidy swagger docker
+# go:embed 的目录。整个在 .gitignore 里，只由 make build 写入。
+DIST := internal/static/dist
+
+.PHONY: dev dev-api dev-web build build-web embed-web run test test-web vet lint tidy swagger docker
 
 dev:
 	@echo "API  http://127.0.0.1:8791  （air：改 .go 会自动重启，改 web/ 不会）"
@@ -64,12 +67,20 @@ vet:
 lint:
 	$(PNPM) --dir web lint
 
+# 前端只写 web/dist（git 忽略），不会覆盖仓库里跟踪的任何文件。
 build-web:
 	$(PNPM) --dir web install --frozen-lockfile
 	$(PNPM) --dir web build
 
-build: build-web
-	CGO_ENABLED=0 $(GO) build -trimpath -ldflags="-s -w" -o $(BIN) ./cmd/server
+# 把 web/dist 拷进 go:embed 目录。分离部署时不需要这一步，nginx 直接托管 web/dist。
+embed-web: build-web
+	rm -rf $(DIST)
+	mkdir -p $(DIST)
+	cp -R web/dist/. $(DIST)/
+
+# -tags embeddist 才会把页面打进二进制。不加 tag 就是纯 API，页面交给 Vite 或 nginx。
+build: embed-web
+	CGO_ENABLED=0 $(GO) build -tags embeddist -trimpath -ldflags="-s -w" -o $(BIN) ./cmd/server
 
 run: build
 	./$(BIN)

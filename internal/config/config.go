@@ -1,8 +1,7 @@
 // Package config 读取进程配置。
 //
-// 对比 Node：这里没有 dotenv 的魔法注入，也没有把配置散落在 process.env 各处。
-// Load 在启动时读一次环境变量（可选地先加载项目根目录的 .env），装进一个普通 struct。
-// 之后函数通过参数拿到 *Config，而不是随时 process.env.XXX。依赖显式传递，测试也好做。
+// Load 在启动时读一次环境变量（可选先加载项目根目录的 .env），装进普通 struct。
+// 之后通过参数传 *Config，而不是随处读环境变量，测试也更好做。
 package config
 
 import (
@@ -14,7 +13,7 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// Config 是整个进程的配置。字段全是值，读出来就不会再被外面改掉（调用方拿到的是指针，约定只读）。
+// Config 是整个进程的配置。调用方拿到指针，约定只读。
 type Config struct {
 	// Port 不带冒号，例如 "8791"。监听地址在 main 里拼成 ":8791"。
 	Port           string
@@ -27,7 +26,7 @@ type Config struct {
 	CORSOrigins    []string
 }
 
-// Load 读取配置。没有 .env 文件不是错误：生产环境通常直接注入环境变量，和 Node 一样。
+// Load 读取配置。没有 .env 文件不是错误：生产环境通常直接注入环境变量。
 func Load() *Config {
 	// godotenv.Load 默认读当前工作目录的 .env。文件不存在时返回错误，这里故意忽略。
 	_ = godotenv.Load()
@@ -55,8 +54,7 @@ func Load() *Config {
 	return cfg
 }
 
-// getenv 等价于 process.env[key] || fallback。
-// Go 的 os.Getenv 在变量不存在时返回空字符串，不会返回 undefined。
+// getenv 读取环境变量，未设置或只有空白时用默认值。
 func getenv(key, fallback string) string {
 	if v, ok := os.LookupEnv(key); ok && strings.TrimSpace(v) != "" {
 		return strings.TrimSpace(v)

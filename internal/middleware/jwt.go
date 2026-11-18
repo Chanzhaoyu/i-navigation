@@ -1,9 +1,7 @@
 // Package middleware 放 Gin 中间件。
 //
-// 对比 Express：app.use((req, res, next) => { ...; next() })。
-// Gin 的中间件也是一个函数，类型是 gin.HandlerFunc。调用 c.Next() 才会进入后面的 handler，
-// 相当于 await next()。c.Abort() 只是做个标记，当前函数还会继续往下执行，所以 Abort 之后要 return。
-// 漏掉 return 是 Gin 新手最常见的 bug：响应写了两次，或者不该走的逻辑又走了。
+// c.Next() 之后才进入后续 handler。c.Abort() 只做标记、不会中断当前函数，
+// 所以 Abort 之后必须 return，否则会写两次响应或走到不该走的逻辑。
 package middleware
 
 import (
@@ -16,7 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// 用字符串当 context key 足够清楚。Gin 的 c.Set 类似 Express 的 res.locals 或给 req 挂字段。
+// context key 用字符串常量，Set 和取值两边的类型必须一致。
 const (
 	ContextUserID    = "userID"
 	ContextSessionID = "sessionID"
@@ -105,10 +103,7 @@ func attachUser(c *gin.Context, auth *service.AuthService, required bool) (model
 	return user, true
 }
 
-// CurrentUserID 从上下文取出登录用户。
-// c.Get 返回的是 any。v.(uint) 这种两返回值的类型断言失败时不会 panic，ok 为 false。
-// 单返回值形式 id := v.(uint) 失败会 panic，只在你确定类型时用。
-// 注意 uint 和 int 不是同一种类型，断言必须和 Set 时放进去的类型一致。
+// CurrentUser 从上下文取出登录用户，类型必须和 c.Set 时放入的一致。
 func CurrentUser(c *gin.Context) (model.User, bool) {
 	v, ok := c.Get(ContextUser)
 	if !ok {

@@ -63,7 +63,7 @@ func TestForeignKeysForAllDSNFormats(t *testing.T) {
 			if err := Migrate(db); err != nil {
 				t.Fatal(err)
 			}
-			// 实际尝试写入孤儿，而不只检查 PRAGMA 的数值。
+			// 实际写入孤儿行，确认外键真的生效，而不只是 PRAGMA 数值正确。
 			if err := db.Create(&model.Link{CategoryID: 999, Name: "orphan", URL: "https://example.com"}).Error; err == nil {
 				t.Fatal("foreign key enforcement is disabled")
 			}

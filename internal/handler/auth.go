@@ -9,8 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// AuthHandler 的方法挂在结构体上，只是为了带上 *AuthService，不是 OOP 继承。
-// 你也可以写成普通函数再闭包住 service，Gin 不关心。结构体方法读起来更像 controller class。
 type AuthHandler struct {
 	auth *service.AuthService
 }
@@ -19,13 +17,12 @@ func NewAuthHandler(auth *service.AuthService) *AuthHandler {
 	return &AuthHandler{auth: auth}
 }
 
-// LoginRequest 是登录体。binding 标签在 ShouldBindJSON 时生效。
 type LoginRequest struct {
 	Username string `json:"username" binding:"required,min=1,max=64"`
 	Password string `json:"password" binding:"required,min=1,max=128"`
 }
 
-// Login 用户登录。
+// Login 校验通过后签发 JWT 并登记一条服务端会话。
 //
 //	@Summary		用户登录
 //	@Description	普通用户和管理员均可用用户名和密码换 JWT。注册入口由站点开关控制。
@@ -50,7 +47,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	response.OK(c, result)
 }
 
-// Me 返回当前登录用户。
+// Me 按 token 里的 ID 回查库，用户删除后旧 token 立即失效。
 //
 //	@Summary		当前用户
 //	@Tags			auth

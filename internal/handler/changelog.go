@@ -34,7 +34,7 @@ func NewChangelogHandler(changelog *service.ChangelogService) *ChangelogHandler 
 	return &ChangelogHandler{changelog: changelog}
 }
 
-// PublicList 公开更新日志。这里只返回已发布记录，草稿不会暴露。
+// PublicList 只返回已发布记录，草稿不会暴露。
 //
 //	@Summary		公开更新日志
 //	@Tags			changelog
@@ -136,7 +136,7 @@ func (h *ChangelogHandler) Update(c *gin.Context) {
 	response.OK(c, row)
 }
 
-// SetPublished 发布或撤回日志。
+// SetPublished 幂等；撤回会清空发布时间，再次发布会写入新时间。
 //
 //	@Summary		发布或撤回更新日志
 //	@Tags			admin-changelog
@@ -167,7 +167,7 @@ func (h *ChangelogHandler) SetPublished(c *gin.Context) {
 	response.OK(c, row)
 }
 
-// Delete 永久删除日志。
+// Delete 是物理删除，和撤回发布不同。
 //
 //	@Summary		删除更新日志
 //	@Tags			admin-changelog

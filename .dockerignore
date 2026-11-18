@@ -11,4 +11,6 @@ data
 *.db-wal
 *.db-shm
 web/node_modules
-internal/static/dist/assets
+web/dist
+# 本地构建残留，容器里由 web 阶段的产物覆盖
+internal/static/dist

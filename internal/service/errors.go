@@ -2,15 +2,8 @@ package service
 
 import "errors"
 
-// 哨兵错误（sentinel error）。
-//
-// Node 里遇到业务失败通常 throw new HttpError(401, "用户名或密码错误")，
-// 上层 try/catch 再按 status 或 instanceof 分支。
-// Go 没有异常。可预期的失败用返回值：func Login(...) (Result, error)。
-// 调用方必须处理 error，编译器会盯着你（至少会盯着「你没使用这个返回值」）。
-//
-// errors.New 得到一个全局唯一的 error 值。判断时用 errors.Is(err, ErrNotFound)，
-// 不要写 err.Error() == "记录不存在"。Is 还能穿透 fmt.Errorf("查询: %w", err) 这种包装。
+// 哨兵错误。调用方用 errors.Is 判断，可穿透 fmt.Errorf("...: %w", err) 包装；
+// 不要比较 err.Error() 字符串。
 var (
 	ErrInvalidCredentials = errors.New("用户名或密码错误")
 	ErrNotFound           = errors.New("记录不存在")

@@ -18,8 +18,7 @@ var fallbackQuotes = []struct{ Text, From string }{
 	{"把常去的地方，放在顺手的位置。", "拾贰"},
 }
 
-// QuoteService 按自然日缓存一句文案。
-// client 和 endpoint 可以在测试里换掉，避免单测打到公网。这不是一套插件框架，只是两个字段。
+// QuoteService 按自然日缓存一句文案；client 和 endpoint 可在测试中替换，避免请求公网。
 type QuoteService struct {
 	db       *gorm.DB
 	client   *http.Client

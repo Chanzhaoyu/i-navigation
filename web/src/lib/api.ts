@@ -26,6 +26,15 @@ import type {
 const TOKEN_KEY = 'nav.token'
 export const AUTH_CHANGED_EVENT = 'nav:auth-changed'
 
+// 前后端分离部署时用 VITE_API_BASE 指向接口所在的源，例如 https://api.example.com；
+// 留空则请求同源的 /api（单二进制、nginx 同域反代、Vite 开发代理都走这条路）。
+// import.meta.env 只在 Vite 里存在，node --experimental-strip-types 跑测试时是 undefined。
+const API_BASE = (import.meta.env?.VITE_API_BASE ?? '').replace(/\/+$/, '')
+
+function apiUrl(path: string) {
+  return API_BASE ? `${API_BASE}${path}` : path
+}
+
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY)
 }
@@ -61,7 +70,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
-  const response = await fetch(path, { ...init, headers })
+  const response = await fetch(apiUrl(path), { ...init, headers })
   let body: Envelope<T> | null = null
   try {
     body = (await response.json()) as Envelope<T>
@@ -92,7 +101,7 @@ async function download(path: string): Promise<Blob> {
   const headers = new Headers()
   const token = getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch(path, { headers })
+  const response = await fetch(apiUrl(path), { headers })
   if (!response.ok) {
     if (response.status === 401 && token && token === getToken()) {
       clearToken()

@@ -15,9 +15,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// FeedService 拉取并缓存日历订阅。
-// holiday-cn 是 NateScarlet/holiday-cn：days[].isOffDay 为 true 表示放假，false 表示调休上班。
-// 默认地址见 seed，形如 https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master ，同步时再拼 /2026.json。
+// FeedService 拉取并缓存日历订阅。holiday-cn 的 days[].isOffDay 为 true 表示放假，false 表示调休上班。
 type FeedService struct {
 	db     *gorm.DB
 	client *http.Client
@@ -28,8 +26,7 @@ const (
 	BuiltinHolidayFeedURL  = "https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master"
 )
 
-// EnsureBuiltinHolidayFeed 是运行时自愈入口：不只依赖启动 seed，
-// 每次读取或同步订阅前都会确认内置项仍在且处于启用状态。
+// 每次读取或同步前确认内置订阅存在且启用，不依赖启动时的 seed。
 func EnsureBuiltinHolidayFeed(db *gorm.DB) error {
 	var row model.CalendarFeed
 	err := db.Where("kind = ?", "holiday-cn").Order("id asc").First(&row).Error
@@ -63,8 +60,7 @@ func NewFeedService(db *gorm.DB) *FeedService {
 	}
 }
 
-// Run 先立刻同步一次，之后每 6 小时再同步。
-// goroutine 类似 setInterval，但要自己听 ctx 结束，否则进程退出时它还在跑。
+// 启动时立即同步一次，之后每 6 小时同步。
 func (s *FeedService) Run(ctx context.Context) {
 	s.SyncAll(ctx)
 	ticker := time.NewTicker(6 * time.Hour)
@@ -302,7 +298,7 @@ func parseHolidayJSON(body []byte) ([]model.FeedItem, error) {
 	return out, nil
 }
 
-// parseICS 只取全天或带时间的 VEVENT 的开始日和摘要，够节假日和简单订阅用。
+// 只解析 VEVENT 的开始日期和摘要，够节假日和简单订阅用。
 func parseICS(text string) ([]model.FeedItem, error) {
 	var out []model.FeedItem
 	text = strings.ReplaceAll(text, "\r\n", "\n")

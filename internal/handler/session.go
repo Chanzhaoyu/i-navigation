@@ -15,7 +15,7 @@ func NewSessionHandler(auth *service.AuthService) *SessionHandler {
 	return &SessionHandler{auth: auth}
 }
 
-// List 返回当前用户仍有效的登录设备。
+// List 会用 current 字段标出当前设备。
 //
 //	@Summary		登录设备
 //	@Tags			me-sessions
@@ -34,7 +34,7 @@ func (h *SessionHandler) List(c *gin.Context) {
 	response.OK(c, rows)
 }
 
-// Revoke 下线一个指定设备。
+// Revoke 只能撤销当前用户自己的会话。
 //
 //	@Summary		下线登录设备
 //	@Tags			me-sessions
@@ -56,7 +56,7 @@ func (h *SessionHandler) Revoke(c *gin.Context) {
 	response.OK(c, gin.H{"id": id})
 }
 
-// RevokeOthers 下线除当前设备以外的所有会话。
+// RevokeOthers 保留当前会话，其余全部撤销。
 //
 //	@Summary		下线其他登录设备
 //	@Tags			me-sessions

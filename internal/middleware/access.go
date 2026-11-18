@@ -8,8 +8,7 @@ import (
 )
 
 // AccessLog 在请求结束后打一行日志。
-// 先 c.Next() 再读状态码，因为状态码是后面的 handler 写的。
-// 这和 Express 里把日志放在 res.on('finish') 是同一件事。
+// 先 c.Next() 再读状态码，因为状态码由后面的 handler 写入。
 func AccessLog() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()

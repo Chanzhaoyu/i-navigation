@@ -1,8 +1,7 @@
 // Package database 打开 SQLite 并建表。
 //
-// 驱动用 github.com/glebarez/sqlite，底层是 modernc.org/sqlite（纯 Go 翻译的 SQLite）。
-// 不需要 CGO，也就不需要在本机装 gcc。Apple Silicon 上 `CGO_ENABLED=0 go build` 可以直接出二进制。
-// 官方的 gorm.io/driver/sqlite 依赖 github.com/mattn/go-sqlite3，那个是 C 绑定，交叉编译会痛苦很多。
+// 驱动用 glebarez/sqlite（纯 Go 的 modernc SQLite），不需要 CGO 和 gcc，
+// 交叉编译和 Apple Silicon 构建都更省事。
 package database
 
 import (
@@ -18,8 +17,7 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// Open 连接数据库。*gorm.DB 可以理解成 PrismaClient：一个可复用的查询入口，本身不大，内部管着连接。
-// 返回指针是 Go 数据库库的惯例。调用方不要复制这个结构体。
+// Open 连接数据库，返回可复用的查询入口。调用方不要复制 *gorm.DB。
 func Open(cfg *config.Config) (*gorm.DB, error) {
 	dsn := cfg.DatabasePath
 
@@ -39,7 +37,7 @@ func Open(cfg *config.Config) (*gorm.DB, error) {
 	}
 	dsn += separator + "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)"
 
-	// 开发环境把 SQL 打出来，相当于 Prisma 的 log: ['query']。
+	// 开发环境把 SQL 打出来，方便排查。
 	level := logger.Warn
 	if cfg.Env != "production" {
 		level = logger.Info
@@ -56,15 +54,15 @@ func Open(cfg *config.Config) (*gorm.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("取出 sql.DB: %w", err)
 	}
-	// SQLite 同一个文件上并发写会互相等锁。个人导航的写入极少，
-	// 把连接池收成 1，行为和 Node 里的 better-sqlite3（单连接）接近，省掉一堆「database is locked」。
+	// SQLite 同一文件上的并发写会互相等锁。个人导航写入极少，
+	// 连接池收成 1，避免一堆「database is locked」。
 	sqlDB.SetMaxOpenConns(1)
 
 	return db, nil
 }
 
-// Migrate 按 struct 补齐表结构。已经有的列不会删，也不会改名。
-// 项目还小，所以没用迁移文件；以后表稳定了再引入版本化迁移也不迟。
+// Migrate 按 struct 补齐表结构，已有的列不会删或改名。
+// 项目还小，暂不用版本化迁移文件。
 func Migrate(db *gorm.DB) error {
 	if err := db.AutoMigrate(
 		&model.User{},

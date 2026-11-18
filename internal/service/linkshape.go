@@ -10,8 +10,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// EnvInput / ParamInput 是创建和更新时前端交上来的形状。
-// 对比 Node：这不是数据库表，只是函数参数，类似一个没有 class 的 DTO。
+// EnvInput / ParamInput 是创建和更新时前端提交的形状，不是数据库表。
 type EnvInput struct {
 	Name      string
 	URL       string
@@ -31,8 +30,7 @@ type ParamInput struct {
 var templateVar = regexp.MustCompile(`\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}`)
 var paramKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-// prepareShape 检查环境和参数能不能一起用。
-// 模板里出现的 {{变量}} 必须有定义，定义了的参数也必须至少出现一次。
+// 模板里出现的 {{变量}} 必须有定义；定义了的参数也必须至少出现一次。
 func prepareShape(rawURL string, envs []EnvInput, params []ParamInput) (string, []model.LinkEnv, []model.LinkParam, error) {
 	if len(envs) == 0 {
 		url, err := normalizeTemplate(rawURL)

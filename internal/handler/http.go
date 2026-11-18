@@ -1,7 +1,4 @@
-// Package handler 是 HTTP 适配层：读 JSON、调 service、写统一响应。
-//
-// 对比 Express 的 controller。这里不写 SQL。Gin 的 *gin.Context 同时扮演 req 和 res：
-// 参数从 c.Param / c.Query / c.ShouldBindJSON 来，响应用 c.JSON。
+// Package handler 是 HTTP 适配层：读 JSON、调 service、写统一响应，不写 SQL。
 package handler
 
 import (
@@ -21,9 +18,6 @@ func Health(c *gin.Context) {
 }
 
 func bindJSON(c *gin.Context, dst any) bool {
-	// ShouldBindJSON 会按 struct tag `binding:"required"` 做校验，
-	// 底层是 go-playground/validator，角色接近 zod 或 class-validator。
-	// 校验失败时不继续，直接 400。
 	if err := c.ShouldBindJSON(dst); err != nil {
 		response.Fail(c, http.StatusBadRequest, "请求参数不合法")
 		return false
@@ -72,7 +66,7 @@ func writeServiceError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrCategoryNotEmpty):
 		response.Fail(c, http.StatusConflict, err.Error())
 	default:
-		// 预期外的错误只打日志，响应里不带 SQL。和 Express 里不要把 err.stack 发给前端一样。
+		// 预期外的错误只打日志，不把 SQL 等内部细节返回给客户端。
 		slog.Error("unhandled", "err", err, "path", c.Request.URL.Path)
 		response.Fail(c, http.StatusInternalServerError, "服务器内部错误")
 	}

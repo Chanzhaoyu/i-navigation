@@ -32,7 +32,7 @@ type ReorderRequest struct {
 	IDs []uint `json:"ids" binding:"required,min=1,dive,gt=0"`
 }
 
-// List 管理端分类列表，含每类的链接数量。
+// List 额外返回每类的链接数量。
 //
 //	@Summary		分类列表
 //	@Tags			admin-categories
@@ -137,9 +137,8 @@ func (h *CategoryHandler) Delete(c *gin.Context) {
 	response.OK(c, gin.H{"id": id})
 }
 
-// Reorder 按 ids 的顺序重写 sort。
-// 路径放在 /api/admin/reorder/categories，而不是 /categories/reorder。
-// Gin 使用的 httprouter 不允许同一层同时存在 /categories/:id 和 /categories/reorder，会在启动时 panic。
+// Reorder 按 ids 的顺序重写 sort。路径放在 /api/admin/reorder/categories，
+// 因为 httprouter 不允许同一层同时存在 /categories/:id 和 /categories/reorder，启动时会 panic。
 //
 //	@Summary		分类排序
 //	@Tags			admin-categories

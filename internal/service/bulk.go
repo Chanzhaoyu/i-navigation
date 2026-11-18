@@ -20,7 +20,7 @@ type BulkLinkResult struct {
 	Deleted int `json:"deleted"`
 }
 
-// Bulk 批量操作链接。ownerID 为空表示公开链接；否则只能操作这个用户自己的链接。
+// ownerID 为空表示公开链接，否则只能操作该用户自己的链接。
 func (s *LinkService) Bulk(ownerID *uint, ids []uint, action string, categoryID *uint) (BulkLinkResult, error) {
 	if err := uniqueIDs(ids); err != nil {
 		return BulkLinkResult{}, err

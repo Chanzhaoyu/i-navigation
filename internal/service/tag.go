@@ -5,7 +5,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// TagService 管顶栏短链接。公开和私人的查询规则与分类相同。
+// TagService 管顶栏短链接；公开和私人的查询规则与分类相同。
 type TagService struct {
 	db *gorm.DB
 }

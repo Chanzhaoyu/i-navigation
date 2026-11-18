@@ -5,9 +5,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// deleteLinkDependents clears rows that reference links without database-level
-// foreign keys. Models deleted through ON DELETE CASCADE are included as well so
-// cleanup stays correct if a connection was opened with foreign keys disabled.
+// 清理引用链接的关联表。这里是显式删除，不依赖数据库外键；
+// 即使连接关闭了外键约束，ON DELETE CASCADE 的表也一并处理。
 func deleteLinkDependents(tx *gorm.DB, linkIDs []uint) error {
 	if len(linkIDs) == 0 {
 		return nil

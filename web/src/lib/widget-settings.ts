@@ -1,5 +1,5 @@
 const requests = new EventTarget()
-// A click can arrive before Home mounts; keep it only until Home handles it.
+// 点击可能早于首页挂载，先存着，等首页取走一次。
 let pending = false
 
 export function requestWidgetSettings() {

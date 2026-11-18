@@ -11,8 +11,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// UserByID 给中间件用：token 里只有 id，角色以数据库为准。
-// 这样管理员把某人降权之后，旧 token 也不能继续改公开数据。
+// UserByID 给中间件用：token 只存 id，角色以数据库为准，
+// 管理员降权后旧 token 也不能继续改公开数据。
 func (s *AuthService) UserByID(id uint) (model.User, error) {
 	var user model.User
 	err := s.db.First(&user, id).Error
@@ -25,7 +25,7 @@ func (s *AuthService) UserByID(id uint) (model.User, error) {
 	return user, nil
 }
 
-// CreateUser 创建账号。注册和管理员建用户都走这里。
+// 注册和管理员建用户共用。
 func (s *AuthService) CreateUser(username, password, role string) (model.UserDTO, error) {
 	username = strings.TrimSpace(username)
 	if utf8.RuneCountInString(username) < 2 || utf8.RuneCountInString(username) > 32 || password == "" {
@@ -37,7 +37,7 @@ func (s *AuthService) CreateUser(username, password, role string) (model.UserDTO
 	if role == "" {
 		role = model.RoleUser
 	}
-	// editor 先不开放。字符串角色是为了以后加，不是现在就做。
+	// editor 暂不开放；角色用字符串便于以后扩展。
 	if role != model.RoleAdmin && role != model.RoleUser {
 		return model.UserDTO{}, ErrBadRequest
 	}
@@ -59,7 +59,6 @@ func (s *AuthService) CreateUser(username, password, role string) (model.UserDTO
 	return toUserDTO(user), nil
 }
 
-// Register 在注册开关打开时创建普通用户并直接登录。
 func (s *AuthService) Register(username, password string, client SessionClient) (model.LoginResult, error) {
 	enabled, err := registrationEnabled(s.db)
 	if err != nil {
@@ -81,7 +80,7 @@ func (s *AuthService) Register(username, password string, client SessionClient) 
 	return result, nil
 }
 
-// ChangePassword 先核对当前密码，再写入新的 bcrypt 哈希，并让旧 token 全部失效。
+// 改密后递增 token_version 并撤销全部会话，旧 token 立即失效。
 func (s *AuthService) ChangePassword(id uint, current, next string, client SessionClient) (model.LoginResult, error) {
 	if err := validatePassword(next); err != nil {
 		return model.LoginResult{}, err
@@ -140,7 +139,7 @@ func (s *AuthService) ListUsers() ([]model.UserDTO, error) {
 	return out, nil
 }
 
-// DeleteUser 不能删掉自己；同时清理用户拥有的数据和所有用户侧关联记录。
+// 不能删自己；同时清理该用户拥有的数据和用户侧关联记录。
 func (s *AuthService) DeleteUser(actorID, id uint) error {
 	if actorID == id {
 		return ErrBadRequest

@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// LinkService 管书签。排序在各自的分类内部独立计算。
+// LinkService 管书签；sort 在各自分类内独立计算。
 type LinkService struct {
 	db *gorm.DB
 }
@@ -48,7 +48,7 @@ type LinkPatch struct {
 	Params      *[]ParamInput
 }
 
-// List 返回管理端链接。categoryID 为 0 表示全部分类。
+// categoryID 为 0 表示全部分类。
 func (s *LinkService) List(categoryID uint) ([]model.LinkDTO, error) {
 	q := s.db.Where("owner_id IS NULL").Preload("Category").Preload("Envs", orderShape).Preload("Params", orderShape).Order("sort asc, id asc")
 	if categoryID > 0 {
@@ -221,7 +221,7 @@ func (s *LinkService) Delete(id uint) error {
 	})
 }
 
-// Reorder 重写这些链接的 sort。前端一次只提交同一个分类里的 id。
+// 前端拖拽后提交同一分类的整列 id，按顺序重写 sort。
 func (s *LinkService) Reorder(ids []uint) error {
 	if err := uniqueIDs(ids); err != nil {
 		return err
@@ -253,7 +253,6 @@ func (s *LinkService) Reorder(ids []uint) error {
 	})
 }
 
-// ReorderOwned 只重排这个用户自己的链接。
 func (s *LinkService) ReorderOwned(userID uint, ids []uint) error {
 	if err := uniqueIDs(ids); err != nil {
 		return err
@@ -475,7 +474,6 @@ func nextLinkSort(db *gorm.DB, categoryID uint) (int, error) {
 	return nextSort(db, &model.Link{}, "category_id = ?", categoryID)
 }
 
-// nextSort 取当前最大 sort + 1。没有任何行时从 0 开始。
 func nextSort(db *gorm.DB, modelRef any, query string, args ...any) (int, error) {
 	var maxSort *int
 	err := db.Model(modelRef).Where(query, args...).Select("MAX(sort)").Scan(&maxSort).Error
@@ -488,7 +486,6 @@ func nextSort(db *gorm.DB, modelRef any, query string, args ...any) (int, error)
 	return *maxSort + 1, nil
 }
 
-// ListFavoriteIDs 返回这个用户收藏的链接 id，新的在前。
 func (s *LinkService) ListFavoriteIDs(userID uint) ([]uint, error) {
 	var rows []model.Favorite
 	if err := s.db.Where("user_id = ?", userID).Order("created_at desc").Find(&rows).Error; err != nil {
@@ -501,7 +498,7 @@ func (s *LinkService) ListFavoriteIDs(userID uint) ([]uint, error) {
 	return ids, nil
 }
 
-// AddFavorite 只能收藏自己看得到的链接：公开的，或自己的。
+// 只能收藏公开链接或自己的链接。
 func (s *LinkService) AddFavorite(userID, linkID uint) error {
 	var link model.Link
 	err := s.db.First(&link, linkID).Error

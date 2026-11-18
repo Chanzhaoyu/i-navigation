@@ -9,7 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// LinkHandler 是管理端书签接口。
 type LinkHandler struct {
 	links *service.LinkService
 }
@@ -66,7 +65,7 @@ type paramRequest struct {
 	Required bool     `json:"required"`
 }
 
-// List 管理端链接。可以用 ?categoryId= 过滤。
+// List 不传 categoryId 时返回全部链接。
 //
 //	@Summary		链接列表
 //	@Tags			admin-links
@@ -172,7 +171,7 @@ func (h *LinkHandler) Update(c *gin.Context) {
 	response.OK(c, item)
 }
 
-// Delete 删除一条链接。
+// Delete 会连带清理环境、参数、收藏、访问和笔记等关联记录。
 //
 //	@Summary		删除链接
 //	@Tags			admin-links
@@ -229,7 +228,7 @@ func toParamInputsPtr(rows *[]paramRequest) *[]service.ParamInput {
 	return &out
 }
 
-// Reorder 按 ids 重写链接的 sort。
+// Reorder 要求 ids 同属一个分类，按顺序重写 sort。
 //
 //	@Summary		链接排序
 //	@Tags			admin-links

@@ -1,13 +1,5 @@
-// Package router 把路由装到 Gin 上。
-//
-// 对比 Express：
-//
-//	const api = express.Router()
-//	api.use('/admin', auth, adminRouter)
-//	app.use('/api', api)
-//
-// Gin 的 Group 就是 Router。中间件写在 Group 的参数里，这一组路由都会经过它。
-// 依赖（db、config）从 New 传进来，而不是在包里做全局单例。测试可以 new 一个引擎，不听端口。
+// Package router 把路由装到 Gin 上。依赖从 New 传入，不在包里做全局单例，
+// 测试可以直接 new 一个 engine，不必监听端口。
 package router
 
 import (
@@ -23,17 +15,14 @@ import (
 	"gorm.io/gorm"
 )
 
-// New 组装中间件、路由和静态文件。返回的 *gin.Engine 实现了 http.Handler，
-// 可以直接交给 net/http.Server，也可以在测试里用 httptest 调用。
+// New 组装中间件、路由和静态文件；返回的 *gin.Engine 可直接交给 net/http.Server 或 httptest。
 func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	// gin.New() 不自带日志和 Recovery。我们换成自己的 AccessLog，
-	// Recovery 单独加上：handler 里一旦 panic，它会接住并返回 500，进程不会退出。
-	// panic 用来处理「不可能发生」的程序员错误，业务失败请返回 error，不要 panic。
-	// 这和 JS 里 throw 用在所有失败路径上不一样。
+	// gin.New 不自带日志和 Recovery；Recovery 兜住 panic 返回 500，进程不退出。
+	// 业务失败应返回 error，panic 只用于「不可能发生」的程序员错误。
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.Use(middleware.AccessLog())
@@ -201,10 +190,9 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 
 	dist, err := static.Dist()
 	if err != nil {
-		// embed 在编译期就固定了，这里理论上不会失败。失败也要让进程起来，至少 API 还能用。
-		r.NoRoute(func(c *gin.Context) {
-			c.String(500, "静态文件嵌入失败")
-		})
+		// 默认构建不带前端：开发时页面由 Vite 提供，分离部署时由 nginx 提供。
+		// 进程照常起来，API 和 /swagger 都能用。
+		r.NoRoute(static.NoFrontend())
 		return r
 	}
 	r.NoRoute(static.SPA(dist))

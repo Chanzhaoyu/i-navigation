@@ -35,9 +35,8 @@ func Run(db *gorm.DB, cfg *config.Config) error {
 	return EnsureFeed(db)
 }
 
-// EnsureAdmin 只在用户表为空时创建一个人。
-// bcrypt.DefaultCost 目前是 10，和 Node 里 bcrypt.hash(password, 10) 的 cost 相同。
-// 哈希结果每次都不一样（盐是随机的），校验时用 CompareHashAndPassword，不要自己比字符串。
+// EnsureAdmin 只在用户表为空时创建管理员。
+// 密码只存 bcrypt 哈希；哈希带随机盐，校验用 CompareHashAndPassword，不要比字符串。
 func EnsureAdmin(db *gorm.DB, username, password string) error {
 	var count int64
 	if err := db.Model(&model.User{}).Count(&count).Error; err != nil {

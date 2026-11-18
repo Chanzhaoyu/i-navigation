@@ -9,8 +9,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// Appearance 是一份外观。前端用同一份结构写 CSS 变量。
-// 空字符串表示「用这一项的默认」。保存时会补成完整对象，读出来没有缺字段。
+// Appearance 是前后端共用的外观结构，前端据此写 CSS 变量。
+// 空值表示沿用默认；保存时补全，读出不会有缺字段。
 type Appearance struct {
 	Preset            string `json:"preset"`
 	Mode              string `json:"mode"`

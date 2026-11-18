@@ -4,7 +4,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 
 // 开发时 Vite 占 4317，把 /api 和 /swagger 转给 Go。
-// 生产构建直接输出到 Go embed 的目录，一个二进制就能同时提供页面和接口。
+// 构建只写 web/dist（git 忽略）：make build 会把它拷进 embed 目录，分离部署时 nginx 直接托管。
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -21,7 +21,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: '../internal/static/dist',
+    outDir: 'dist',
     emptyOutDir: true,
   },
 })

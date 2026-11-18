@@ -221,7 +221,11 @@ make build    # pnpm build + 把页面嵌进 bin/navigation
 make run      # 构建并启动
 ```
 
-`make build` 把前端写到 `internal/static/dist`，再 `go build`。`go:embed` 在编译时把这个目录打进二进制。仓库里的 `internal/static/dist/index.html` 只是占位页，这样没装 Node 时 `go build` 也能通过；要页面就先 `make build`。前端按路由拆包，农历库也单独异步加载；当缺失的 JS/CSS/图片请求进来时，静态服务器返回 404，不会把 `index.html` 当脚本返回。
+`make build` 用 Vite 把页面构建到 `web/dist`（被 git 忽略），再拷进 `internal/static/dist`，最后加 `-tags embeddist` 编译。`go:embed` 在编译期把这个目录打进二进制，所以产物只有一个文件。前端产物不写进任何被 Git 跟踪的路径，日常打包不会弄脏工作区，也不需要再手动还原占位文件。
+
+不带 tag 的 `go build ./cmd/server` 是纯 API 构建：不嵌入页面，`/api` 和 `/swagger` 照常可用，其余路径返回一段说明。`make dev`、air 和 `go test` 都走这个构建，所以没有 Node 也能编译和测试。
+
+前端按路由拆包，农历库也单独异步加载；缺失的 JS/CSS/图片请求会如实 404，不会把 `index.html` 当脚本返回。
 
 Docker（多阶段：Node 构建前端，Go 编译，最终镜像只有一个二进制）：
 
@@ -235,6 +239,67 @@ docker run --rm -p 8080:8080 \
 ```
 
 容器里数据库在 `/data/nav.db`，端口 8080。镜像以非 root 用户运行。SQLite 是纯 Go 实现，所以构建阶段 `CGO_ENABLED=0`。
+
+### 前后端分离部署
+
+页面和 API 拆成两份产物：nginx（或对象存储）托管 `web/dist`，Go 只提供接口。
+
+```bash
+pnpm --dir web build                      # 产物在 web/dist，直接拷到静态托管目录
+go build -o bin/navigation ./cmd/server   # 不加 tag：纯 API 二进制
+```
+
+Go 进程不需要知道页面放在哪，也不用重新编译就能换托管方式。接口鉴权走 `Authorization: Bearer`，不依赖 Cookie，所以页面和 API 跨域也能正常工作。
+
+**同域（推荐）**：nginx 用一个 server 块同时托管页面和反代接口，前端保持相对路径即可，不需要配置 `VITE_API_BASE`。
+
+```nginx
+server {
+    listen 80;
+    server_name nav.example.com;
+    root /opt/isee-navigation/web/dist;
+    client_max_body_size 25m;
+
+    # 前端路由：刷新 /admin/links 不 404
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # 带内容哈希的资源可以长期缓存
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8791;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /swagger/ {
+        proxy_pass http://127.0.0.1:8791;
+        proxy_set_header Host $host;
+    }
+}
+```
+
+**跨域**：页面和接口不在同一个源时（例如页面在 CDN、接口在 `api.example.com`），构建前在 `web/.env` 里填接口地址，并在 Go 的 `.env` 里放行页面的源：
+
+```dotenv
+# web/.env，构建时内联进产物，改完要重新 build
+VITE_API_BASE=https://api.example.com
+
+# Go 的 .env
+CORS_ORIGINS=https://nav.example.com
+```
+
+这两项是分开的：`VITE_API_BASE` 决定页面去哪里请求，`CORS_ORIGINS` 决定服务端接不接受那个源。少配一个就会在浏览器控制台看到跨域报错。
+
+Docker 也可以只构建 API 镜像：`docker build --build-arg EMBED_WEB=false -t navigation-api .`
 
 ### PM2
 

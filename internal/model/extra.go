@@ -26,7 +26,6 @@ type Tag struct {
 }
 
 // HiddenItem 记录某个用户不想在自己的首页看到的公开分类或公开标签。
-// 复合主键等于 Prisma 的 @@id([userId, kind, itemId])。
 type HiddenItem struct {
 	UserID uint   `gorm:"primaryKey"`
 	Kind   string `gorm:"primaryKey;size:16"`
@@ -47,7 +46,7 @@ type LinkParamMemory struct {
 	Values string `gorm:"type:text"`
 }
 
-// Favorite 是用户收藏的一条链接。复合主键等于「这个人收藏了这条」。
+// Favorite 是用户收藏的一条链接。
 type Favorite struct {
 	UserID    uint `gorm:"primaryKey"`
 	LinkID    uint `gorm:"primaryKey"`
@@ -62,8 +61,7 @@ type LinkVisit struct {
 	Count         int       `gorm:"not null;default:1"`
 }
 
-// Setting 是一小行一小行的站点开关。
-// Value 用 text：外观默认值是一整段 JSON，放不进 255 个字符。
+// Setting 是站点开关的键值行。Value 用 text：外观默认值是一整段 JSON，放不进 255 个字符。
 type Setting struct {
 	Key   string `gorm:"primaryKey;size:64"`
 	Value string `gorm:"type:text;not null"`

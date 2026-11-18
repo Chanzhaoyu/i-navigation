@@ -5,7 +5,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// HideService 只影响「这个用户看不看得到」，不改公开数据本身。
+// HideService 只影响单个用户的可见性，不改公开数据本身。
 type HideService struct {
 	db *gorm.DB
 }

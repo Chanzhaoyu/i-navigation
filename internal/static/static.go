@@ -1,15 +1,11 @@
-// Package static 把前端构建产物嵌进 Go 二进制。
+// Package static 托管前端构建产物。
 //
-// go:embed 在编译时把文件打进可执行文件。运行时不再依赖磁盘上的 internal/static/dist，
-// 所以生产环境只需要一个二进制加一个 SQLite 文件。
-// 对比以前的 Next.js：node 进程加 .next 目录；这里 API 和页面是同一个进程。
-//
-// 开发时不要走这里。Vite 自己起在 :4317，把 /api 代理到 Go。
-// 只有 `make build` 之后的二进制才会带上真正的页面。
+// 默认构建不嵌入前端：Dist 返回 ErrNotEmbedded，页面由 Vite（开发）或 nginx（分离部署）提供。
+// make build 用 -tags embeddist 把 web/dist 拷到 internal/static/dist 再嵌入；vite 只写被 git 忽略的 web/dist。
 package static
 
 import (
-	"embed"
+	"errors"
 	"io/fs"
 	"mime"
 	"net/http"
@@ -20,19 +16,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// all:dist 会包含 dist 目录里的文件，也包含以 . 或 _ 开头的文件。
-// 目录至少要有一个真实文件，否则编译直接失败，所以仓库里留了一份占位 index.html。
-//
-//go:embed all:dist
-var distFS embed.FS
+// ErrNotEmbedded 表示这个二进制编译时没有带上前端产物。
+var ErrNotEmbedded = errors.New("static: 这个二进制没有嵌入前端，构建时需加 -tags embeddist")
 
-// Dist 去掉 embed 自带的 dist/ 前缀，让 index.html 位于文件系统根上。
-func Dist() (fs.FS, error) {
-	return fs.Sub(distFS, "dist")
-}
-
-// SPA 托管前端。命中真实文件就返回文件，否则回退到 index.html，
-// 这样刷新 /admin/links 时不会 404。/api 和 /swagger 不在这里处理。
+// SPA 托管前端。命中真实文件就返回，否则回退到 index.html，
+// 这样刷新 /admin/links 不会 404。/api 和 /swagger 在这里直接返回 404。
 func SPA(dist fs.FS) gin.HandlerFunc {
 	fileServer := http.FileServer(http.FS(dist))
 	return func(c *gin.Context) {
@@ -76,5 +64,21 @@ func SPA(dist fs.FS) gin.HandlerFunc {
 			c.Header("Content-Type", "text/css; charset=utf-8")
 		}
 		fileServer.ServeHTTP(c.Writer, c.Request)
+	}
+}
+
+// NoFrontend 用于没有嵌入前端的二进制；其余路径提示页面该由谁提供。
+func NoFrontend() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		urlPath := c.Request.URL.Path
+		if urlPath == "/api" || strings.HasPrefix(urlPath, "/api/") || strings.HasPrefix(urlPath, "/swagger") {
+			response.Fail(c, http.StatusNotFound, "接口不存在")
+			return
+		}
+		c.String(http.StatusNotFound,
+			"这个二进制没有嵌入前端。\n\n"+
+				"・本地开发：用 make dev 打开 http://127.0.0.1:4317\n"+
+				"・单二进制：在仓库根目录执行 make build 后重新编译\n"+
+				"・前后端分离：让 nginx 托管 web/dist，并把 /api 反代到本进程\n")
 	}
 }

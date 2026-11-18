@@ -17,7 +17,6 @@ func registrationEnabled(db *gorm.DB) (bool, error) {
 	return row.Value != "false", nil
 }
 
-// SettingService 读写站点开关。现在只有「允许注册」。
 type SettingService struct {
 	db *gorm.DB
 }
@@ -35,6 +34,6 @@ func (s *SettingService) SetRegistration(enabled bool) error {
 	if enabled {
 		value = "true"
 	}
-	// Save 会按主键更新或插入。Key 是主键，所以这是 upsert，类似 Prisma 的 upsert。
+	// Key 是主键，Save 在这里是 upsert。
 	return s.db.Save(&model.Setting{Key: model.SettingRegistration, Value: value}).Error
 }

@@ -9,8 +9,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// 下面这些方法给普通用户改「自己的」分类和链接。
-// 公开数据（owner_id 为空）一律 ErrForbidden，不能只靠前端把按钮藏起来。
+// 普通用户只能改自己的分类和链接；公开数据一律 ErrForbidden，不能只靠前端隐藏按钮。
 
 func (s *CategoryService) ListOwned(userID uint) ([]model.CategoryDTO, error) {
 	var cats []model.Category

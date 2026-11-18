@@ -23,9 +23,11 @@ data/
 web/node_modules/
 web/dist/
 
-# Vite 构建进嵌入目录的哈希资源。占位 index.html 仍提交，保证没装 Node 时 go build 也能过。
-internal/static/dist/assets/
+# 单二进制构建时由 make build 拷进来的前端产物。不放占位文件：
+# 默认构建走 !embeddist，不需要这个目录存在，打包也就不会弄脏工作区。
+internal/static/dist/
 
-# 编辑器
+# 编辑器 / 本地工具
 .idea/
 .vscode/
+.claude/

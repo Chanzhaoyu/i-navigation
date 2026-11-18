@@ -2,11 +2,8 @@ package model
 
 import "time"
 
-// 下面这些 DTO（数据传输对象）是 API 的形状，和表结构分开。
-// 对比：不要把 Prisma 查出来的对象原样 res.json，尤其是有密码或循环关联的时候。
-// json 标签用 camelCase，前端读起来像普通 JSON，不必跟着 Go 的导出字段名走。
-// Go 里只有大写开头的字段才会被别的包和 encoding/json 看到，这叫「导出」。
-// 小写字段相当于 JS 模块里没 export 的变量。
+// DTO 是 API 的返回形状，和表结构分开，避免把密码哈希或循环关联直接序列化出去。
+// json 标签用 camelCase，前端不必跟着 Go 的字段名走。
 
 // UserDTO 是登录后能看到的用户信息，没有密码哈希。
 type UserDTO struct {

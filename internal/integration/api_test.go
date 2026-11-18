@@ -20,8 +20,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// 这组测试不听真实端口，用 httptest 把请求直接打进 Gin。
-// 对比 Node：supertest(app).post('/api/auth/login')。引擎本身就是 http.Handler。
+// 这组测试不监听真实端口，用 httptest 把请求直接打进 Gin；引擎本身就是 http.Handler。
 
 func TestNavigationFlow(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -109,7 +108,6 @@ func TestNavigationFlow(t *testing.T) {
 	var ginLink model.LinkDTO
 	mustJSON(t, data, &ginLink)
 
-	// 把 Gin 拖到 Go 前面。
 	do(t, engine, http.MethodPut, "/api/admin/reorder/links", token,
 		`{"ids":[`+id(ginLink.ID)+`,`+id(goDev.ID)+`]}`)
 	_, _, data = do(t, engine, http.MethodGet, "/api/admin/links?categoryId="+id(tools.ID), token, "")
@@ -122,7 +120,7 @@ func TestNavigationFlow(t *testing.T) {
 	do(t, engine, http.MethodPut, "/api/admin/reorder/categories", token,
 		`{"ids":[`+id(draft.ID)+`,`+id(tools.ID)+`]}`)
 
-	// 关掉 Gin。公开接口不应再返回它，也不应返回未启用的分类。
+	// 关闭后公开接口不应返回该链接，也不应返回未启用的分类。
 	do(t, engine, http.MethodPut, "/api/admin/links/"+id(ginLink.ID), token, `{"enabled":false}`)
 	_, _, data = do(t, engine, http.MethodGet, "/api/navigation", "", "")
 	var nav []model.NavCategory

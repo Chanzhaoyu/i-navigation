@@ -9,8 +9,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// CategoryService 管分类的增删改查和排序。
-// db 字段是指针，多个 service 可以共用同一个连接，不用做成全局变量。
 type CategoryService struct {
 	db *gorm.DB
 }
@@ -19,19 +17,14 @@ func NewCategoryService(db *gorm.DB) *CategoryService {
 	return &CategoryService{db: db}
 }
 
-// CategoryInput 是创建分类时服务层要的字段。
-// HTTP 的 JSON 结构留在 handler，service 不 import gin，这样换框架不用改业务。
-// 对比 Express：router 解析 req.body，service 只收一个普通对象。
+// CategoryInput 是服务层的创建参数；JSON 解析留在 handler，service 不依赖 gin。
 type CategoryInput struct {
 	Name string
 	Icon string
-	// *bool 才能区分「JSON 没传 enabled」和「传了 false」。
-	// bool 的零值是 false，如果用值类型，缺省和关闭长得一样。
-	// JS 里你会写 enabled === undefined。Go 里可选值常用指针，nil 表示没传。
+	// *bool 用于区分「没传 enabled」和「传了 false」。
 	Enabled *bool
 }
 
-// CategoryPatch 是局部更新。每个字段都是指针，nil 表示这次不改。
 type CategoryPatch struct {
 	Name    *string
 	Icon    *string
@@ -47,8 +40,7 @@ func (s *CategoryService) List() ([]model.CategoryDTO, error) {
 	if err != nil {
 		return nil, err
 	}
-	// make 的第三个参数是容量。提前分配，append 时少一次扩容。
-	// 用空切片而不是 nil：encoding/json 会把 nil 切片编成 null，空切片才是 []。
+	// 用空切片而非 nil：encoding/json 会把 nil 切片编成 null。
 	out := make([]model.CategoryDTO, 0, len(cats))
 	for _, cat := range cats {
 		out = append(out, toCategoryDTO(cat, counts[cat.ID]))
@@ -56,8 +48,7 @@ func (s *CategoryService) List() ([]model.CategoryDTO, error) {
 	return out, nil
 }
 
-// ListVisible 给首页用。viewerID 为空时只返回公开数据。
-// 登录用户还能看到自己的分类和链接，并去掉他隐藏的公开分类。
+// ListVisible 给首页用：viewerID 为空时只返回公开数据；登录用户额外看到自己的数据，并去掉其隐藏的公开分类。
 func (s *CategoryService) ListVisible(viewerID *uint) ([]model.NavCategory, error) {
 	hidden, err := s.hiddenIDs(viewerID, model.HideCategory)
 	if err != nil {
@@ -75,8 +66,7 @@ func (s *CategoryService) ListVisible(viewerID *uint) ([]model.NavCategory, erro
 	}
 	var cats []model.Category
 	err = q.Order("sort asc, id asc").
-		// Preload 相当于 Prisma 的 include: { links: { where, orderBy } }。
-		// 回调里的 db 是关联查询自己的会话，不是外面那个。
+		// Preload 回调里的 db 是关联查询自己的会话，不是外层那个。
 		Preload("Links", func(db *gorm.DB) *gorm.DB {
 			linkQ := db.Where("enabled = ?", true)
 			if viewerID == nil {
@@ -172,9 +162,7 @@ func (s *CategoryService) Update(id uint, patch CategoryPatch) (model.CategoryDT
 		return model.CategoryDTO{}, err
 	}
 
-	// 用 map 而不是 struct 做更新。GORM 的 Updates(struct) 会跳过零值，
-	// 于是 enabled=false 会被悄悄丢掉。map 里的 false 会写进数据库。
-	// 这是从 Prisma 转过来时最容易踩的坑：Prisma 的 data: { enabled: false } 一定会写。
+	// 用 map 更新：GORM 的 Updates(struct) 会跳过零值，enabled=false 会被丢掉。
 	updates := map[string]any{}
 	if patch.Name != nil {
 		name, err := cleanName(*patch.Name, 64)
@@ -208,12 +196,9 @@ func (s *CategoryService) Update(id uint, patch CategoryPatch) (model.CategoryDT
 	return toCategoryDTO(cat, counts[cat.ID]), nil
 }
 
-// Delete 只删除公开分类和其中的公开链接。个人链接可能挂在公开分类下，
-// 不能因为管理员删分类而悄悄删掉其他用户的数据。
+// 只删除公开分类和其中的公开链接；个人链接可能挂在公开分类下，不能随管理员删分类被悄悄删掉。
 func (s *CategoryService) Delete(id uint) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		// Transaction 的回调如果返回 error，GORM 会回滚，相当于 prisma.$transaction。
-		// 不需要手动 BEGIN/COMMIT。
 		var cat model.Category
 		err := tx.Where("owner_id IS NULL").First(&cat, id).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -241,14 +226,14 @@ func (s *CategoryService) Delete(id uint) error {
 	})
 }
 
-// Reorder 按传入的 id 顺序重写 sort，从 0 开始。拖拽结束后前端把整列 id 发过来。
+// 拖拽结束后前端提交整列 id，从 0 开始按顺序重写 sort。
 func (s *CategoryService) Reorder(ids []uint) error {
 	if err := uniqueIDs(ids); err != nil {
 		return err
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var count int64
-		// IN ? 会展开成占位符，不要自己拼 SQL 字符串。和 Prisma 的 { id: { in: ids } } 一样。
+		// IN ? 会展开为占位符，不要自行拼接 SQL。
 		if err := tx.Model(&model.Category{}).Where("owner_id IS NULL AND id IN ?", ids).Count(&count).Error; err != nil {
 			return err
 		}
@@ -265,7 +250,7 @@ func (s *CategoryService) Reorder(ids []uint) error {
 	})
 }
 
-// ReorderOwned 只重排这个用户自己的分类。公开分类不在这份 id 里。
+// 只重排该用户自己的分类，公开分类不在这份 id 里。
 func (s *CategoryService) ReorderOwned(userID uint, ids []uint) error {
 	if err := uniqueIDs(ids); err != nil {
 		return err
@@ -341,8 +326,7 @@ const iconMax = 100000
 
 func cleanIcon(raw string, max int) (string, error) {
 	icon := strings.TrimSpace(raw)
-	// len(string) 是字节数。中文一个字通常 3 个字节，用 RuneCount 才是「字符数」，
-	// 接近 JS 里 Array.from(str).length。
+	// 用 RuneCount 限制字符数；len(string) 是字节数，中文会提前超限。
 	if utf8.RuneCountInString(icon) > max {
 		return "", ErrBadRequest
 	}
@@ -353,8 +337,6 @@ func uniqueIDs(ids []uint) error {
 	if len(ids) == 0 {
 		return ErrBadRequest
 	}
-	// map[uint]struct{} 是集合。struct{} 不占空间，比 map[uint]bool 更常见。
-	// JS 里同样的东西是 new Set()。
 	seen := make(map[uint]struct{}, len(ids))
 	for _, id := range ids {
 		if id == 0 {

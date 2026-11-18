@@ -125,8 +125,7 @@ func (s *ChangelogService) Update(id uint, patch ChangelogPatch) (model.Changelo
 	return s.get(id)
 }
 
-// SetPublished 发布已有草稿，或撤回已发布日志。重复请求保持幂等；
-// 只有从未发布或撤回后再次发布时才写入新的发布时间。
+// 发布/撤回幂等；只有从未发布或撤回后再次发布时才写新的发布时间。
 func (s *ChangelogService) SetPublished(id uint, published bool) (model.ChangelogEntry, error) {
 	row, err := s.get(id)
 	if err != nil {
