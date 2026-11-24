@@ -18,6 +18,7 @@ export type Appearance = {
   density: Density
   card: CardStyle
   background: BackgroundKind
+  backgroundColor: string
   backgroundImage: string
   backgroundBlur: number
   backgroundOverlay: number
@@ -34,10 +35,11 @@ export const defaultAppearance: Appearance = {
   density: 'comfortable',
   card: 'outline',
   background: 'solid',
+  backgroundColor: '',
   backgroundImage: '',
   backgroundBlur: 8,
   backgroundOverlay: 55,
-  bannerStyle: 'image',
+  bannerStyle: 'tint',
   bannerImage: '',
   bannerWeather: false,
 }
@@ -104,6 +106,8 @@ export function normalizeAppearance(raw: Partial<Appearance> | null | undefined)
   if (!['plain', 'outline', 'glass'].includes(next.card)) next.card = 'outline'
   if (!['solid', 'gradient', 'image'].includes(next.background)) next.background = 'solid'
   if (!/^#[0-9a-fA-F]{6}$/.test(next.accent)) next.accent = ''
+  const backgroundColor = typeof next.backgroundColor === 'string' ? next.backgroundColor.trim().toLowerCase() : ''
+  next.backgroundColor = /^#[0-9a-f]{6}$/.test(backgroundColor) ? backgroundColor : ''
   next.backgroundBlur = clamp(Number(next.backgroundBlur) || 0, 0, 24)
   next.backgroundOverlay = clamp(Number(next.backgroundOverlay) || 0, 0, 90)
   return next
@@ -175,6 +179,16 @@ export function accentForeground(hex: string) {
   return luma > 160 ? '#18181b' : '#ffffff'
 }
 
+function backgroundForeground(hex: string) {
+  const value = Number.parseInt(hex.slice(1), 16)
+  const [red, green, blue] = [16, 8, 0].map((shift) => {
+    const channel = ((value >> shift) & 255) / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  })
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+  return luminance > 0.179 ? '#000000' : '#ffffff'
+}
+
 // 把外观写到 <html> 上。颜色本身在 index.css 里按 data-preset 切换。
 export function applyAppearance(appearance: Appearance) {
   const root = document.documentElement
@@ -193,6 +207,15 @@ export function applyAppearance(appearance: Appearance) {
     delete root.dataset.accent
     root.style.removeProperty('--accent-custom')
     root.style.removeProperty('--accent-foreground-custom')
+  }
+  if (look.background === 'solid' && look.backgroundColor) {
+    root.dataset.customBackground = ''
+    root.style.setProperty('--background-custom', look.backgroundColor)
+    root.style.setProperty('--background-custom-foreground', backgroundForeground(look.backgroundColor))
+  } else {
+    delete root.dataset.customBackground
+    root.style.removeProperty('--background-custom')
+    root.style.removeProperty('--background-custom-foreground')
   }
   if (look.background === 'image' && look.backgroundImage) {
     root.style.setProperty('--bg-image', `url(${JSON.stringify(look.backgroundImage)})`)

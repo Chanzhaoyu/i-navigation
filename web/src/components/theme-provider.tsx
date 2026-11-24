@@ -22,7 +22,7 @@ type ThemeContextValue = {
   resolvedTheme: 'light' | 'dark'
   setTheme: (mode: ThemeMode) => void
   setAppearance: (patch: Partial<Appearance>) => void
-  openPanel: () => void
+  openPanel: (invoker: HTMLElement | null) => void
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
@@ -34,6 +34,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     (!getToken() && readGuestAppearance()) || stored?.appearance || defaultAppearance,
   )
   const [panelOpen, setPanelOpen] = useState(false)
+  const panelInvoker = useRef<HTMLElement | null>(null)
   const source = useRef<'user' | 'site'>(!getToken() && readGuestAppearance() ? 'user' : stored?.source ?? 'site')
   const dirty = useRef(!!getToken() && stored?.pending === true)
   const latest = useRef(appearance)
@@ -155,13 +156,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         resolvedTheme,
         setTheme: (mode) => setAppearance({ mode }),
         setAppearance,
-        openPanel: () => setPanelOpen(true),
+        openPanel: (invoker) => {
+          panelInvoker.current = invoker
+          setPanelOpen(true)
+        },
       }}
     >
       <div className="theme-backdrop" />
       <div className="theme-overlay" />
       {children}
-      <ThemePanel open={panelOpen} onOpenChange={setPanelOpen} />
+      <ThemePanel open={panelOpen} onOpenChange={setPanelOpen} restoreFocus={() => panelInvoker.current?.focus()} />
     </ThemeContext.Provider>
   )
 }

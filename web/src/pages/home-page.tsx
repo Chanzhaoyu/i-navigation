@@ -1,11 +1,12 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowDownWideNarrow, CalendarDays, FolderClosed, PanelsTopLeft, Star } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useMutation, useMutationState, useQuery } from '@tanstack/react-query'
+import { ArrowDownWideNarrow, CalendarDays, Clock3, LayoutGrid, List, Star } from 'lucide-react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { toast } from 'sonner'
 
+import { BannerWeather } from '@/components/banner-weather'
 import { CommandPalette } from '@/components/command-palette'
 import { CountdownStrip } from '@/components/countdown-strip'
 import { Field } from '@/components/field'
-import { BannerWeather } from '@/components/banner-weather'
 import { LinkCard } from '@/components/link-card'
 import { AppIcon } from '@/components/site-icon'
 import { SiteHeader } from '@/components/site-header'
@@ -19,16 +20,79 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { WorkspaceMobileNavigation, WorkspaceSidebar, type WorkspaceView } from '@/components/workspace-sidebar'
 import { api, getToken } from '@/lib/api'
 import { linkAddressError } from '@/lib/format'
+import { availableEnvironmentFilters, groupEnvironmentVariants, linkEnvironmentFilter } from '@/lib/link-environment'
 import { lunarLabel } from '@/lib/lunar'
 import { invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
 import { useCommandPalette } from '@/lib/use-command-palette'
-import type { PublicCategory, PublicLink } from '@/lib/types'
-import { toast } from 'sonner'
+import type { PublicLink, VisitStat } from '@/lib/types'
 
-type Scope = 'all' | 'public' | 'mine' | 'saved'
-type SortMode = 'default' | 'name'
+const ownershipOptions = [
+  { id: 'all', label: '全部来源' },
+  { id: 'public', label: '公共链接' },
+  { id: 'mine', label: '我的链接' },
+] as const
+const sortOptions = [
+  { id: 'default', label: '默认顺序' },
+  { id: 'name', label: '按名称' },
+  { id: 'recent', label: '按最近访问' },
+  { id: 'frequent', label: '按访问频率' },
+] as const
+const displayOptions = [
+  { id: 'card', label: '卡片视图', icon: LayoutGrid },
+  { id: 'list', label: '列表视图', icon: List },
+] as const
+const favoriteMutationKey = ['workspace-favorite'] as const
+
+type Ownership = typeof ownershipOptions[number]['id']
+type SortMode = typeof sortOptions[number]['id']
+type DisplayMode = typeof displayOptions[number]['id']
+type CatalogLink = PublicLink & { categoryId: number }
+
+function readPreference(key: string) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function readChoice<T extends string>(key: string, choices: readonly T[], initial: T): T {
+  const stored = readPreference(key)
+  return choices.find((choice) => choice === stored) ?? initial
+}
+
+function storeChoice(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // 存储不可用时，当前页面仍可调整。
+  }
+}
+
+function sortLinks<T extends PublicLink>(links: T[], sort: SortMode, visits: Map<number, VisitStat>) {
+  if (sort === 'default') return groupEnvironmentVariants([...links].sort((a, b) => a.sort - b.sort))
+  const timestamp = (id: number) => Date.parse(visits.get(id)?.lastVisitedAt ?? '') || 0
+  const count = (id: number) => visits.get(id)?.count ?? 0
+  return [...links].sort((a, b) => {
+    if (sort === 'name') return a.name.localeCompare(b.name, 'zh') || a.id - b.id
+    if (sort === 'frequent') return count(b.id) - count(a.id) || timestamp(b.id) - timestamp(a.id) || a.sort - b.sort
+    return timestamp(b.id) - timestamp(a.id) || a.sort - b.sort
+  })
+}
+
+const visitTimeFormat = new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto' })
+
+function visitTime(value: string) {
+  const age = Math.max(0, Date.now() - Date.parse(value))
+  if (age < 60_000) return '刚刚'
+  if (age < 3_600_000) return visitTimeFormat.format(-Math.floor(age / 60_000), 'minute')
+  if (age < 86_400_000) return visitTimeFormat.format(-Math.floor(age / 3_600_000), 'hour')
+  if (age < 604_800_000) return visitTimeFormat.format(-Math.floor(age / 86_400_000), 'day')
+  return new Date(value).toLocaleDateString('zh-CN')
+}
 
 function greeting(name?: string) {
   const hour = new Date().getHours()
@@ -48,362 +112,280 @@ export function HomePage() {
   const [toolsOpen, setToolsOpen] = useState(false)
   const loggedIn = !!getToken()
   const tags = useQuery({ queryKey: queryKeys.tags(loggedIn), queryFn: api.tags })
-  const quote = useQuery({ queryKey: queryKeys.quote, queryFn: api.quote })
   const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me, enabled: loggedIn })
+  const navigation = useQuery({ queryKey: queryKeys.navigation, queryFn: api.navigation })
+  const favorites = useQuery({ queryKey: queryKeys.favorites, queryFn: api.favorites, enabled: loggedIn })
+  const activity = useQuery({ queryKey: queryKeys.widgetData, queryFn: api.widgetData, enabled: loggedIn })
   const [today] = useState(todayLabel)
   const [todayLunar, setTodayLunar] = useState('')
+  const [view, setView] = useState<WorkspaceView>('all')
+  const [ownership, setOwnership] = useState<Ownership>('all')
+  const [environmentPreference, setEnvironmentPreference] = useState(() => readPreference('nav.workspaceEnvironment') ?? 'all')
+  const [display, setDisplay] = useState<DisplayMode>(() => readChoice('nav.workspaceDisplay', ['card', 'list'], 'card'))
+  const [collapsed, setCollapsed] = useState(() => readChoice('nav.workspaceSidebar', ['expanded', 'collapsed'], 'expanded') === 'collapsed')
+  const [sort, setSort] = useState<SortMode>('default')
+  const [editing, setEditing] = useState<CatalogLink | null>(null)
+
   useEffect(() => {
+    if (bannerStyle === 'off') return
     let cancelled = false
     const now = new Date()
     void lunarLabel(now.getFullYear(), now.getMonth() + 1, now.getDate()).then((lunar) => {
       if (!cancelled) setTodayLunar(lunar)
     })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-  const navigation = useQuery({
-    queryKey: queryKeys.navigation,
-    queryFn: api.navigation,
-  })
-  const [scope, setScope] = useState<Scope>('all')
-  const [sortMode, setSortMode] = useState<SortMode>('default')
-  const [editing, setEditing] = useState<(PublicLink & { categoryId: number }) | null>(null)
-  const favorites = useQuery({ queryKey: queryKeys.favorites, queryFn: api.favorites, enabled: loggedIn })
-  const favoriteIds = useMemo(() => new Set(favorites.data?.ids ?? []), [favorites.data])
-  const [activeId, setActiveId] = useState<number | null>(null)
-  const [offset, setOffset] = useState(52)
-  const stackRef = useRef<HTMLDivElement>(null)
-  const sidebarRef = useRef<HTMLElement>(null)
-  const mobileNavRef = useRef<HTMLElement>(null)
-  const directoryRef = useRef<HTMLElement>(null)
-  const jumpTarget = useRef<number | null>(null)
-  const jumpTimer = useRef(0)
+    return () => { cancelled = true }
+  }, [bannerStyle])
 
   const categories = useMemo(() => navigation.data ?? [], [navigation.data])
-  const ordered = useMemo(() => {
-    const prepared = categories
-      .map((category) => ({
-        ...category,
-        links: category.links.filter((link) => {
-          if (scope === 'saved') return favoriteIds.has(link.id)
-          if (scope === 'public') return link.ownerId == null
-          if (scope === 'mine') return link.ownerId != null
-          return true
-        }),
-      }))
-      .filter((category) => {
-        if (scope === 'saved') return category.links.length > 0
-        if (scope === 'public') return category.ownerId == null
-        if (scope === 'mine') return category.ownerId != null || category.links.length > 0
-        return true
-      })
-    const mine = prepared.filter((category) => category.ownerId != null)
-    const shared = prepared.filter((category) => category.ownerId == null)
-    return loggedIn ? [...mine, ...shared] : shared
-  }, [categories, favoriteIds, loggedIn, scope])
-  const linkCount = ordered.reduce((sum, category) => sum + category.links.length, 0)
-  const activeCategoryId = ordered.some((category) => category.id === activeId)
-    ? activeId
-    : (ordered[0]?.id ?? null)
-
-  useEffect(() => {
-    const node = stackRef.current
-    if (!node) return
-    const measure = () => setOffset(Math.ceil(node.getBoundingClientRect().height))
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
-
-  useEffect(() => {
-    const sections = ordered.flatMap(({ id }) => {
-      const node = document.getElementById(`cat-${id}`)
-      return node ? [{ id, node }] : []
+  const environments = useMemo(() => availableEnvironmentFilters(categories.flatMap(({ links }) => links)), [categories])
+  const selectedEnvironment = environments.find(({ id }) => id === environmentPreference) ?? environments[0]
+  const environment = selectedEnvironment.id
+  const favoriteIds = useMemo(() => new Set(favorites.data?.ids ?? []), [favorites.data])
+  const visits = useMemo(() => new Map((activity.data?.visits ?? []).map((visit) => [visit.linkId, visit])), [activity.data])
+  const recentIds = activity.data?.visits?.map(({ linkId }) => linkId) ?? activity.data?.recent.map(({ id }) => id) ?? []
+  const groups = [
+    { label: '公共项目', categories: categories.filter(({ ownerId }) => ownerId == null) },
+    { label: '个人项目', categories: categories.filter(({ ownerId }) => ownerId != null) },
+  ]
+  const counts = { all: categories.reduce((sum, category) => sum + category.links.length, 0), saved: favoriteIds.size, recent: recentIds.length }
+  const filtered = useMemo(() => categories.map((category) => ({
+    ...category,
+    links: environment === 'all' ? category.links : category.links.filter((link) => linkEnvironmentFilter(link.label) === environment),
+  })), [categories, environment])
+  const indexed = useMemo(() => new Map(filtered.flatMap((category) => category.links.map((link) => [link.id, { ...link, categoryId: category.id }] as const))), [filtered])
+  const recentLinks = recentIds.flatMap((id) => indexed.get(id) ?? [])
+  const favoriteLinks = Array.from(favoriteIds).flatMap((id) => indexed.get(id) ?? [])
+  const project = typeof view === 'number' ? categories.find(({ id }) => id === view) : undefined
+  const activeView = (typeof view === 'number' && !project) || (!loggedIn && (view === 'saved' || view === 'recent')) ? 'all' : view
+  const isOverview = activeView === 'all'
+  const sections = activeView === 'recent' ? [] : filtered.flatMap((category) => {
+    if (typeof activeView === 'number' && category.id !== activeView) return []
+    if (isOverview && ownership === 'public' && category.ownerId != null) return []
+    const links = category.links.filter((link) => {
+      if (activeView === 'saved') return favoriteIds.has(link.id)
+      if (isOverview && ownership === 'mine') return link.ownerId != null
+      if (isOverview && ownership === 'public') return link.ownerId == null
+      return true
     })
-    let frame = 0
-    function pick() {
-      frame = 0
-      if (jumpTarget.current != null || !sections.length) return
-      const atBottom = window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2
-      const visible = atBottom
-        ? sections.at(-1)
-        : sections.findLast(({ node }) => node.getBoundingClientRect().top <= offset + 40) ?? sections[0]
-      if (visible) setActiveId(visible.id)
-    }
-    function unlock() {
-      window.clearTimeout(jumpTimer.current)
-      jumpTarget.current = null
-    }
-    function onScroll() {
-      if (jumpTarget.current != null) {
-        window.clearTimeout(jumpTimer.current)
-        jumpTimer.current = window.setTimeout(unlock, 200)
-      } else if (!frame) {
-        frame = window.requestAnimationFrame(pick)
-      }
-    }
-    function interrupt() {
-      unlock()
-      onScroll()
-    }
-    pick()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('scrollend', unlock)
-    window.addEventListener('wheel', interrupt, { passive: true })
-    window.addEventListener('touchmove', interrupt, { passive: true })
-    return () => {
-      window.cancelAnimationFrame(frame)
-      unlock()
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('scrollend', unlock)
-      window.removeEventListener('wheel', interrupt)
-      window.removeEventListener('touchmove', interrupt)
-    }
-  }, [ordered, offset])
+    const hideEmpty = environment !== 'all' || activeView === 'saved' || (isOverview && ownership === 'mine' && category.ownerId == null)
+    return links.length || !hideEmpty ? [{ ...category, links }] : []
+  })
+  const sectionCount = sections.length
+  const linkCount = activeView === 'recent' ? recentLinks.length : sections.reduce((sum, category) => sum + category.links.length, 0)
+  const title = project?.name ?? (activeView === 'saved' ? '我的收藏' : activeView === 'recent' ? '最近访问' : '链接目录')
+  const viewQuery = activeView === 'recent' ? activity : activeView === 'saved' ? favorites : navigation
+  const loading = navigation.isLoading || viewQuery.isLoading
+  const failed = navigation.isError ? navigation : viewQuery.isError ? viewQuery : null
 
-  useEffect(() => {
-    if (activeCategoryId == null) return
-    for (const nav of [sidebarRef.current, mobileNavRef.current]) {
-      const button = nav?.querySelector<HTMLElement>(`[data-cat="${activeCategoryId}"]`)
-      if (!nav || !button || nav.clientWidth === 0) continue
-      const outer = nav.getBoundingClientRect()
-      const inner = button.getBoundingClientRect()
-      if (inner.bottom > outer.bottom) nav.scrollTop += inner.bottom - outer.bottom + 8
-      if (inner.top < outer.top) nav.scrollTop += inner.top - outer.top - 8
-      if (inner.right > outer.right) nav.scrollLeft += inner.right - outer.right + 12
-      if (inner.left < outer.left) nav.scrollLeft += inner.left - outer.left - 12
-    }
-  }, [activeCategoryId])
-
-  function jumpTo(id: number) {
-    const section = document.getElementById(`cat-${id}`)
-    if (!section) return
-    setActiveId(id)
-    window.clearTimeout(jumpTimer.current)
-    jumpTarget.current = id
-    jumpTimer.current = window.setTimeout(() => { jumpTarget.current = null }, 200)
-    section.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  function selectView(next: WorkspaceView) {
+    setView(next)
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
-  function selectScope(next: Scope) {
-    jumpTarget.current = null
-    if (next !== scope) {
-      setScope(next)
-      setActiveId(null)
-    }
-    if (directoryRef.current && directoryRef.current.getBoundingClientRect().top < offset + 16) {
-      directoryRef.current.scrollIntoView({ behavior: 'instant' })
-    }
+  function selectEnvironment(next: string) {
+    setEnvironmentPreference(next)
+    storeChoice('nav.workspaceEnvironment', next)
   }
 
-  const mineCategories = ordered.filter((category) => category.ownerId != null)
-  const publicCategories = ordered.filter((category) => category.ownerId == null)
-  const quoteLine = quote.data
-    ? `「${quote.data.text}」${quote.data.from ? ` — ${quote.data.from}` : ''}`
-    : ''
+  const toggleFavorite = useMutation({
+    mutationKey: favoriteMutationKey,
+    mutationFn: (id: number) => favoriteIds.has(id) ? api.removeFavorite(id) : api.addFavorite(id),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.favorites }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.widgetData }),
+    ]),
+    onError: (error: Error) => toast.error(error.message),
+  })
+  const pendingFavorites = useMutationState({
+    filters: { mutationKey: favoriteMutationKey, status: 'pending' },
+    select: (mutation) => mutation.state.variables,
+  })
+  const shortcuts = tags.data ?? []
+
+  function renderLink(link: PublicLink, categoryId: number, { showVisit = false, preview = false } = {}) {
+    const visitedAt = showVisit ? visits.get(link.id)?.lastVisitedAt : undefined
+    return (
+      <LinkCard
+        key={link.id}
+        link={link}
+        favorited={favoriteIds.has(link.id)}
+        owned={me.data != null && link.ownerId === me.data.id}
+        favoritePending={pendingFavorites.includes(link.id)}
+        onToggleFavorite={() => toggleFavorite.mutate(link.id)}
+        onEdit={() => setEditing({ ...link, categoryId })}
+        visit={visitedAt ? { dateTime: visitedAt, label: visitTime(visitedAt) } : undefined}
+        preview={preview}
+      />
+    )
+  }
 
   return (
-    <div className="workspace relative min-h-svh">
-      <div ref={stackRef} className="sticky top-0 z-40">
-        <SiteHeader onSearch={() => palette.setOpen(true)} onTools={() => setToolsOpen(true)} />
-        {ordered.length > 0 && (
-          <nav ref={mobileNavRef} aria-label="项目分类" className="workspace-mobile-nav flex gap-1.5 overflow-x-auto px-4 py-2 md:hidden">
-            {ordered.map((category) => (
-              <button
-                key={category.id}
-                type="button"
-                data-cat={category.id}
-                aria-current={activeCategoryId === category.id ? 'location' : undefined}
-                onClick={() => jumpTo(category.id)}
-                className="workspace-category-chip inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs"
-              >
-                {category.icon && <AppIcon name={category.name} icon={category.icon} className="size-4 rounded p-0" />}
-                {category.name}
-              </button>
-            ))}
-          </nav>
-        )}
+    <div className="workspace relative min-h-svh" data-sidebar={collapsed ? 'collapsed' : 'expanded'}>
+      <div className="workspace-header-stack sticky top-0 z-40">
+        <SiteHeader onHome={() => selectView('all')} onSearch={() => palette.setOpen(true)} onTools={() => setToolsOpen(true)} />
+        <WorkspaceMobileNavigation groups={groups} loggedIn={loggedIn} view={activeView} onSelect={selectView} />
       </div>
-
-      <div className="workspace-frame mx-auto">
-        {bannerStyle === 'off' ? (
-          tags.data?.length ? <div className="workspace-quick-access"><TagStrip tags={tags.data} /></div> : null
-        ) : (
-          <section
-            className="workspace-hero"
-            data-style={bannerStyle}
-            style={bannerImage ? { '--banner-image': `url(${JSON.stringify(bannerImage)})` } as CSSProperties : undefined}
-            aria-label="今日概览"
-          >
-            <div className="min-w-0">
-              <div className="workspace-date">
-                <CalendarDays aria-hidden className="size-4" />
-                <span>{today}</span>
-                {todayLunar && <span className="workspace-lunar">{todayLunar}</span>}
-              </div>
-              <h1>{greeting(me.data?.displayName || me.data?.username)}</h1>
-              {quoteLine && <p className="workspace-quote">{quoteLine}</p>}
-            </div>
-            {(tags.data?.length || (loggedIn && bannerWeather)) ? (
-              <div className="workspace-hero-actions">
-                {loggedIn && bannerWeather && <BannerWeather />}
-                <TagStrip tags={tags.data ?? []} />
-              </div>
-            ) : null}
-          </section>
-        )}
-      </div>
-
-      <div className="workspace-frame workspace-layout mx-auto grid">
-        <aside className="hidden min-w-0 md:block">
-          <nav ref={sidebarRef} className="workspace-side sticky overflow-y-auto" style={{ top: offset + 12, maxHeight: `calc(100dvh - ${offset + 24}px)` }} aria-label="工作台目录">
-            <div className="workspace-side-heading"><PanelsTopLeft aria-hidden className="size-4" />项目分类</div>
-            {loggedIn && (
-              <button type="button" className="workspace-side-item" aria-pressed={scope === 'saved'} onClick={() => selectScope(scope === 'saved' ? 'all' : 'saved')}>
-                <Star className="workspace-side-symbol" aria-hidden />
-                <span>我的收藏</span>
-                <span className="workspace-count ms-auto">{favoriteIds.size}</span>
-              </button>
-            )}
-            <div className="grid gap-3">
-              {loggedIn && <SideGroup label="个人项目" categories={mineCategories} activeId={activeCategoryId} onJump={jumpTo} />}
-              <SideGroup label="公共项目" categories={publicCategories} activeId={activeCategoryId} onJump={jumpTo} />
-            </div>
-          </nav>
-        </aside>
-
+      <div className="workspace-frame workspace-layout mx-auto">
+        <WorkspaceSidebar
+          groups={groups}
+          loggedIn={loggedIn}
+          view={activeView}
+          onSelect={selectView}
+          counts={counts}
+          collapsed={collapsed}
+          onToggle={() => {
+            setCollapsed(!collapsed)
+            storeChoice('nav.workspaceSidebar', collapsed ? 'expanded' : 'collapsed')
+          }}
+        />
         <main className="min-w-0 pb-12">
-          <CountdownStrip />
-          <section ref={directoryRef} className="workspace-directory" style={{ scrollMarginTop: offset + 16 }} aria-labelledby="directory-heading">
+          {isOverview && (
+            <>
+              {(bannerStyle !== 'off' || shortcuts.length > 0) && (
+                <div
+                  className="workspace-overview"
+                  data-style={bannerStyle}
+                  style={bannerStyle === 'image' && bannerImage ? { '--banner-image': `url(${JSON.stringify(bannerImage)})` } as CSSProperties : undefined}
+                >
+                  {bannerStyle !== 'off' && (
+                    <section className="workspace-today" aria-label="今日概览">
+                      <p className="workspace-greeting">{greeting(me.data?.displayName || me.data?.username)}</p>
+                      <div className="workspace-date">
+                        <CalendarDays aria-hidden className="size-3.5 shrink-0" />
+                        <span>{today}</span>
+                        {todayLunar && <span className="workspace-lunar">{todayLunar}</span>}
+                      </div>
+                      {loggedIn && bannerWeather && <BannerWeather />}
+                    </section>
+                  )}
+                  {shortcuts.length > 0 && <TagStrip tags={shortcuts} />}
+                </div>
+              )}
+              <CountdownStrip />
+              {loggedIn && !navigation.isLoading && !navigation.isError && (
+                <div className="workspace-personal">
+                  {([
+                    { id: 'saved', title: '我的收藏', icon: Star, links: favoriteLinks, query: favorites, empty: '还没有收藏链接。' },
+                    { id: 'recent', title: '最近访问', icon: Clock3, links: recentLinks, query: activity, empty: '还没有访问记录。' },
+                  ] as const).map(({ id, title, icon: Icon, links, query, empty }) => (
+                    <section key={id} className="workspace-personal-panel" aria-labelledby={`workspace-preview-${id}`}>
+                      <header>
+                        <h2 id={`workspace-preview-${id}`}><Icon aria-hidden className="size-4" />{title}</h2>
+                        {links.length > 0 && <button type="button" aria-label={`查看全部${title}`} onClick={() => selectView(id)}>查看全部</button>}
+                      </header>
+                      {query.isLoading ? <Skeleton className="h-10 rounded-md" /> : links.length > 0 ? (
+                        <div className="nav-grid" data-view="list">
+                          {links.slice(0, 3).map((link) => renderLink(link, link.categoryId, { preview: true, showVisit: id === 'recent' }))}
+                        </div>
+                      ) : (
+                        <p>{query.isError ? '加载失败，请刷新重试。' : environment === 'all' ? empty : '当前环境下没有链接。'}</p>
+                      )}
+                    </section>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+          <section className="workspace-directory" aria-labelledby="directory-heading">
             <div className="workspace-directory-heading">
-              <div>
-                {bannerStyle === 'off'
-                  ? <h1 id="directory-heading" className="workspace-title">链接目录</h1>
-                  : <h2 id="directory-heading" className="workspace-title">链接目录</h2>}
-                <p className="mt-1 text-xs tabular-nums text-muted-foreground">{ordered.length} 个分类 <span className="mx-1 opacity-60">·</span> {linkCount} 个链接</p>
+              <div className="min-w-0">
+                <h1 id="directory-heading" className="workspace-title">{title}</h1>
+                <div className="workspace-directory-summary">
+                  <p className="workspace-directory-count" aria-live="polite">
+                    {isOverview && `${sectionCount} 个分类 · `}{linkCount} 个链接
+                  </p>
+                  <Select value={environment} onValueChange={selectEnvironment}>
+                    <SelectTrigger className="workspace-select" data-filtered={environment !== 'all'} aria-label="环境筛选"><SelectValue /></SelectTrigger>
+                    <SelectContent position="popper" align="start" className="workspace-select-content">
+                      {environments.map(({ id, label }) => <SelectItem key={id} value={id}><span className="wrap-anywhere">{label}</span></SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="链接目录设置">
-                <Select value={sortMode} onValueChange={(value) => setSortMode(value as SortMode)}>
-                  <SelectTrigger className="workspace-select" aria-label="排序">
-                    <ArrowDownWideNarrow className="size-3.5 shrink-0" aria-hidden />
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="default">默认排序</SelectItem>
-                    <SelectItem value="name">按名称</SelectItem>
+              <div className="workspace-directory-controls" role="group" aria-label="链接目录设置">
+                {loggedIn && isOverview && (
+                  <Select value={ownership} onValueChange={(next) => setOwnership(next as Ownership)}>
+                    <SelectTrigger className="workspace-select" aria-label="链接来源"><SelectValue /></SelectTrigger>
+                    <SelectContent position="popper" align="start" className="workspace-select-content">
+                      {ownershipOptions.map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
+                <Select value={sort} onValueChange={(next) => setSort(next as SortMode)}>
+                  <SelectTrigger className="workspace-select" aria-label="排序"><ArrowDownWideNarrow aria-hidden className="size-4 text-muted-foreground" /><SelectValue /></SelectTrigger>
+                  <SelectContent position="popper" align="end" className="workspace-select-content">
+                    {sortOptions.filter(({ id }) => loggedIn || id === 'name' || id === 'default').map(({ id, label }) => (
+                      <SelectItem key={id} value={id}>{id === 'default' && activeView === 'recent' ? '默认（最近访问）' : label}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
+                <div className="workspace-display" role="group" aria-label="显示方式">
+                  {displayOptions.map(({ id, label, icon: Icon }) => (
+                    <button key={id} type="button" aria-pressed={display === id} aria-label={label} title={label} onClick={() => {
+                      setDisplay(id)
+                      storeChoice('nav.workspaceDisplay', id)
+                    }}><Icon aria-hidden className="size-4" /></button>
+                  ))}
+                </div>
               </div>
             </div>
-            {loggedIn && (
-              <div className="workspace-scopes" role="group" aria-label="链接范围">
-                {([
-                  ['all', '全部'], ['public', '公共'], ['mine', '我的'], ['saved', '收藏'],
-                ] as const).map(([id, label]) => (
-                  <button key={id} type="button" aria-pressed={scope === id} onClick={() => selectScope(id)}>{label}</button>
-                ))}
-              </div>
-            )}
 
-            {navigation.isLoading && (
-              <div className="nav-grid">
-                {Array.from({ length: 8 }, (_, index) => (
-                  <Skeleton key={index} className="h-[4.25rem] rounded-lg" />
-                ))}
+            {loading ? (
+              <div className="nav-grid" data-view={display} aria-busy="true">
+                {Array.from({ length: 8 }, (_, index) => <Skeleton key={index} className="h-[5rem] rounded-lg" />)}
               </div>
-            )}
-
-            {navigation.isError && (
-              <div className="rounded-xl border bg-card p-5">
-                <p className="font-medium">导航没有加载出来</p>
-                <p className="mt-1 text-sm text-muted-foreground">{(navigation.error as Error).message}</p>
-                <Button className="mt-4" variant="outline" onClick={() => navigation.refetch()}>
-                  重试
-                </Button>
+            ) : failed ? (
+              <div className="workspace-empty">
+                <p role="alert">{failed.error?.message || '链接没有加载出来'}</p>
+                <Button className="mt-3" variant="outline" onClick={() => void failed.refetch()}>重试</Button>
               </div>
-            )}
-
-            {!navigation.isLoading && !navigation.isError && ordered.length === 0 && (
-              <div className="rounded-xl border border-dashed bg-card/70 p-8 text-center">
-                <p className="font-medium">{scope === 'all' ? '这里还是空的' : '这个范围里没有分类'}</p>
-                {scope !== 'all' && (
-                  <Button className="mt-3" variant="outline" size="sm" onClick={() => selectScope('all')}>
-                    看全部
-                  </Button>
-                )}
+            ) : linkCount === 0 && sections.length === 0 ? (
+              <div className="workspace-empty">
+                <p>{environment === 'all' ? '这里还没有链接。' : '所选环境下没有链接。'}</p>
+                {environment !== 'all' && <Button className="mt-3" variant="outline" size="sm" onClick={() => selectEnvironment('all')}>查看全部环境</Button>}
               </div>
-            )}
-
-            <div className="workspace-groups">
-              {ordered.map((category) => (
-                <section
-                  key={category.id}
-                  id={`cat-${category.id}`}
-                  style={{ scrollMarginTop: offset + 16 }}
-                  aria-labelledby={`cat-title-${category.id}`}
-                >
-                  <h3 id={`cat-title-${category.id}`} className="workspace-group-title">
-                    {category.icon && <AppIcon name={category.name} icon={category.icon} className="size-6 rounded-md" />}
-                    {category.name}
-                    {category.ownerId != null && (
-                      <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                        我的
-                      </Badge>
+            ) : activeView === 'recent' ? (
+              <div className="nav-grid" data-view={display}>
+                {(sort === 'default' ? recentLinks : sortLinks(recentLinks, sort, visits)).map((link) => renderLink(link, link.categoryId, { showVisit: true }))}
+              </div>
+            ) : (
+              <div className="workspace-groups">
+                {sections.map((category) => (
+                  <section key={category.id} aria-labelledby={typeof activeView === 'number' ? 'directory-heading' : `cat-title-${category.id}`}>
+                    {typeof activeView !== 'number' && (
+                      <h2 id={`cat-title-${category.id}`} className="workspace-group-title">
+                        {category.icon && <AppIcon name={category.name} icon={category.icon} className="size-6 rounded-md" />}
+                        <span className="workspace-group-name">{category.name}</span>
+                        {category.ownerId != null && <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">我的</Badge>}
+                        <span className="workspace-group-count">{category.links.length}</span>
+                      </h2>
                     )}
-                    <span className="workspace-group-count">{category.links.length}</span>
-                  </h3>
-                  {category.links.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">这个分类还没有启用的链接。</p>
-                  ) : (
-                    <div className="nav-grid">
-                      {sortedLinks(category.links, sortMode).map((link) => (
-                        <LinkCard
-                          key={link.id}
-                          link={link}
-                          favorited={favoriteIds.has(link.id)}
-                          owned={me.data != null && link.ownerId === me.data.id}
-                          onToggleFavorite={() => {
-                            const run = favoriteIds.has(link.id) ? api.removeFavorite(link.id) : api.addFavorite(link.id)
-                            void run
-                              .then(() => Promise.all([
-                                queryClient.invalidateQueries({ queryKey: queryKeys.favorites }),
-                                queryClient.invalidateQueries({ queryKey: queryKeys.widgetData }),
-                              ]))
-                              .catch((error: Error) => toast.error(error.message))
-                          }}
-                          onEdit={() => setEditing({ ...link, categoryId: category.id })}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </section>
-              ))}
-            </div>
+                    {category.links.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">这个分类还没有启用的链接。</p>
+                    ) : (
+                      <div className="nav-grid" data-view={display}>
+                        {sortLinks(category.links, sort, visits).map((link) => renderLink(link, category.id))}
+                      </div>
+                    )}
+                  </section>
+                ))}
+              </div>
+            )}
           </section>
         </main>
       </div>
-      {editing && (
-        <OwnedLinkDialog
-          key={editing.id}
-          link={editing}
-          onOpenChange={(open) => !open && setEditing(null)}
-        />
-      )}
+      {editing && <OwnedLinkDialog key={editing.id} link={editing} onOpenChange={(open) => !open && setEditing(null)} />}
       <CommandPalette
         open={palette.open}
         onOpenChange={palette.setOpen}
-        categories={categories}
+        onHome={() => selectView('all')}
+        categories={filtered}
+        recentLinks={recentLinks}
+        environmentLabel={environment === 'all' ? undefined : selectedEnvironment.label}
       />
       <ToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} />
     </div>
   )
-}
-
-function sortedLinks<T extends { name: string; sort: number }>(links: T[], sortMode: SortMode) {
-  if (sortMode === 'name') return [...links].sort((a, b) => a.name.localeCompare(b.name, 'zh'))
-  return [...links].sort((a, b) => a.sort - b.sort)
 }
 
 function OwnedLinkDialog({
@@ -465,40 +447,5 @@ function OwnedLinkDialog({
         </form>
       </DialogContent>
     </Dialog>
-  )
-}
-
-function SideGroup({
-  label,
-  categories,
-  activeId,
-  onJump,
-}: {
-  label: string
-  categories: PublicCategory[]
-  activeId: number | null
-  onJump: (id: number) => void
-}) {
-  if (!categories.length) return null
-  return (
-    <div>
-      <p className="workspace-side-label">{label}</p>
-      <div className="grid gap-0.5">
-        {categories.map((category) => (
-          <button
-            key={category.id}
-            type="button"
-            data-cat={category.id}
-            aria-current={activeId === category.id ? 'location' : undefined}
-            onClick={() => onJump(category.id)}
-            className="workspace-side-item"
-          >
-            {category.icon ? <AppIcon name={category.name} icon={category.icon} className="size-5 rounded-md p-0" /> : <FolderClosed className="workspace-side-symbol" aria-hidden />}
-            <span className="min-w-0 flex-1 truncate">{category.name}</span>
-            <span className="workspace-count">{category.links.length}</span>
-          </button>
-        ))}
-      </div>
-    </div>
   )
 }

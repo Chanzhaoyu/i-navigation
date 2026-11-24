@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Copy, Ellipsis, Info, Pencil, Star, StickyNote } from 'lucide-react'
+import { ArrowUpRight, Copy, Ellipsis, Info, Pencil, Star, StickyNote } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { LinkDrawer } from '@/components/link-drawer'
@@ -33,12 +33,18 @@ export function LinkCard({
   link,
   favorited,
   owned,
+  favoritePending,
+  visit,
+  preview,
   onToggleFavorite,
   onEdit,
 }: {
   link: PublicLink
   favorited: boolean
   owned: boolean
+  favoritePending: boolean
+  visit?: { dateTime: string; label: string }
+  preview?: boolean
   onToggleFavorite: () => void
   onEdit: () => void
 }) {
@@ -76,7 +82,7 @@ export function LinkCard({
 
   const actions = [
     { label: '复制链接', icon: Copy, run: () => void copy() },
-    { label: favorited ? '取消收藏' : '收藏', icon: Star, run: favorite },
+    { label: favorited ? '取消收藏' : '收藏', icon: Star, run: favorite, disabled: favoritePending },
     { label: '查看详情', icon: Info, run: () => setDrawer(true) },
     ...(owned ? [{ label: '编辑', icon: Pencil, run: onEdit }] : []),
   ]
@@ -85,7 +91,7 @@ export function LinkCard({
     <>
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <article className="nav-card">
+          <article className="nav-card" data-preview={preview || undefined}>
             <HoverCard openDelay={550}>
               <HoverCardTrigger asChild>
                 <a
@@ -111,22 +117,26 @@ export function LinkCard({
                   }}
                 >
                   <AppIcon name={link.name} icon={link.icon} url={link.url} className="nav-card-icon" linkFallback />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-semibold tracking-tight">{link.name}</span>
-                      {favorited && <Star className="size-3 shrink-0 fill-amber-400 text-amber-500" aria-label="已收藏" />}
-                      {noted && <StickyNote className="size-3 shrink-0 text-muted-foreground" aria-label="有备注" />}
-                    </span>
-                    <span className="mt-1 flex min-w-0 items-center gap-1.5">
+                  <span className="nav-card-content">
+                    <span className="nav-card-title">
+                      <span className="nav-card-name">
+                        <span>{link.name}</span>
+                        {favorited && <Star className="size-3 shrink-0 fill-amber-400 text-amber-500" aria-label="已收藏" />}
+                        {noted && <StickyNote className="size-3 shrink-0 text-muted-foreground" aria-label="有备注" />}
+                      </span>
                       <LinkLabel label={link.label} color={link.labelColor} />
-                      <span className="truncate text-xs text-muted-foreground">{link.description || hostnameOf(link.url)}</span>
                     </span>
+                    {!preview && <span className="nav-card-description">{link.description || hostnameOf(link.url)}</span>}
+                    {visit && (
+                      <time className="nav-card-time" dateTime={visit.dateTime} title={new Date(visit.dateTime).toLocaleString('zh-CN')}>{visit.label}</time>
+                    )}
                   </span>
+                  <ArrowUpRight className="nav-card-arrow" aria-hidden />
                 </a>
               </HoverCardTrigger>
               <HoverCardContent align="start" className="w-72 text-sm">
-                <p className="font-medium">{link.name}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{link.description || hostnameOf(link.url)}</p>
+                <p className="wrap-anywhere font-medium">{link.name}</p>
+                <p className="mt-1 wrap-anywhere text-xs text-muted-foreground">{link.description || hostnameOf(link.url)}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <LinkLabel label={link.label} color={link.labelColor} />
                   {owned && <span className="text-xs text-muted-foreground">我的链接</span>}
@@ -143,8 +153,8 @@ export function LinkCard({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-44 overflow-y-auto">
-                {actions.map(({ label, icon: Icon, run }) => (
-                  <DropdownMenuItem key={label} onSelect={run}><Icon />{label}</DropdownMenuItem>
+                {actions.map(({ label, icon: Icon, run, disabled }) => (
+                  <DropdownMenuItem key={label} onSelect={run} disabled={disabled}><Icon />{label}</DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -153,8 +163,8 @@ export function LinkCard({
         <ContextMenuContent className="max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto">
           <ContextMenuItem onSelect={() => openLink(true)}>直接打开</ContextMenuItem>
           <ContextMenuSeparator />
-          {actions.map(({ label, icon: Icon, run }) => (
-            <ContextMenuItem key={label} onSelect={run}><Icon />{label}</ContextMenuItem>
+          {actions.map(({ label, icon: Icon, run, disabled }) => (
+            <ContextMenuItem key={label} onSelect={run} disabled={disabled}><Icon />{label}</ContextMenuItem>
           ))}
         </ContextMenuContent>
       </ContextMenu>

@@ -20,8 +20,10 @@
       ;(function () {
         try {
           var stored = null
+          var guest = !localStorage.getItem('nav.token') && localStorage.getItem('nav.guestAppearance')
           var raw = localStorage.getItem('nav.appearance')
-          if (raw) stored = JSON.parse(raw).appearance
+          if (guest) stored = JSON.parse(guest)
+          else if (raw) stored = JSON.parse(raw).appearance
           var legacy = localStorage.getItem('theme')
           var mode = (stored && stored.mode) || legacy || 'system'
           var dark =
@@ -35,6 +37,17 @@
           if (stored.density) root.dataset.density = stored.density
           if (stored.card) root.dataset.card = stored.card
           if (stored.background) root.dataset.bg = stored.background
+          if (stored.background === 'solid' && /^#[0-9a-fA-F]{6}$/.test(stored.backgroundColor)) {
+            var rgb = parseInt(stored.backgroundColor.slice(1), 16)
+            var channels = [16, 8, 0].map(function (shift) {
+              var channel = ((rgb >> shift) & 255) / 255
+              return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4)
+            })
+            var luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+            root.dataset.customBackground = ''
+            root.style.setProperty('--background-custom', stored.backgroundColor)
+            root.style.setProperty('--background-custom-foreground', luminance > 0.179 ? '#000000' : '#ffffff')
+          }
           if (stored.accent && /^#[0-9a-fA-F]{6}$/.test(stored.accent)) {
             root.dataset.accent = 'custom'
             root.style.setProperty('--accent-custom', stored.accent)

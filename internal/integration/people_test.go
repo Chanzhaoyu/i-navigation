@@ -159,13 +159,17 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 	_, _, data = do(t, engine, http.MethodPut, "/api/me/preferences", user.Token, `{"preset":"rose","mode":"dark","radius":"lg","density":"compact","card":"glass","background":"solid"}`)
 	var saved serviceAppearance
 	mustJSON(t, data, &saved)
-	if saved.Preset != "rose" || saved.Mode != "dark" || saved.BannerStyle != "image" {
+	if saved.Preset != "rose" || saved.Mode != "dark" || saved.BannerStyle != "tint" || saved.BackgroundColor != "" {
 		t.Fatalf("saved %#v", saved)
 	}
-	do(t, engine, http.MethodPut, "/api/me/preferences", user.Token, `{"preset":"rose","mode":"dark","bannerStyle":"tint","bannerImage":"/banners/prism.webp","bannerWeather":true}`)
+	do(t, engine, http.MethodPut, "/api/me/preferences", user.Token, `{"preset":"rose","mode":"dark","bannerStyle":"tint","bannerImage":"/banners/prism.webp","bannerWeather":true,"backgroundColor":" #AABBCC "}`)
 	badBanner := request(t, engine, http.MethodPut, "/api/me/preferences", user.Token, `{"bannerStyle":"image","bannerImage":"file:///image.jpg"}`)
 	if badBanner.Code != http.StatusBadRequest {
 		t.Fatalf("bad banner %d %s", badBanner.Code, badBanner.Body.String())
+	}
+	badBackground := request(t, engine, http.MethodPut, "/api/me/preferences", user.Token, `{"backgroundColor":"rgba(255,0,0,0.4)"}`)
+	if badBackground.Code != http.StatusBadRequest {
+		t.Fatalf("bad background %d %s", badBackground.Code, badBackground.Body.String())
 	}
 	_, _, data = do(t, engine, http.MethodGet, "/api/me/preferences", user.Token, "")
 	var minePref struct {
@@ -176,11 +180,14 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 	if !minePref.Saved || minePref.Appearance.Preset != "rose" || minePref.Appearance.BannerStyle != "tint" || !minePref.Appearance.BannerWeather || minePref.Appearance.BannerImage != "/banners/prism.webp" {
 		t.Fatalf("prefs %#v", minePref)
 	}
-	do(t, engine, http.MethodPut, "/api/admin/settings/theme", admin.Token, `{"preset":"moss","mode":"system"}`)
+	if minePref.Appearance.BackgroundColor != "#aabbcc" {
+		t.Fatalf("saved background color %q", minePref.Appearance.BackgroundColor)
+	}
+	do(t, engine, http.MethodPut, "/api/admin/settings/theme", admin.Token, `{"preset":"moss","mode":"system","backgroundColor":"#224455"}`)
 	_, _, data = do(t, engine, http.MethodGet, "/api/settings/theme", "", "")
 	var site serviceAppearance
 	mustJSON(t, data, &site)
-	if site.Preset != "moss" {
+	if site.Preset != "moss" || site.BackgroundColor != "#224455" {
 		t.Fatalf("site theme %#v", site)
 	}
 
@@ -350,9 +357,10 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 }
 
 type serviceAppearance struct {
-	BannerWeather bool   `json:"bannerWeather"`
-	BannerStyle   string `json:"bannerStyle"`
-	BannerImage   string `json:"bannerImage"`
-	Preset        string `json:"preset"`
-	Mode          string `json:"mode"`
+	BackgroundColor string `json:"backgroundColor"`
+	BannerWeather   bool   `json:"bannerWeather"`
+	BannerStyle     string `json:"bannerStyle"`
+	BannerImage     string `json:"bannerImage"`
+	Preset          string `json:"preset"`
+	Mode            string `json:"mode"`
 }

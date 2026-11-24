@@ -250,6 +250,13 @@ export type WidgetData = {
   todos: CalendarEvent[]
   recent: WidgetLink[]
   favorites: WidgetLink[]
+  visits?: VisitStat[]
+}
+
+export type VisitStat = {
+  linkId: number
+  lastVisitedAt: string
+  count: number
 }
 
 export type WeatherPlace = {

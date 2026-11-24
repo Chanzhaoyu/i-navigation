@@ -19,6 +19,7 @@ type Appearance struct {
 	Density           string `json:"density"`
 	Card              string `json:"card"`
 	Background        string `json:"background"`
+	BackgroundColor   string `json:"backgroundColor"`
 	BackgroundImage   string `json:"backgroundImage"`
 	BackgroundBlur    int    `json:"backgroundBlur"`
 	BackgroundOverlay int    `json:"backgroundOverlay"`
@@ -37,7 +38,7 @@ func DefaultAppearance() Appearance {
 		Background:        "solid",
 		BackgroundBlur:    8,
 		BackgroundOverlay: 55,
-		BannerStyle:       "image",
+		BannerStyle:       "tint",
 	}
 }
 
@@ -145,6 +146,10 @@ func normalizeAppearance(raw json.RawMessage) (Appearance, error) {
 	}
 	look.Accent = strings.TrimSpace(look.Accent)
 	if look.Accent != "" && !hexColor(look.Accent) {
+		return Appearance{}, ErrBadRequest
+	}
+	look.BackgroundColor = strings.ToLower(strings.TrimSpace(look.BackgroundColor))
+	if look.BackgroundColor != "" && !hexColor(look.BackgroundColor) {
 		return Appearance{}, ErrBadRequest
 	}
 	look.BackgroundImage = strings.TrimSpace(look.BackgroundImage)

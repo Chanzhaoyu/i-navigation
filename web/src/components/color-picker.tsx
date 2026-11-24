@@ -10,9 +10,11 @@ import { accentForeground, accentSwatches } from '@/lib/appearance'
 export function ColorPicker({
   value,
   onChange,
+  label = '自定义',
 }: {
   value: string
   onChange: (hex: string) => void
+  label?: string
 }) {
   const current = /^#[0-9a-fA-F]{6}$/.test(value) ? value : '#2563eb'
   const [h, s, v] = hexToHsv(current)
@@ -28,7 +30,7 @@ export function ColorPicker({
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" size="sm" className="gap-2">
           <span className="size-3.5 rounded-full border" style={{ background: current }} />
-          自定义
+          {label}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-64 space-y-3" align="start">

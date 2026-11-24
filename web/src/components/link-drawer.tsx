@@ -41,7 +41,7 @@ export function LinkDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
-          <SheetTitle>{link.name}</SheetTitle>
+          <SheetTitle className="wrap-anywhere">{link.name}</SheetTitle>
         </SheetHeader>
         <div className="space-y-4 px-4 pb-6 text-sm">
           <div className="flex gap-2">

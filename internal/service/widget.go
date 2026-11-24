@@ -99,6 +99,13 @@ type WidgetData struct {
 	Todos        []model.CalendarEvent `json:"todos"`
 	Recent       []WidgetLink          `json:"recent"`
 	Favorites    []WidgetLink          `json:"favorites"`
+	Visits       []VisitStat           `json:"visits"`
+}
+
+type VisitStat struct {
+	LinkID        uint      `json:"linkId"`
+	LastVisitedAt time.Time `json:"lastVisitedAt"`
+	Count         int       `json:"count"`
 }
 
 type WidgetService struct {
@@ -240,6 +247,7 @@ func (s *WidgetService) Data(ctx context.Context, userID uint) (WidgetData, erro
 		Todos:     []model.CalendarEvent{},
 		Recent:    []WidgetLink{},
 		Favorites: []WidgetLink{},
+		Visits:    []VisitStat{},
 	}
 
 	categories, err := NewCategoryService(s.db).ListVisible(&userID)
@@ -279,12 +287,15 @@ func (s *WidgetService) Data(ctx context.Context, userID uint) (WidgetData, erro
 	}
 
 	var visits []model.LinkVisit
-	if err := s.db.Where("user_id = ?", userID).Order("last_visited_at desc").Limit(8).Find(&visits).Error; err != nil {
+	if err := s.db.Where("user_id = ?", userID).Order("last_visited_at desc, link_id asc").Find(&visits).Error; err != nil {
 		return WidgetData{}, err
 	}
 	for _, visit := range visits {
 		if link, ok := visible[visit.LinkID]; ok {
-			data.Recent = append(data.Recent, link)
+			data.Visits = append(data.Visits, VisitStat{LinkID: visit.LinkID, LastVisitedAt: visit.LastVisitedAt, Count: visit.Count})
+			if len(data.Recent) < 8 {
+				data.Recent = append(data.Recent, link)
+			}
 		}
 	}
 

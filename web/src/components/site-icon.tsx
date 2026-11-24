@@ -1,4 +1,4 @@
-import { Braces, ChartNoAxesColumn, Monitor, PanelsTopLeft, Server, Smartphone } from 'lucide-react'
+import { Braces, ChartNoAxesColumn, Link2, Monitor, PanelsTopLeft, Server, Smartphone } from 'lucide-react'
 import { createElement, useState } from 'react'
 
 import { lucideIcon } from '@/components/lucide-catalog'
@@ -57,18 +57,20 @@ export function AppIcon({ name = '', icon = '', url, className, linkFallback }: 
 
   if (parsed.kind === 'lucide') {
     const Icon = lucideIcon(parsed.name)
-    if (!Icon) {
+    if (Icon) {
+      return (
+        <span className={box}>
+          {createElement(Icon, { className: 'size-[58%]' })}
+        </span>
+      )
+    }
+    if (!linkFallback) {
       return (
         <span className={cn(box, 'text-sm font-semibold', letterTone(name || '?'))}>
           <Letter name={name} />
         </span>
       )
     }
-    return (
-      <span className={box}>
-        {createElement(Icon, { className: 'size-[58%]' })}
-      </span>
-    )
   }
 
   if (parsed.kind === 'emoji') {
@@ -80,9 +82,9 @@ export function AppIcon({ name = '', icon = '', url, className, linkFallback }: 
 
   if (!src || failedSrc === src) {
     const symbol = linkFallback && linkSymbols.find(({ match }) => match.test(name))
-    if (symbol) {
-      const Icon = symbol.icon
-      return <span aria-hidden="true" className={cn(box, 'link-symbol bg-[color-mix(in_srgb,var(--symbol-ink)_14%,var(--card))]', symbol.tone)}><Icon /></span>
+    if (linkFallback) {
+      const Icon = symbol ? symbol.icon : Link2
+      return <span aria-hidden="true" className={cn(box, 'link-symbol')}><Icon /></span>
     }
     return (
       <span className={cn(box, 'text-sm font-semibold', letterTone(name || '?'))}>
@@ -107,10 +109,10 @@ function Letter({ name }: { name: string }) {
 }
 
 const linkSymbols = [
-  { match: /swagger|api|接口/i, icon: Braces, tone: 'symbol-green' },
-  { match: /client|desktop|客户端|桌面/i, icon: Monitor, tone: 'symbol-blue' },
-  { match: /idata|数据/i, icon: ChartNoAxesColumn, tone: 'symbol-purple' },
-  { match: /server|服务端/i, icon: Server, tone: 'symbol-slate' },
-  { match: /app|mobile|手机|移动/i, icon: Smartphone, tone: 'symbol-orange' },
-  { match: /admin|管理|control/i, icon: PanelsTopLeft, tone: 'symbol-teal' },
+  { match: /swagger|api|接口/i, icon: Braces },
+  { match: /client|desktop|客户端|桌面/i, icon: Monitor },
+  { match: /idata|数据/i, icon: ChartNoAxesColumn },
+  { match: /server|服务端/i, icon: Server },
+  { match: /app|mobile|手机|移动/i, icon: Smartphone },
+  { match: /admin|管理|control/i, icon: PanelsTopLeft },
 ]

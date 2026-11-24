@@ -57,15 +57,20 @@ func TestWidgetPreferencesAndRecentVisit(t *testing.T) {
 	var link model.LinkDTO
 	mustJSON(t, data, &link)
 	do(t, engine, http.MethodPost, "/api/me/visits", login.Token, `{"linkId":`+id(link.ID)+`}`)
+	do(t, engine, http.MethodPost, "/api/me/visits", login.Token, `{"linkId":`+id(link.ID)+`}`)
 
 	_, _, data = do(t, engine, http.MethodGet, "/api/me/widgets/data", login.Token, "")
 	var widgetData struct {
 		Recent    []service.WidgetLink `json:"recent"`
 		Favorites []service.WidgetLink `json:"favorites"`
+		Visits    []service.VisitStat  `json:"visits"`
 	}
 	mustJSON(t, data, &widgetData)
 	if len(widgetData.Recent) != 1 || widgetData.Recent[0].ID != link.ID {
 		t.Fatalf("recent widget data %#v", widgetData.Recent)
+	}
+	if len(widgetData.Visits) != 1 || widgetData.Visits[0].LinkID != link.ID || widgetData.Visits[0].Count != 2 || widgetData.Visits[0].LastVisitedAt.IsZero() {
+		t.Fatalf("visit stats %#v", widgetData.Visits)
 	}
 
 	bad := request(t, engine, http.MethodPut, "/api/me/widgets", login.Token, `{
