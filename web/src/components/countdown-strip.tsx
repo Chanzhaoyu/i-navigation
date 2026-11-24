@@ -1,11 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
-import { CalendarClock, ChevronRight, Clock3 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { Show, createSignal, untrack, createMemo, onSettled, For } from 'solid-js'
+
+import { CalendarClock, ChevronRight, Clock3 } from '@lucide/solid'
 
 import { Badge } from '@/components/ui/badge'
 import { api } from '@/lib/api'
-import { queryKeys } from '@/lib/query'
+import { useAppQuery, queryKeys } from '@/lib/query'
 import type { CalendarEvent } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -19,20 +18,20 @@ type ActiveCountdown = {
 }
 
 export function CountdownStrip() {
-  const [now, setNow] = useState(() => Date.now())
-  const countdowns = useQuery({
+  const [now, setNow] = createSignal(untrack(() => Date.now()))
+  const countdowns = useAppQuery(() => ({
     queryKey: queryKeys.countdowns,
     queryFn: api.countdowns,
     refetchInterval: 60_000,
-  })
+  }))
 
-  useEffect(() => {
+  onSettled(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000)
     return () => window.clearInterval(timer)
-  }, [])
+  })
 
-  const active = useMemo(() => {
-    const at = new Date(now)
+  const active = createMemo(() => {
+    const at = new Date(now())
     return (countdowns.data ?? [])
       .map((event) => activeCountdown(event, at))
       .filter((item): item is ActiveCountdown => item !== null)
@@ -41,58 +40,59 @@ export function CountdownStrip() {
         return own || a.start.getTime() - b.start.getTime()
       })
       .slice(0, 3)
-  }, [countdowns.data, now])
+  })
 
-  if (active.length === 0) return null
 
   return (
+    <Show when={active().length > 0}>
     <section
-      className="mb-4 overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/[0.09] via-card/90 to-card/80 p-3 shadow-sm backdrop-blur-sm"
+      class="mb-4 overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/[0.09] via-card/90 to-card/80 p-3 shadow-sm backdrop-blur-sm"
       aria-label="首页倒计时提醒"
     >
-      <div className="mb-2.5 flex items-center gap-2">
-        <span className="grid size-7 place-items-center rounded-lg bg-primary/12 text-primary">
-          <CalendarClock className="size-4" />
+      <div class="mb-2.5 flex items-center gap-2">
+        <span class="grid size-7 place-items-center rounded-lg bg-primary/12 text-primary">
+          <CalendarClock class="size-4" />
         </span>
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold tracking-tight">正在靠近</h2>
-          <p className="text-[11px] text-muted-foreground">从最早一档出现，进入更近档位会强化提示</p>
+        <div class="min-w-0">
+          <h2 class="text-sm font-semibold tracking-tight">正在靠近</h2>
+          <p class="text-[11px] text-muted-foreground">从最早一档出现，进入更近档位会强化提示</p>
         </div>
-        <Link to="/calendar" className="ml-auto inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground">
+        <a href="/calendar" class="ml-auto inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground">
           日历
-          <ChevronRight className="size-3.5" />
-        </Link>
+          <ChevronRight class="size-3.5" />
+        </a>
       </div>
-      <div className="grid gap-2 md:grid-cols-3">
-        {active.map((item) => (
-          <div key={item.event.id} className="flex min-w-0 items-center gap-2.5 rounded-xl border bg-background/65 px-3 py-2.5">
+      <div class="grid gap-2 md:grid-cols-3">
+        <For each={active()} keyed={(item) => item.event.id}>{(item) => (
+          <div class="flex min-w-0 items-center gap-2.5 rounded-xl border bg-background/65 px-3 py-2.5">
             <span
-              className={cn(
+              class={cn(
                 'grid size-8 shrink-0 place-items-center rounded-full',
-                item.urgent ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary',
+                item().urgent ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary',
               )}
             >
-              <Clock3 className="size-4" />
+              <Clock3 class="size-4" />
             </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <p className="truncate text-sm font-medium">{item.event.title}</p>
-                <Badge variant={item.event.ownerId == null ? 'outline' : 'secondary'} className="h-4 shrink-0 px-1 text-[9px]">
-                  {item.event.ownerId == null ? '公开' : '我的'}
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <p class="truncate text-sm font-medium">{item().event.title}</p>
+                <Badge variant={item().event.ownerId == null ? 'outline' : 'secondary'} class="h-4 shrink-0 px-1 text-[9px]">
+                  {item().event.ownerId == null ? '公开' : '我的'}
                 </Badge>
               </div>
-              <p className="truncate text-[11px] text-muted-foreground">
-                {item.due}
-                {item.level ? ` · ${item.level}` : ''}
+              <p class="truncate text-[11px] text-muted-foreground">
+                {item().due}
+                {item().level ? ` · ${item().level}` : ''}
               </p>
             </div>
-            <span className={cn('shrink-0 text-xs font-medium tabular-nums', item.urgent ? 'text-destructive' : 'text-primary')}>
-              {item.remaining}
+            <span class={cn('shrink-0 text-xs font-medium tabular-nums', item().urgent ? 'text-destructive' : 'text-primary')}>
+              {item().remaining}
             </span>
           </div>
-        ))}
+        )}</For>
       </div>
     </section>
+    </Show>
   )
 }
 

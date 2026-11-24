@@ -1,6 +1,8 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
-import { Check } from 'lucide-react'
-import { toast } from 'sonner'
+import type { JSX } from '@solidjs/web'
+import { untrack, createUniqueId, createSignal, createMemo, For } from 'solid-js'
+
+import { Check } from '@lucide/solid'
+import { toast } from '@/components/ui/toast'
 
 import { useTheme } from '@/components/theme-provider'
 import { ColorPicker } from '@/components/color-picker'
@@ -27,215 +29,210 @@ import { cn } from '@/lib/utils'
 
 // 这一组控件同时用在顶栏抽屉、「我的 → 外观」和后台的站点默认。
 // value / onChange 不传时，改的是当前正在看的外观。
-export function AppearanceFields({
-  value,
-  onChange,
-}: {
+export function AppearanceFields(props: {
   value?: Appearance
   onChange?: (patch: Partial<Appearance>) => void
 }) {
   const theme = useTheme()
-  const look = value ?? theme.appearance
-  const update = onChange ?? theme.setAppearance
-  const weatherSwitchId = useId()
+  const look = createMemo(() => (props.value ?? theme.appearance))
+  const update = createMemo(() => (props.onChange ?? theme.setAppearance))
+  const weatherSwitchId = createUniqueId()
 
   return (
-    <div className="space-y-5">
+    <div class="space-y-5">
       <Block label="首页横幅">
         <Segment
           label="首页横幅"
-          value={look.bannerStyle}
+          value={look().bannerStyle}
           options={[['image', '图片'], ['tint', '渐变'], ['off', '关闭']]}
-          onChange={(bannerStyle) => update({ bannerStyle: bannerStyle as BannerStyle })}
+          onChange={(bannerStyle) => update()({ bannerStyle: bannerStyle as BannerStyle })}
         />
-        {look.bannerStyle === 'image' && (
+        {look().bannerStyle === 'image' && (
           <>
-            <fieldset className="mt-3">
-              <legend className="mb-2 text-xs font-medium">内置壁纸</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {bannerPresets.map(({ image, preview, name }) => (
-                  <label key={name} className="relative grid cursor-pointer gap-1.5 rounded-xl border bg-card p-1.5 text-xs has-[:checked]:border-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2">
-                    <input type="radio" name={`${weatherSwitchId}-wallpaper`} className="peer sr-only" checked={look.bannerImage === image} onChange={() => update({ bannerImage: image })} />
-                    <img src={preview} alt="" className="aspect-[2.65] w-full rounded-lg object-cover" width={400} height={133} />
-                    <span className="px-1 pb-0.5 font-medium">{name}</span>
-                    <span className="absolute end-2.5 top-2.5 hidden size-5 place-items-center rounded-full bg-primary text-primary-foreground peer-checked:grid">
-                      <Check className="size-3.5" aria-hidden />
+            <fieldset class="mt-3">
+              <legend class="mb-2 text-xs font-medium">内置壁纸</legend>
+              <div class="grid grid-cols-2 gap-2">
+                <For each={bannerPresets}>{({ image, preview, name }) => (
+                  <label class="relative grid cursor-pointer gap-1.5 rounded-xl border bg-card p-1.5 text-xs has-[:checked]:border-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2">
+                    <input type="radio" name={`${weatherSwitchId}-wallpaper`} class="peer sr-only" checked={look().bannerImage === image} onInput={() => update()({ bannerImage: image })} />
+                    <img src={preview} alt="" class="aspect-[2.65] w-full rounded-lg object-cover" width={400} height={133} />
+                    <span class="px-1 pb-0.5 font-medium">{name}</span>
+                    <span class="absolute end-2.5 top-2.5 hidden size-5 place-items-center rounded-full bg-primary text-primary-foreground peer-checked:grid">
+                      <Check class="size-3.5" aria-hidden="true" />
                     </span>
                   </label>
-                ))}
+                )}</For>
               </div>
             </fieldset>
-            <details className="mt-2 rounded-lg border px-3 py-2" open={!bannerPresets.some(({ image }) => image === look.bannerImage) || undefined}>
-              <summary className="cursor-pointer text-sm font-medium">自定义图片</summary>
-              <BannerImageFields key={look.bannerImage} value={bannerPresets.some(({ image }) => image === look.bannerImage) ? '' : look.bannerImage} onChange={(bannerImage) => update({ bannerImage })} />
+            <details class="mt-2 rounded-lg border px-3 py-2" open={!bannerPresets.some(({ image }) => image === look().bannerImage) || undefined}>
+              <summary class="cursor-pointer text-sm font-medium">自定义图片</summary>
+              <BannerImageFields value={bannerPresets.some(({ image }) => image === look().bannerImage) ? '' : look().bannerImage} onChange={(bannerImage) => update()({ bannerImage })} />
             </details>
           </>
         )}
-        {look.bannerStyle !== 'off' && (
-          <div className="mt-3 flex items-center justify-between gap-3">
+        {look().bannerStyle !== 'off' && (
+          <div class="mt-3 flex items-center justify-between gap-3">
             <div>
-              <label className="text-sm font-medium" htmlFor={weatherSwitchId}>横幅显示天气</label>
-              <p className="text-xs text-muted-foreground" id={`${weatherSwitchId}-hint`}>
+              <label class="text-sm font-medium" for={weatherSwitchId}>横幅显示天气</label>
+              <p class="text-xs text-muted-foreground" id={`${weatherSwitchId}-hint`}>
                 {getToken() ? '开启后，点击首页横幅里的天气选择城市。' : '登录后可设置天气地点。'}
               </p>
             </div>
-            <Switch id={weatherSwitchId} aria-describedby={`${weatherSwitchId}-hint`} checked={look.bannerWeather} onCheckedChange={(bannerWeather) => update({ bannerWeather })} disabled={!getToken() && !value} />
+            <Switch id={weatherSwitchId} aria-describedby={`${weatherSwitchId}-hint`} checked={look().bannerWeather} onCheckedChange={(bannerWeather) => update()({ bannerWeather })} disabled={!getToken() && !props.value} />
           </div>
         )}
       </Block>
       <Block label="明暗">
         <Segment
-          value={look.mode}
+          value={look().mode}
           options={[
             ['light', '浅色'],
             ['dark', '深色'],
             ['system', '跟随系统'],
           ]}
-          onChange={(mode) => update({ mode: mode as ThemeMode })}
+          onChange={(mode) => update()({ mode: mode as ThemeMode })}
         />
       </Block>
       <Block label="皮肤">
-        <div className="grid grid-cols-3 gap-2">
-          {presets.map((preset) => (
+        <div class="grid grid-cols-3 gap-2">
+          <For each={presets} keyed={(preset) => preset.id}>{(preset) => (
             <button
-              key={preset.id}
               type="button"
-              onClick={() => update({ preset: preset.id, accent: '' })}
-              className={cn(
+              onClick={() => update()({ preset: preset().id, accent: '' })}
+              class={cn(
                 'flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-xs',
-                look.preset === preset.id && !look.accent ? 'border-primary bg-primary/10' : 'hover:bg-muted',
+                look().preset === preset().id && !look().accent ? 'border-primary bg-primary/10' : 'hover:bg-muted',
               )}
             >
-              <span className="size-3.5 rounded-full" style={{ background: preset.swatch }} />
-              {preset.label}
+              <span class="size-3.5 rounded-full" style={{ background: preset().swatch }} />
+              {preset().label}
             </button>
-          ))}
+          )}</For>
         </div>
       </Block>
       <Block label="强调色">
-        <div className="space-y-2.5">
+        <div class="space-y-2.5">
           <button
             type="button"
-            onClick={() => update({ accent: '' })}
-            className={cn(
+            onClick={() => update()({ accent: '' })}
+            class={cn(
               'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs',
-              !look.accent ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-muted',
+              !look().accent ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-muted',
             )}
           >
-            {!look.accent && <Check className="size-3" aria-hidden />}
+            {!look().accent && <Check class="size-3" aria-hidden="true" />}
             皮肤自带
           </button>
-          <div className="grid grid-cols-8 gap-2">
+          <div class="grid grid-cols-8 gap-2">
             {accentSwatches.map((color) => {
-              const selected = look.accent === color
+              const selected = look().accent === color
               return (
                 <button
-                  key={color}
                   type="button"
                   aria-label={`强调色 ${color}`}
-                  aria-pressed={selected}
-                  onClick={() => update({ accent: color })}
-                  className={cn(
+                  aria-pressed={(selected) ? 'true' : 'false'}
+                  onClick={() => update()({ accent: color })}
+                  class={cn(
                     'grid size-7 place-items-center rounded-full border-2 border-background shadow-sm ring-offset-1 ring-offset-background',
                     selected && 'ring-2 ring-foreground',
                   )}
                   style={{ background: color }}
                 >
-                  {selected && <Check className="size-3.5" style={{ color: accentForeground(color) }} aria-hidden />}
+                  {selected && <Check class="size-3.5" style={{ color: accentForeground(color) }} aria-hidden="true" />}
                 </button>
               )
             })}
           </div>
-          <ColorPicker value={look.accent || '#2563eb'} onChange={(accent) => update({ accent })} />
+          <ColorPicker value={look().accent || '#2563eb'} onChange={(accent) => update()({ accent })} />
         </div>
       </Block>
       <Block label="圆角">
         <Segment
-          value={look.radius}
+          value={look().radius}
           options={[
             ['none', '无'],
             ['sm', '小'],
             ['md', '中'],
             ['lg', '大'],
           ]}
-          onChange={(radius) => update({ radius: radius as Radius })}
+          onChange={(radius) => update()({ radius: radius as Radius })}
         />
       </Block>
       <Block label="密度">
         <Segment
-          value={look.density}
+          value={look().density}
           options={[
             ['compact', '紧凑'],
             ['comfortable', '舒适'],
           ]}
-          onChange={(density) => update({ density: density as Density })}
+          onChange={(density) => update()({ density: density as Density })}
         />
       </Block>
       <Block label="卡片">
         <Segment
-          value={look.card}
+          value={look().card}
           options={[
             ['plain', '无边框'],
             ['outline', '描边'],
             ['glass', '玻璃'],
           ]}
-          onChange={(card) => update({ card: card as CardStyle })}
+          onChange={(card) => update()({ card: card as CardStyle })}
         />
       </Block>
       <Block label="背景">
         <Segment
-          value={look.background}
+          value={look().background}
           options={[
             ['solid', '纯色'],
             ['gradient', '渐变'],
             ['image', '图片'],
           ]}
-          onChange={(background) => update({ background: background as BackgroundKind })}
+          onChange={(background) => update()({ background: background as BackgroundKind })}
         />
-        {look.background === 'image' && (
-          <div className="mt-2 space-y-2">
+        {look().background === 'image' && (
+          <div class="mt-2 space-y-2">
             <Input
-              value={look.backgroundImage}
+              value={look().backgroundImage}
               placeholder="https:// 或粘贴图片地址"
               aria-label="背景图片地址"
-              onChange={(event) => update({ backgroundImage: event.target.value })}
+              onValueChange={(inputValue) => update()({ backgroundImage: inputValue })}
             />
-            <div className="flex items-center gap-2">
-              <label className="inline-flex h-8 cursor-pointer items-center rounded-lg border px-3 text-xs hover:bg-muted">
+            <div class="flex items-center gap-2">
+              <label class="inline-flex h-8 cursor-pointer items-center rounded-lg border px-3 text-xs hover:bg-muted">
                 上传本地图片
                 <input
                   type="file"
                   accept="image/*"
-                  className="sr-only"
-                  onChange={(event) => {
+                  class="sr-only"
+                  onInput={(event) => {
                     const file = event.target.files?.[0]
                     event.target.value = ''
                     if (!file) return
                     void wallpaperDataURL(file)
-                      .then((backgroundImage) => update({ backgroundImage }))
+                      .then((backgroundImage) => update()({ backgroundImage }))
                       .catch((error: Error) => toast.error(error.message))
                   }}
                 />
               </label>
-              <span className="text-[11px] text-muted-foreground">外链失效时，上传最稳。</span>
+              <span class="text-[11px] text-muted-foreground">外链失效时，上传最稳。</span>
             </div>
-            <label className="grid gap-2 text-xs text-muted-foreground">
-              模糊 {look.backgroundBlur}
+            <label class="grid gap-2 text-xs text-muted-foreground">
+              模糊 {look().backgroundBlur}
               <Slider
                 min={0}
                 max={24}
-                value={[look.backgroundBlur]}
-                onValueChange={(next) => update({ backgroundBlur: next[0] ?? 0 })}
+                value={[look().backgroundBlur]}
+                onValueChange={(next) => update()({ backgroundBlur: next[0] ?? 0 })}
                 aria-label="背景模糊"
               />
             </label>
-            <label className="grid gap-2 text-xs text-muted-foreground">
-              遮罩 {look.backgroundOverlay}
+            <label class="grid gap-2 text-xs text-muted-foreground">
+              遮罩 {look().backgroundOverlay}
               <Slider
                 min={0}
                 max={90}
-                value={[look.backgroundOverlay]}
-                onValueChange={(next) => update({ backgroundOverlay: next[0] ?? 0 })}
+                value={[look().backgroundOverlay]}
+                onValueChange={(next) => update()({ backgroundOverlay: next[0] ?? 0 })}
                 aria-label="背景遮罩"
               />
             </label>
@@ -246,47 +243,47 @@ export function AppearanceFields({
   )
 }
 
-function BannerImageFields({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const [url, setUrl] = useState(value.startsWith('data:') ? '' : value)
-  const [uploading, setUploading] = useState(false)
-  const fileInput = useRef<HTMLInputElement>(null)
-  const urlId = useId()
-  const canApply = !!url.trim() && url.trim() !== value
+function BannerImageFields(props: { value: string; onChange: (value: string) => void }) {
+  const [url, setUrl] = createSignal(untrack(() => props.value.startsWith('data:') ? '' : props.value))
+  const [uploading, setUploading] = createSignal(false)
+  let fileInput: HTMLInputElement | null = null
+  const urlId = createUniqueId()
+  const canApply = createMemo(() => (!!url().trim() && url().trim() !== props.value))
 
   function applyUrl() {
-    const address = url.trim()
+    const address = url().trim()
     if (!isHttpUrl(address)) {
       toast.error('请输入完整的 http:// 或 https:// 图片地址')
       return
     }
     // URL 规范化也统一了协议的大小写。
-    onChange(new URL(address).href)
+    props.onChange(new URL(address).href)
   }
 
   return (
-    <div className="mt-2 grid gap-2">
-      <label htmlFor={urlId} className="sr-only">横幅图片地址</label>
-      <div className="flex gap-2">
-        <Input id={urlId} type="url" maxLength={2048} value={url} placeholder="https:// 图片地址" onChange={(event) => setUrl(event.target.value)} />
-        <Button type="button" variant="outline" disabled={!canApply || uploading} onClick={applyUrl}>应用</Button>
+    <div class="mt-2 grid gap-2">
+      <label for={urlId} class="sr-only">横幅图片地址</label>
+      <div class="flex gap-2">
+        <Input id={urlId} type="url" maxlength={2048} value={url()} placeholder="https:// 图片地址" onValueChange={setUrl} />
+        <Button type="button" variant="outline" disabled={!canApply() || uploading()} onClick={applyUrl}>应用</Button>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant="outline" disabled={uploading} onClick={() => fileInput.current?.click()}>
-          {uploading ? '正在处理…' : '上传横幅图片'}
+      <div class="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={uploading()} onClick={() => fileInput?.click()}>
+          {uploading() ? '正在处理…' : '上传横幅图片'}
         </Button>
         <input
-          ref={fileInput}
+          ref={(element) => { fileInput = element }}
           type="file"
           accept="image/*"
           hidden
           aria-label="选择横幅图片"
-          onChange={async (event) => {
+          onInput={async (event) => {
             const file = event.target.files?.[0]
             event.target.value = ''
             if (!file) return
             setUploading(true)
             try {
-              onChange(await wallpaperDataURL(file, 1600, 640, 440_000))
+              props.onChange(await wallpaperDataURL(file, 1600, 640, 440_000))
             } catch (error) {
               toast.error(error instanceof Error ? error.message : '无法读取图片')
             } finally {
@@ -294,7 +291,7 @@ function BannerImageFields({ value, onChange }: { value: string; onChange: (valu
             }
           }}
         />
-        {value && <Button type="button" size="sm" variant="ghost" disabled={uploading} onClick={() => onChange('')}>恢复默认图片</Button>}
+        {props.value && <Button type="button" size="sm" variant="ghost" disabled={uploading()} onClick={() => props.onChange('')}>恢复默认图片</Button>}
       </div>
     </div>
   )
@@ -322,42 +319,36 @@ async function wallpaperDataURL(file: File, maxWidth = 2200, maxHeight = 2200, m
   throw new Error('压缩后仍然太大，请换一张尺寸更小的图片')
 }
 
-function Block({ label, children }: { label: string; children: ReactNode }) {
+function Block(props: { label: string; children: JSX.Element }) {
   return (
     <section>
-      <p className="mb-1.5 text-xs font-medium text-muted-foreground">{label}</p>
-      {children}
+      <p class="mb-1.5 text-xs font-medium text-muted-foreground">{props.label}</p>
+      {props.children}
     </section>
   )
 }
 
-function Segment({
-  label,
-  value,
-  options,
-  onChange,
-}: {
+function Segment(props: {
   label?: string
   value: string
   options: [string, string][]
   onChange: (value: string) => void
 }) {
   return (
-    <div className="flex rounded-lg bg-muted p-0.5" role={label ? 'group' : undefined} aria-label={label}>
-      {options.map(([id, label]) => (
+    <div class="flex rounded-lg bg-muted p-0.5" role={props.label ? 'group' : undefined} aria-label={props.label}>
+      <For each={props.options}>{([id, label]) => (
         <button
-          key={id}
           type="button"
-          aria-pressed={value === id}
-          onClick={() => onChange(id)}
-          className={cn(
+          aria-pressed={(props.value === id) ? 'true' : 'false'}
+          onClick={() => props.onChange(id)}
+          class={cn(
             'flex-1 rounded-md px-2 py-1 text-xs',
-            value === id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
+            props.value === id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
           )}
         >
           {label}
         </button>
-      ))}
+      )}</For>
     </div>
   )
 }

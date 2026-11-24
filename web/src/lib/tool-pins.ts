@@ -1,5 +1,4 @@
-import { useState } from 'react'
-
+import { createSignal } from 'solid-js'
 import { tools } from '@/tools/registry'
 
 const KEY = 'nav.tool-pins'
@@ -17,7 +16,7 @@ function readPins() {
 }
 
 export function useToolPins() {
-  const [pins, setPins] = useState<string[]>(readPins)
+  const [pins, setPins] = createSignal<string[]>(readPins())
 
   function toggle(id: string) {
     setPins((current) => {
@@ -27,5 +26,5 @@ export function useToolPins() {
     })
   }
 
-  return { pins, toggle, pinned: (id: string) => pins.includes(id) }
+  return { get pins() { return pins() }, toggle, pinned: (id: string) => pins().includes(id) }
 }

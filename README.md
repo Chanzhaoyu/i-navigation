@@ -2,7 +2,7 @@
 
 一个个人导航站：首页按分类展示书签，管理员登录后可以增删改、开关、拖拽排序。
 
-这是从零重写的全栈项目，只保留导航这一块。旧的 Next.js 应用只作功能参考，没有数据迁移，也没有接口兼容。后端是 Go，前端是 Vite + React。生产环境把前端构建结果嵌进 Go 二进制，一个进程同时提供 API 和页面。
+这是从零重写的全栈项目，只保留导航这一块。旧的 Next.js 应用只作功能参考，没有数据迁移，也没有接口兼容。后端是 Go，前端是 Vite + Solid 2。生产环境把前端构建结果嵌进 Go 二进制，一个进程同时提供 API 和页面。
 
 代码按「Node 开发者第一次写 Go」来组织：分层直白，少抽象，关键处用中文注释对照 Express / Prisma。建议边读边自己再写一遍，不要只是把仓库跑起来。
 
@@ -19,10 +19,10 @@
 
 **前端**
 
-- Vite、React、TypeScript
-- Tailwind CSS v4、[shadcn/ui](https://ui.shadcn.com)（Radix Nova）
-- TanStack Router、TanStack Query
-- lucide-react、dnd-kit、react-hook-form、zod
+- Vite、Solid 2、TypeScript
+- Tailwind CSS v4、[UI SDK](https://ui-sdk.dev/docs/solid) 与站点主题变量
+- Solid Router、TanStack Solid Query
+- Lucide Solid、UI SDK 排序行为、Zod
 - 自定义外观 Provider（皮肤、明暗、强调色直接写到 `<html>` 的 `data-*` 和 `dark` class）
 
 API 客户端是手写的，在 `web/src/lib/api.ts`。没有用 orval：接口很少，类型和 `fetch` 放在一起，对照 Go 的 handler 更容易读。规格仍在 `docs/swagger.json`，以后想生成客户端可以从这里接 orval。
@@ -43,7 +43,7 @@ internal/response           {"code","message","data"}
 internal/static             go:embed 前端产物，并做 SPA 回退
 internal/integration        用 httptest 打完整条 API（登录、CRUD、排序、级联删除）
 docs                        swag 生成的 OpenAPI，会编译进二进制
-web                         Vite + React
+web                         Vite + Solid 2
 ```
 
 `internal/` 是 Go 的硬性边界：本模块以外的代码不能 import 它，不是约定，是编译错误。
@@ -82,6 +82,18 @@ make dev
 
 只开后端：`make dev-api`。只开页面：`make dev-web`（要先在 `web/` 里 `pnpm install`）。
 
+并行运行两个前端时，可以用 `VITE_DEV_API_TARGET=http://127.0.0.1:8794 pnpm --dir web dev --port 4320` 指向单独的 Go 进程，同时在该进程的 `CORS_ORIGINS` 里加入 `http://127.0.0.1:4320`。通过 `DATABASE_PATH` 为交互测试指定独立 SQLite 文件。
+
+浏览器测试直接运行带嵌入前端的 Go 二进制，并为测试创建临时 SQLite 文件。
+
+```sh
+make build
+pnpm --dir web exec playwright-core install chromium
+pnpm --dir web test:browser
+```
+
+也可以在执行 `test:browser` 时通过 `CHROME_PATH` 指向本机 Chrome 的可执行文件。
+
 没装 air 时，`make dev` / `make dev-api` 会打印上面的安装命令，而不是直接 `command not found`。
 
 不想用 air 时，仍可以 `go run ./cmd/server`。这是编译一次、一直跑，改完代码要自己停掉再启动。
@@ -90,7 +102,7 @@ make dev
 
 Node 的 `node server.js` 也不会在你保存文件后自动重启，所以才有 nodemon。Go 一样：`go run` 和编译出来的二进制都不会监视磁盘，标准库里没有「文件变了就重新编译」这件事。热重载是开发工具的职责，不是语言运行时的。
 
-air 做 nodemon 那件事。配置在仓库根的 `.air.toml`：编译 `./cmd/server` 到 `./tmp/server`，工作目录仍是仓库根，所以读到的 `.env` 和 `go run ./cmd/server` 相同（没有 `.env` 就用代码里的默认值）。监听范围只有 `.go` 文件，并且排除了 `web/`、`node_modules`、`tmp/`、`docs/`、`internal/static/dist` 这些不是后端源码的目录。改 React 页面不会把 API 重启掉。`*_test.go` 也不触发重启。
+air 做 nodemon 那件事。配置在仓库根的 `.air.toml`：编译 `./cmd/server` 到 `./tmp/server`，工作目录仍是仓库根，所以读到的 `.env` 和 `go run ./cmd/server` 相同（没有 `.env` 就用代码里的默认值）。监听范围只有 `.go` 文件，并且排除了 `web/`、`node_modules`、`tmp/`、`docs/`、`internal/static/dist` 这些不是后端源码的目录。改 Solid 页面不会把 API 重启掉。`*_test.go` 也不触发重启。
 
 Swagger 注释如果改了，air 会在编译前跑一次 `swag init`（本机有 `swag` 命令时）。`docs/` 本身不在监听列表里，生成文件不会再引起第二轮重启。没装 swag 就跳过这一步，接口照常热重载；需要时再执行 `make swagger`。
 
@@ -138,7 +150,7 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 
 登录后的「今日面板」可放天气、RSS、待办、最近访问和随机收藏。点右上角「组件设置」开关、拖动排序；每张卡片右上角的关闭按钮会停用该组件，「关闭面板」会一次隐藏全部组件。没有启用组件时整个面板不占页面空间，可从头像菜单或命令面板的「首页组件」打开设置；进入首页不会自动弹出设置。配置存在 `users.widgets`，按用户独立。最近访问记录在 `link_visits`，打开链接时异步写入，失败不会阻断跳转。天气先通过 Open-Meteo Geocoding 搜索城市，再用坐标请求 wttr.in；RSS 支持 RSS 2.0 和 Atom，外部请求走同一套 SSRF 防护，并在进程内缓存 10–15 分钟。天气和 RSS 默认关闭，未配置时不会主动联网。
 
-外观存在一份 JSON 里（皮肤、明暗、强调色、圆角、密度、卡片、背景）。内置皮肤有默认、纸张、墨绿、午夜、玫瑰、海盐；强调色有 24 色色板、系统色板和自定义取色。背景图支持外链和本地压缩上传。登录用户走 `GET/PUT /api/me/preferences`，记在 `users.preferences`。没登录就放在浏览器的 `localStorage`。管理员用 `PUT /api/admin/settings/theme` 改全站默认，公开读取是 `GET /api/settings/theme`。`index.html` 里有一小段脚本，在 React 启动前先把本地外观写到 `<html>` 上，避免先闪一下默认色。背景层固定在最底层，页面根容器在图片/渐变模式下透明，避免又把壁纸盖住。
+外观存在一份 JSON 里（皮肤、明暗、强调色、圆角、密度、卡片、背景）。内置皮肤有默认、纸张、墨绿、午夜、玫瑰、海盐；强调色有 24 色色板、系统色板和自定义取色。背景图支持外链和本地压缩上传。登录用户走 `GET/PUT /api/me/preferences`，记在 `users.preferences`。没登录就放在浏览器的 `localStorage`。管理员用 `PUT /api/admin/settings/theme` 改全站默认，公开读取是 `GET /api/settings/theme`。`index.html` 里有一小段脚本，在 Solid 启动前先把本地外观写到 `<html>` 上，避免先闪一下默认色。背景层固定在最底层，页面根容器在图片/渐变模式下透明，避免又把壁纸盖住。
 
 站点名称和图标可以在「管理后台 → 用户与设置」修改，公开读取 `GET /api/settings/branding`。登录用户可以在「我的 → 账号设置」用自己的名称和图标覆盖站点默认；留空就沿用站点。管理员可以给其他账号重置密码，也可以验证当前密码后修改自己的密码。密码变更后旧 JWT 会立即失效；本人改密会返回新 token，管理员重置则要求对方重新登录。每次登录都会写入 `user_sessions`，JWT 带会话 ID，撤销设备后 token 立即失效；「我的 → 登录设备」可以查看浏览器、系统、IP、最近活动时间，单独下线或一次退出其他设备。正常「退出登录」也会撤销当前服务端会话。登录后右上角是头像菜单：我的、管理后台（管理员）、退出登录。「我的」是侧边栏：概览、分类与链接、标签、日程、隐藏的公共内容、外观、登录设备、账号设置。
 
@@ -484,7 +496,7 @@ pm2 restart ecosystem.config.cjs --update-env
 9. `PUT /api/admin/reorder/...`，用事务按数组下标写 `sort`。第一项的 sort 是 0，确认 0 真的写进去了。
 10. `GET /api/navigation`：只要启用的，带上链接，按 sort 排序。
 11. 给 handler 补 swag 注释，`make swagger`，打开 `/swagger`。
-12. `pnpm create vite`，接 Tailwind 和 shadcn。开发服务器代理 `/api`。
+12. `pnpm create vite`，接 Solid、Tailwind 和 UI SDK。开发服务器代理 `/api`。
 13. 首页：拉公开接口，侧边分类，卡片，⌘K 命令面板。
 14. 登录页和管理页。表格、对话框、zod、开关、dnd-kit。token 放 `localStorage`。
 15. `go:embed`、SPA 回退、Makefile、Dockerfile。用 `curl` 打二进制的 `/`、`/admin/links` 和带哈希的 `/assets/*.js`。
@@ -502,7 +514,7 @@ pm2 restart ecosystem.config.cjs --update-env
 - [swag](https://github.com/swaggo/swag)
 - [TanStack Router](https://tanstack.com/router/latest)
 - [TanStack Query](https://tanstack.com/query/latest)
-- [shadcn/ui](https://ui.shadcn.com/docs)
+- [UI SDK Solid](https://ui-sdk.dev/docs/solid)
 - [Tailwind CSS v4](https://tailwindcss.com/docs)
 
 标准库里这个项目用到的，值得单独打开看一眼：`net/http`、`log/slog`、`embed`、`errors`、`context`。

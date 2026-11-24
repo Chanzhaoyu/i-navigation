@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { accentForeground } from '../src/lib/appearance.ts'
 import { evaluateExpression } from '../src/lib/calculator.ts'
 import { jsonToInterface } from '../src/lib/json-to-ts.ts'
 import { passwordError } from '../src/lib/password.ts'
@@ -41,4 +42,12 @@ test('rendered note links open separately without opener access', () => {
   const html = renderNote('查看 [文档](https://example.com/docs)')
   assert.match(html, /target="_blank"/)
   assert.match(html, /rel="noopener noreferrer"/)
+})
+
+
+test('a custom accent uses the higher-contrast black or white text', () => {
+  assert.equal(accentForeground('#757575'), '#ffffff')
+  assert.equal(accentForeground('#767676'), '#000000')
+  assert.equal(accentForeground('#ffff00'), '#000000')
+  assert.equal(accentForeground('#0000ff'), '#ffffff')
 })

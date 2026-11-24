@@ -1,7 +1,6 @@
-import { ArrowUpRight } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Show, createSignal, createMemo, createEffect, For } from 'solid-js'
+import { ArrowUpRight } from '@lucide/solid'
 
-import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,81 +11,78 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { Tag } from '@/lib/types'
 
-export function TagStrip({ tags }: { tags: Tag[] }) {
-  const scroller = useRef<HTMLDivElement>(null)
-  const [overflow, setOverflow] = useState(false)
-  const publicTags = tags.filter((tag) => tag.ownerId == null)
-  const mine = tags.filter((tag) => tag.ownerId != null)
+export function TagStrip(props: { tags: Tag[] }) {
+  let scroller: HTMLDivElement | null = null
+  const [overflow, setOverflow] = createSignal(false)
+  const publicTags = createMemo(() => (props.tags.filter((tag) => tag.ownerId == null)))
+  const mine = createMemo(() => (props.tags.filter((tag) => tag.ownerId != null)))
 
-  useEffect(() => {
-    const node = scroller.current
+  createEffect(() => [props.tags], () => {
+    const node = scroller
     if (!node) return
     const check = () => setOverflow(node.scrollWidth > node.clientWidth + 8)
     check()
     const observer = new ResizeObserver(check)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [tags])
+  })
 
-  if (!tags.length) return null
 
   return (
-    <nav aria-label="常用入口" className="workspace-shortcuts">
-      <span aria-hidden="true" className="shrink-0 text-xs font-medium">常用入口</span>
-      <div ref={scroller} className="flex min-w-0 items-center gap-3 overflow-x-auto p-1">
-        <TagGroup label={mine.length > 0 ? '公共' : undefined} tags={publicTags} />
-        <TagGroup label={publicTags.length > 0 ? '我的' : undefined} tags={mine} />
+    <Show when={props.tags.length > 0}>
+    <nav aria-label="常用入口" class="workspace-shortcuts">
+      <span aria-hidden="true" class="shrink-0 text-xs font-medium">常用入口</span>
+      <div ref={(element) => { scroller = element }} class="flex min-w-0 items-center gap-3 overflow-x-auto p-1">
+        <TagGroup label={mine().length > 0 ? '公共' : undefined} tags={publicTags()} />
+        <TagGroup label={publicTags().length > 0 ? '我的' : undefined} tags={mine()} />
       </div>
-      {(overflow || tags.length > 8) && (
+      {(overflow() || props.tags.length > 8) && (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="xs" className="shrink-0">
+          <DropdownMenuTrigger data-variant="ghost" data-size="xs" class="ui-button shrink-0">
               更多
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-80 w-56 overflow-auto">
-            {publicTags.length > 0 && <DropdownMenuLabel>公共</DropdownMenuLabel>}
-            {publicTags.map((tag) => (
-              <TagMenuItem key={tag.id} tag={tag} />
-            ))}
-            {mine.length > 0 && publicTags.length > 0 && <DropdownMenuSeparator />}
-            {mine.length > 0 && <DropdownMenuLabel>我的</DropdownMenuLabel>}
-            {mine.map((tag) => (
-              <TagMenuItem key={tag.id} tag={tag} />
-            ))}
+            </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" class="max-h-80 w-56 overflow-auto">
+            {publicTags().length > 0 && <DropdownMenuLabel>公共</DropdownMenuLabel>}
+            <For each={publicTags()} keyed={(tag) => tag.id}>{(tag) => (
+              <TagMenuItem tag={tag()} />
+            )}</For>
+            {mine().length > 0 && publicTags().length > 0 && <DropdownMenuSeparator />}
+            {mine().length > 0 && <DropdownMenuLabel>我的</DropdownMenuLabel>}
+            <For each={mine()} keyed={(tag) => tag.id}>{(tag) => (
+              <TagMenuItem tag={tag()} />
+            )}</For>
           </DropdownMenuContent>
         </DropdownMenu>
       )}
     </nav>
+    </Show>
   )
 }
 
-function TagGroup({ tags, label }: { tags: Tag[]; label?: string }) {
-  if (!tags.length) return null
+function TagGroup(props: { tags: Tag[]; label?: string }) {
   return (
-    <div className="flex shrink-0 items-center gap-2">
-      {label && <span className="mr-1 text-xs">{label}</span>}
-      {tags.map((tag) => (
+    <Show when={props.tags.length > 0}>
+    <div class="flex shrink-0 items-center gap-2">
+      {props.label && <span class="mr-1 text-xs">{props.label}</span>}
+      <For each={props.tags} keyed={(tag) => tag.id}>{(tag) => (
         <a
-          key={tag.id}
-          href={tag.url}
+          href={tag().url}
           target="_blank"
           rel="noreferrer noopener"
-          className="workspace-shortcut"
+          class="workspace-shortcut"
         >
-          {tag.name}<ArrowUpRight className="size-3.5" aria-hidden />
+          {tag().name}<ArrowUpRight class="size-3.5" aria-hidden="true" />
         </a>
-      ))}
+      )}</For>
     </div>
+    </Show>
   )
 }
 
-function TagMenuItem({ tag }: { tag: Tag }) {
+function TagMenuItem(props: { tag: Tag }) {
   return (
-    <DropdownMenuItem asChild>
-      <a href={tag.url} target="_blank" rel="noreferrer noopener">
-        {tag.name}
-      </a>
-    </DropdownMenuItem>
+    <DropdownMenuItem value={String(props.tag.id)} render={(attributes) => <a {...attributes} href={props.tag.url} target="_blank" rel="noreferrer noopener" />}>
+        {props.tag.name}
+      </DropdownMenuItem>
   )
 }

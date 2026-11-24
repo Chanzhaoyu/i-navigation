@@ -1,5 +1,4 @@
-import { useState } from 'react'
-
+import { createSignal } from 'solid-js'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -17,18 +16,18 @@ function decode(value: string) {
 }
 
 export function Base64Tool() {
-  const [text, setText] = useState('拾贰')
-  const [error, setError] = useState('')
+  const [text, setText] = createSignal('拾贰')
+  const [error, setError] = createSignal('')
 
   return (
-    <div className="grid gap-3">
-      <p className="text-sm text-muted-foreground">按 UTF-8 处理，中文不会变成乱码。</p>
-      <Textarea rows={6} aria-label="Base64 文本" className="font-mono" value={text} onChange={(event) => setText(event.target.value)} />
-      <div className="flex gap-2">
+    <div class="grid gap-3">
+      <p class="text-sm text-muted-foreground">按 UTF-8 处理，中文不会变成乱码。</p>
+      <Textarea rows={6} aria-label="Base64 文本" class="font-mono" value={text()} onValueChange={setText} />
+      <div class="flex gap-2">
         <Button
           type="button"
           onClick={() => {
-            setText(encode(text))
+            setText(encode(text()))
             setError('')
           }}
         >
@@ -39,7 +38,7 @@ export function Base64Tool() {
           variant="outline"
           onClick={() => {
             try {
-              setText(decode(text))
+              setText(decode(text()))
               setError('')
             } catch {
               setError('这不是合法的 Base64')
@@ -49,7 +48,7 @@ export function Base64Tool() {
           解码
         </Button>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error() && <p class="text-sm text-destructive">{error()}</p>}
     </div>
   )
 }

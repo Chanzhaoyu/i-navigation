@@ -1,33 +1,44 @@
-import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { LogOut } from 'lucide-react'
+import { createMemo } from 'solid-js'
+
+import { useNavigate } from '@solidjs/router'
+import { LogOut } from '@lucide/solid'
 
 import { useBranding } from '@/components/branding-provider'
 import { AppIcon } from '@/components/site-icon'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Button } from '@/components/ui/button'
+import { ButtonLink } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { api, clearToken, getToken } from '@/lib/api'
-import { queryClient, queryKeys } from '@/lib/query'
+import { useAppQuery, queryClient, queryKeys } from '@/lib/query'
 
-export function UserMenu({ prominent = false }: { prominent?: boolean }) {
+export function UserMenu(props: { prominent?: boolean }) {
   const navigate = useNavigate()
   const branding = useBranding()
   const loggedIn = !!getToken()
-  const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me, enabled: loggedIn })
+  const me = useAppQuery(() => ({ queryKey: queryKeys.me, queryFn: api.me, enabled: loggedIn }))
 
   if (!loggedIn) {
     return (
-      <Button variant={prominent ? 'default' : 'outline'} size="sm" className={prominent ? 'ms-1 rounded-full bg-foreground px-3.5 text-background hover:bg-foreground/85' : undefined} asChild>
-        <Link to="/admin/login">登录</Link>
-      </Button>
+      <ButtonLink
+        variant={(props.prominent ?? false) ? 'default' : 'outline'}
+        size="sm"
+        class={
+          (props.prominent ?? false)
+            ? 'ms-1 rounded-full bg-foreground px-3.5 text-background hover:bg-foreground/85'
+            : undefined
+        }
+        href="/admin/login"
+      >
+        登录
+      </ButtonLink>
     )
   }
 
@@ -39,43 +50,49 @@ export function UserMenu({ prominent = false }: { prominent?: boolean }) {
     } finally {
       clearToken()
       queryClient.clear()
-      await navigate({ to: '/admin/login' })
+      navigate('/admin/login')
     }
   }
 
-  const name = me.data?.username ?? '…'
-  const label = branding.profile.displayName || name
+  const name = createMemo(() => me.data?.username ?? '…')
+  const label = createMemo(() => branding.profile.displayName || name())
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button type="button" className="rounded-full outline-none" aria-label="账号菜单">
-          <Avatar>
-            <AvatarFallback>
-              {branding.profile.icon ? (
-                <AppIcon name={label} icon={branding.profile.icon} className="size-full rounded-full bg-transparent p-0 text-sm" />
-              ) : (
-                label.slice(0, 1).toUpperCase()
-              )}
-            </AvatarFallback>
-          </Avatar>
-        </button>
+      <DropdownMenuTrigger type="button" class="rounded-full outline-none" aria-label="账号菜单">
+        <Avatar>
+          <AvatarFallback>
+            {branding.profile.icon ? (
+              <AppIcon
+                name={label()}
+                icon={branding.profile.icon}
+                class="size-full rounded-full bg-transparent p-0 text-sm"
+              />
+            ) : (
+              label().slice(0, 1).toUpperCase()
+            )}
+          </AvatarFallback>
+        </Avatar>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuLabel className="grid">
-          <span className="truncate">{label}</span>
-          {label !== name && <span className="truncate text-[11px] font-normal text-muted-foreground">@{name}</span>}
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link to="/me">我的</Link>
-        </DropdownMenuItem>
-        {me.data?.role === 'admin' && (
-          <DropdownMenuItem asChild>
-            <Link to="/admin/links">管理后台</Link>
+      <DropdownMenuContent align="end" class="w-44">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel class="grid">
+            <span class="truncate">{label()}</span>
+            {label() !== name() && (
+              <span class="truncate text-[11px] font-normal text-muted-foreground">@{name()}</span>
+            )}
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem value="profile" render={(attributes) => <a {...attributes} href="/me" />}>
+            我的
           </DropdownMenuItem>
-        )}
+          {me.data?.role === 'admin' && (
+            <DropdownMenuItem value="admin" render={(attributes) => <a {...attributes} href="/admin/links" />}>
+              管理后台
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => void logout()}>
+        <DropdownMenuItem value="logout" onSelect={() => void logout()}>
           <LogOut />
           退出登录
         </DropdownMenuItem>

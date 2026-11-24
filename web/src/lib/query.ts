@@ -1,4 +1,17 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, useQuery, type QueryKey, type UndefinedInitialDataOptions } from '@tanstack/solid-query'
+import { merge } from 'solid-js'
+
+export function useAppQuery<TQuery, TError = Error, TData = TQuery, TKey extends QueryKey = QueryKey>(
+  options: UndefinedInitialDataOptions<TQuery, TError, TData, TKey>,
+) {
+  const query = useQuery(options)
+  // Solid Query suspends disabled reads and throws initial fetch errors. Pages handle these states explicitly.
+  return merge(query, {
+    get data() {
+      return !query.isEnabled || query.isLoadingError ? undefined : query.data
+    },
+  })
+}
 
 export const queryClient = new QueryClient({
   defaultOptions: {

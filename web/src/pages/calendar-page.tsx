@@ -1,15 +1,15 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Show, createSignal, createMemo, For } from 'solid-js'
+import { useMutation } from '@tanstack/solid-query'
 import { Solar } from 'lunar-javascript'
-import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { toast } from 'sonner'
+import { CalendarDays, ChevronLeft, ChevronRight, Plus } from '@lucide/solid'
+
+import { toast } from '@/components/ui/toast'
 
 import { SiteHeader } from '@/components/site-header'
 import { ConfirmDelete } from '@/components/confirm-delete'
 import { EventEditorDialog } from '@/components/event-editor-dialog'
 import { FeedsDialog } from '@/components/feeds-manager'
-import { Button } from '@/components/ui/button'
+import { Button, ButtonLink } from '@/components/ui/button'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -19,7 +19,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, getToken } from '@/lib/api'
-import { queryClient, queryKeys } from '@/lib/query'
+import { useAppQuery, queryClient, queryKeys } from '@/lib/query'
 import type { CalendarEvent, FeedItem } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -43,22 +43,22 @@ function occurs(event: CalendarEvent, year: number, month: number, day: number) 
 }
 
 export function CalendarPage() {
-  const [today] = useState(() => new Date())
-  const [cursor, setCursor] = useState({ year: today.getFullYear(), month: today.getMonth() + 1 })
-  const [view, setView] = useState<'month' | 'year'>('month')
+  const today = (() => new Date())()
+  const [cursor, setCursor] = createSignal({ year: today.getFullYear(), month: today.getMonth() + 1 })
+  const [view, setView] = createSignal<'month' | 'year'>('month')
   const loggedIn = !!getToken()
-  const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me, enabled: loggedIn })
-  const data = useQuery({
-    queryKey: queryKeys.calendar(cursor.year, loggedIn),
-    queryFn: () => api.calendar(cursor.year),
-  })
-  const [editor, setEditor] = useState<{ event: CalendarEvent | null; date?: string } | null>(null)
-  const [feedsOpen, setFeedsOpen] = useState(false)
-  const [pendingDelete, setPendingDelete] = useState<CalendarEvent | null>(null)
-  const isAdmin = me.data?.role === 'admin'
+  const me = useAppQuery(() => ({ queryKey: queryKeys.me, queryFn: api.me, enabled: loggedIn }))
+  const data = useAppQuery(() => ({
+    queryKey: queryKeys.calendar(cursor().year, loggedIn),
+    queryFn: () => api.calendar(cursor().year),
+  }))
+  const [editor, setEditor] = createSignal<{ event: CalendarEvent | null; date?: string } | null>(null)
+  const [feedsOpen, setFeedsOpen] = createSignal(false)
+  const [pendingDelete, setPendingDelete] = createSignal<CalendarEvent | null>(null)
+  const isAdmin = createMemo(() => (loggedIn && me.data?.role === 'admin'))
 
-  const agenda = useMemo(() => {
-    const { year, month } = cursor
+  const agenda = createMemo(() => {
+    const { year, month } = cursor()
     const days = new Date(year, month, 0).getDate()
     return Array.from({ length: days }, (_, index) => {
       const day = index + 1
@@ -69,11 +69,11 @@ export function CalendarPage() {
         holidays: (data.data?.items ?? []).filter((item) => item.date === date),
       }
     }).filter(({ events, holidays }) => events.length || holidays.length)
-  }, [data.data, cursor])
+  })
 
   function canEdit(event: CalendarEvent) {
-    if (!me.data) return false
-    if (event.ownerId == null) return isAdmin
+    if (!loggedIn || !me.data) return false
+    if (event.ownerId == null) return isAdmin()
     return event.ownerId === me.data.id
   }
 
@@ -86,7 +86,7 @@ export function CalendarPage() {
     setEditor({ event })
   }
 
-  const remove = useMutation({
+  const remove = useMutation(() => ({
     mutationFn: (event: CalendarEvent) => (event.ownerId == null ? api.deleteAdminEvent(event.id) : api.deleteMyEvent(event.id)),
     onSuccess: async () => {
       toast.success('已删除')
@@ -96,51 +96,51 @@ export function CalendarPage() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.widgetData })
     },
     onError: (error: Error) => toast.error(error.message),
-  })
+  }))
 
   function shift(delta: number) {
-    if (view === 'year') {
+    if (view() === 'year') {
       setCursor((current) => ({ ...current, year: current.year + delta }))
       return
     }
-    const next = new Date(cursor.year, cursor.month - 1 + delta, 1)
+    const next = new Date(cursor().year, cursor().month - 1 + delta, 1)
     setCursor({ year: next.getFullYear(), month: next.getMonth() + 1 })
   }
 
   return (
-    <div className="interior min-h-svh">
+    <div class="interior min-h-svh">
       <SiteHeader />
-      <main className="workspace-frame interior-main mx-auto">
-        <header className="interior-heading">
-          <div className="flex items-center gap-3">
-            <span className="interior-icon"><CalendarDays aria-hidden /></span>
+      <main class="workspace-frame interior-main mx-auto">
+        <header class="interior-heading">
+          <div class="flex items-center gap-3">
+            <span class="interior-icon"><CalendarDays aria-hidden="true" /></span>
             <h1>日历</h1>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {isAdmin && <Button variant="outline" onClick={() => setFeedsOpen(true)}>节假日订阅</Button>}
+          <div class="flex flex-wrap gap-2">
+            {isAdmin() && <Button variant="outline" onClick={() => setFeedsOpen(true)}>节假日订阅</Button>}
             {loggedIn && (
-              <Button onClick={() => openCreate(cursor.year, cursor.month, cursor.year === today.getFullYear() && cursor.month === today.getMonth() + 1 ? today.getDate() : 1)}>
-                <Plus aria-hidden />新建日程
+              <Button onClick={() => openCreate(cursor().year, cursor().month, cursor().year === today.getFullYear() && cursor().month === today.getMonth() + 1 ? today.getDate() : 1)}>
+                <Plus aria-hidden="true" />新建日程
               </Button>
             )}
           </div>
         </header>
         {data.isError && (
-          <div className="interior-panel mb-4 flex flex-wrap items-center gap-3 p-4" role="alert">
+          <div class="interior-panel mb-4 flex flex-wrap items-center gap-3 p-4" role="alert">
             <p>日历数据暂时无法加载。</p>
             <Button variant="outline" size="sm" onClick={() => void data.refetch()}>重试</Button>
           </div>
         )}
-        <div className={cn('calendar-layout', view === 'year' && 'calendar-layout-year')}>
-          <section className="interior-panel calendar-panel min-w-0 p-3 sm:p-5" aria-labelledby="calendar-period">
-            <div className="mb-4 flex flex-wrap items-center gap-2">
-              <h2 id="calendar-period" className="calendar-period me-1 text-lg font-semibold tracking-tight">
-                {view === 'year' ? `${cursor.year} 年` : `${cursor.year} 年 ${cursor.month} 月`}
+        <div class={cn('calendar-layout', view() === 'year' && 'calendar-layout-year')}>
+          <section class="interior-panel calendar-panel min-w-0 p-3 sm:p-5" aria-labelledby="calendar-period">
+            <div class="mb-4 flex flex-wrap items-center gap-2">
+              <h2 id="calendar-period" class="calendar-period me-1 text-lg font-semibold tracking-tight">
+                {view() === 'year' ? `${cursor().year} 年` : `${cursor().year} 年 ${cursor().month} 月`}
               </h2>
-              <Button variant="outline" size="icon-sm" aria-label={view === 'month' ? '上个月' : '上一年'} onClick={() => shift(-1)}>
+              <Button variant="outline" size="icon-sm" aria-label={view() === 'month' ? '上个月' : '上一年'} onClick={() => shift(-1)}>
                 <ChevronLeft />
               </Button>
-              <Button variant="outline" size="icon-sm" aria-label={view === 'month' ? '下个月' : '下一年'} onClick={() => shift(1)}>
+              <Button variant="outline" size="icon-sm" aria-label={view() === 'month' ? '下个月' : '下一年'} onClick={() => shift(1)}>
                 <ChevronRight />
               </Button>
               <Button
@@ -154,22 +154,22 @@ export function CalendarPage() {
                 今天
               </Button>
               <JumpPicker
-                year={cursor.year}
-                month={cursor.month}
+                year={cursor().year}
+                month={cursor().month}
                 onJump={(year, month) => {
                   setCursor({ year, month })
                   setView('month')
                 }}
               />
-              <div className="ms-auto flex rounded-full bg-muted p-0.5" role="group" aria-label="日历视图">
-                <Button variant={view === 'month' ? 'secondary' : 'ghost'} size="sm" className="rounded-full aria-pressed:bg-card aria-pressed:shadow-sm" aria-pressed={view === 'month'} onClick={() => setView('month')}>月</Button>
-                <Button variant={view === 'year' ? 'secondary' : 'ghost'} size="sm" className="rounded-full aria-pressed:bg-card aria-pressed:shadow-sm" aria-pressed={view === 'year'} onClick={() => setView('year')}>年</Button>
+              <div class="ms-auto flex rounded-full bg-muted p-0.5" role="group" aria-label="日历视图">
+                <Button variant={view() === 'month' ? 'secondary' : 'ghost'} size="sm" class="rounded-full aria-pressed:bg-card aria-pressed:shadow-sm" aria-pressed={(view() === 'month') ? 'true' : 'false'} onClick={() => setView('month')}>月</Button>
+                <Button variant={view() === 'year' ? 'secondary' : 'ghost'} size="sm" class="rounded-full aria-pressed:bg-card aria-pressed:shadow-sm" aria-pressed={(view() === 'year') ? 'true' : 'false'} onClick={() => setView('year')}>年</Button>
               </div>
             </div>
-            {view === 'month' ? (
+            {view() === 'month' ? (
               <MonthGrid
-                year={cursor.year}
-                month={cursor.month}
+                year={cursor().year}
+                month={cursor().month}
                 events={data.data?.events ?? []}
                 items={data.data?.items ?? []}
                 today={today}
@@ -181,78 +181,66 @@ export function CalendarPage() {
               />
             ) : (
               <YearGrid
-                year={cursor.year}
+                year={cursor().year}
                 events={data.data?.events ?? []}
                 items={data.data?.items ?? []}
                 onOpen={(month) => {
-                  setCursor({ year: cursor.year, month })
+                  setCursor({ year: cursor().year, month })
                   setView('month')
                 }}
               />
             )}
           </section>
-          {view === 'month' && (
-            <aside className="interior-panel self-start p-4" aria-labelledby="agenda-heading">
-              <h2 id="agenda-heading" className="font-semibold">{cursor.month} 月日程</h2>
-              {data.isLoading ? <Skeleton className="mt-3 h-20" /> : data.isError ? null : agenda.length === 0 ? (
-                <p className="mt-2 text-sm text-muted-foreground">本月没有日程。</p>
+          {view() === 'month' && (
+            <aside class="interior-panel self-start p-4" aria-labelledby="agenda-heading">
+              <h2 id="agenda-heading" class="font-semibold">{cursor().month} 月日程</h2>
+              {data.isLoading ? <Skeleton class="mt-3 h-20" /> : data.isError ? null : agenda().length === 0 ? (
+                <p class="mt-2 text-sm text-muted-foreground">本月没有日程。</p>
               ) : (
-                <ul className="mt-2 divide-y">
-                  {agenda.map(({ day, events, holidays }) => (
-                    <li key={day} className="grid grid-cols-[3rem_minmax(0,1fr)] gap-2 py-3 text-sm">
-                      <span className="font-semibold tabular-nums">{day} 日</span>
-                      <ul className="grid gap-1.5">
-                        {holidays.map((item) => <li key={item.id} className="break-words text-primary">{item.title}</li>)}
-                        {events.map((event) => (
-                          <li key={event.id} className="break-words">
-                            {canEdit(event) ? (
-                              <button type="button" className="text-start hover:text-primary hover:underline" onClick={() => openEdit(event)}>{event.title}</button>
-                            ) : event.title}
+                <ul class="mt-2 divide-y">
+                  <For each={agenda()}>{({ day, events, holidays }) => (
+                    <li class="grid grid-cols-[3rem_minmax(0,1fr)] gap-2 py-3 text-sm">
+                      <span class="font-semibold tabular-nums">{day} 日</span>
+                      <ul class="grid gap-1.5">
+                        <For each={holidays} keyed={(item) => item.id}>{(item) => <li class="break-words text-primary">{item().title}</li>}</For>
+                        <For each={events} keyed={(event) => event.id}>{(event) => (
+                          <li class="break-words">
+                            {canEdit(event()) ? (
+                              <button type="button" class="text-start hover:text-primary hover:underline" onClick={() => openEdit(event())}>{event().title}</button>
+                            ) : event().title}
                           </li>
-                        ))}
+                        )}</For>
                       </ul>
                     </li>
-                  ))}
+                  )}</For>
                 </ul>
               )}
-              {!loggedIn && <Button className="mt-3" variant="outline" size="sm" asChild><Link to="/admin/login" search={{ redirect: '/calendar' }}>登录后添加日程</Link></Button>}
+              {!loggedIn && <ButtonLink class="mt-3" variant="outline" size="sm" href="/admin/login?redirect=%2Fcalendar">登录后添加日程</ButtonLink>}
             </aside>
           )}
         </div>
       </main>
-      {editor && (
+      <Show when={editor()} keyed>{(currentEditor) => (
         <EventEditorDialog
-          key={`${editor.event?.id ?? 'new'}-${editor.date ?? ''}`}
           open
-          event={editor.event}
-          initialDate={editor.date}
-          isAdmin={isAdmin}
+          event={currentEditor.event}
+          initialDate={currentEditor.date}
+          isAdmin={isAdmin()}
           onOpenChange={(open) => !open && setEditor(null)}
         />
-      )}
-      <FeedsDialog open={feedsOpen} onOpenChange={setFeedsOpen} />
+        )}</Show>
+      <FeedsDialog open={feedsOpen()} onOpenChange={setFeedsOpen} />
       <ConfirmDelete
-        open={pendingDelete != null}
-        title={`删除日程「${pendingDelete?.title ?? ''}」？`}
+        open={pendingDelete() != null}
+        title={`删除日程「${pendingDelete()?.title ?? ''}」？`}
         description="日程和首页倒计时会一起消失，不能恢复。"
         onOpenChange={(open) => !open && setPendingDelete(null)}
-        onConfirm={() => pendingDelete && remove.mutate(pendingDelete)}
+        onConfirm={() => { const record = pendingDelete(); if (record) void remove.mutate(record) }}
       />
     </div>
   )
 }
-function MonthGrid({
-  year,
-  month,
-  events,
-  items,
-  today,
-  canCreate,
-  canEdit,
-  onCreate,
-  onEdit,
-  onDelete,
-}: {
+function MonthGrid(props: {
   year: number
   month: number
   events: CalendarEvent[]
@@ -264,56 +252,43 @@ function MonthGrid({
   onEdit: (event: CalendarEvent) => void
   onDelete: (event: CalendarEvent) => void
 }) {
-  const first = new Date(year, month - 1, 1)
-  const days = new Date(year, month, 0).getDate()
-  const lead = (first.getDay() + 6) % 7
-  const cellCount = Math.ceil((lead + days) / 7) * 7
-  const cells = Array.from({ length: cellCount }, (_, index) => {
-    const day = index - lead + 1
-    return day > 0 && day <= days ? day : null
-  })
+  const first = createMemo(() => (new Date(props.year, props.month - 1, 1)))
+  const days = createMemo(() => (new Date(props.year, props.month, 0).getDate()))
+  const lead = createMemo(() => ((first().getDay() + 6) % 7))
+  const cellCount = createMemo(() => (Math.ceil((lead() + days()) / 7) * 7))
+  const cells = createMemo(() => (Array.from({ length: cellCount() }, (_, index) => {
+    const day = index - lead() + 1
+    return day > 0 && day <= days() ? day : null
+  })))
   return (
     <div>
-      <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground">
-        {['一', '二', '三', '四', '五', '六', '日'].map((label) => (
-          <div key={label}>{label}</div>
-        ))}
+      <div class="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground">
+        <For each={['一', '二', '三', '四', '五', '六', '日']} keyed={(label) => label}>{(label) => (
+          <div>{label()}</div>
+        )}</For>
       </div>
-      <div className="mt-1 grid grid-cols-7 gap-1">
-        {cells.map((day, index) => (
+      <div class="mt-1 grid grid-cols-7 gap-1">
+        <For each={cells()}>{(day) => (
           <DayCell
-            key={index}
             day={day}
-            year={year}
-            month={month}
-            events={events}
-            items={items}
-            today={today}
-            canCreate={canCreate}
-            canEdit={canEdit}
-            onCreate={onCreate}
-            onEdit={onEdit}
-            onDelete={onDelete}
+            year={props.year}
+            month={props.month}
+            events={props.events}
+            items={props.items}
+            today={props.today}
+            canCreate={props.canCreate}
+            canEdit={props.canEdit}
+            onCreate={props.onCreate}
+            onEdit={props.onEdit}
+            onDelete={props.onDelete}
           />
-        ))}
+        )}</For>
       </div>
     </div>
   )
 }
 
-function DayCell({
-  day,
-  year,
-  month,
-  events,
-  items,
-  today,
-  canCreate,
-  canEdit,
-  onCreate,
-  onEdit,
-  onDelete,
-}: {
+function DayCell(props: {
   day: number | null
   year: number
   month: number
@@ -326,122 +301,120 @@ function DayCell({
   onEdit: (event: CalendarEvent) => void
   onDelete: (event: CalendarEvent) => void
 }) {
-  if (!day) return <div className="calendar-day calendar-empty" />
-  const lunar = lunarOf(year, month, day)
-  const date = iso(year, month, day)
-  const isToday = today.getFullYear() === year && today.getMonth() + 1 === month && today.getDate() === day
-  const marks = items.filter((item) => item.date === date)
-  const off = marks.some((item) => item.isOff === true)
-  const work = marks.some((item) => item.isOff === false)
-  const mine = events.filter((event) => occurs(event, year, month, day))
+  return (
+    <Show when={props.day} fallback={<div class="calendar-day calendar-empty" />} keyed>
+      {(day) => <CalendarDay {...props} day={day} />}
+    </Show>
+  )
+}
+
+function CalendarDay(props: Parameters<typeof DayCell>[0] & { day: number }) {
+  const lunar = createMemo(() => (lunarOf(props.year, props.month, props.day)))
+  const date = createMemo(() => (iso(props.year, props.month, props.day)))
+  const isToday = createMemo(() => (props.today.getFullYear() === props.year && props.today.getMonth() + 1 === props.month && props.today.getDate() === props.day))
+  const marks = createMemo(() => (props.items.filter((item) => item.date === date())))
+  const off = createMemo(() => (marks().some((item) => item.isOff === true)))
+  const work = createMemo(() => (marks().some((item) => item.isOff === false)))
+  const mine = createMemo(() => (props.events.filter((event) => occurs(event, props.year, props.month, props.day))))
   return (
     <div
-      className={cn('calendar-day min-w-0', isToday && 'calendar-today', canCreate && 'cursor-pointer hover:border-primary/40')}
+      class={cn('calendar-day min-w-0', isToday() && 'calendar-today', props.canCreate && 'cursor-pointer hover:border-primary/40')}
       onClick={(click) => {
-        if (!canCreate) return
-        // Radix ContextMenu 通过 Portal 渲染，React 事件仍会沿组件树冒泡到这里。
-        // 只接受日期格子自身的点击，避免“编辑/删除”之后又触发新建。
+        if (!props.canCreate) return
         if (!click.currentTarget.contains(click.target as Node)) return
-        onCreate(year, month, day)
+        props.onCreate(props.year, props.month, props.day)
       }}
     >
       <button
         type="button"
-        className="block w-full text-left disabled:cursor-default"
-        disabled={!canCreate}
-        aria-label={`在 ${date} 新建日程`}
+        class="block w-full text-left disabled:cursor-default"
+        disabled={!props.canCreate}
+        aria-label={`在 ${date()} 新建日程`}
         onClick={(event) => {
           event.stopPropagation()
-          onCreate(year, month, day)
+          props.onCreate(props.year, props.month, props.day)
         }}
       >
-        <span className="flex items-start justify-between gap-1">
-          <span className="calendar-date-number text-sm font-medium" aria-current={isToday ? 'date' : undefined}>{day}</span>
-          {off && <span className="rounded bg-primary px-1 text-[10px] text-primary-foreground">休</span>}
-          {work && !off && <span className="rounded bg-destructive px-1 text-[10px] text-white">班</span>}
+        <span class="flex items-start justify-between gap-1">
+          <span class="calendar-date-number text-sm font-medium" aria-current={isToday() ? 'date' : undefined}>{props.day}</span>
+          {off() && <span class="rounded bg-primary px-1 text-[10px] text-primary-foreground">休</span>}
+          {work() && !off() && <span class="rounded bg-destructive px-1 text-[10px] text-white">班</span>}
         </span>
-        <span className="block truncate text-[10px] text-muted-foreground">{lunar.getDayInChinese()}</span>
+        <span class="block truncate text-[10px] text-muted-foreground">{lunar().getDayInChinese()}</span>
       </button>
-      <div className="mt-1 space-y-0.5">
-        {marks.slice(0, 1).map((item) => (
-          <p key={item.id} className="truncate rounded bg-primary/10 px-1 text-[10px] text-primary">
-            {item.title}
+      <div class="mt-1 space-y-0.5">
+        <For each={marks().slice(0, 1)} keyed={(item) => item.id}>{(item) => (
+          <p class="truncate rounded bg-primary/10 px-1 text-[10px] text-primary">
+            {item().title}
           </p>
-        ))}
-        {mine.slice(0, 2).map((event) => {
-          const editable = canEdit(event)
-          const label = `${event.kind === 'birthday' ? '生日 · ' : event.kind === 'todo' ? '待办 · ' : ''}${event.title}`
-          return (
-            <ContextMenu key={event.id}>
-              <ContextMenuTrigger asChild>
-                {editable ? (
-                  <button
-                    type="button"
-                    className="block max-w-full truncate rounded bg-muted px-1 text-left text-[10px]"
+        )}</For>
+        <For each={mine().slice(0, 2)} keyed={(event) => event.id}>
+          {(event) => {
+            const label = createMemo(() => {
+              const current = event()
+              const prefix = current.kind === 'birthday' ? '生日 · ' : current.kind === 'todo' ? '待办 · ' : ''
+              return prefix + current.title
+            })
+            return (
+              <Show when={props.canEdit(event())} fallback={
+                <span class="block max-w-full truncate rounded bg-muted px-1 text-[10px]">{label()}</span>
+              }>
+                <ContextMenu>
+                  <ContextMenuTrigger
+                    render={(attributes) => <button type="button" {...attributes} />}
+                    class="block max-w-full truncate rounded bg-muted px-1 text-left text-[10px]"
                     onClick={(click) => {
                       click.stopPropagation()
-                      onEdit(event)
+                      props.onEdit(event())
                     }}
                   >
-                    {label}
-                  </button>
-                ) : (
-                  <span className="block max-w-full truncate rounded bg-muted px-1 text-[10px]">{label}</span>
-                )}
-              </ContextMenuTrigger>
-              {editable && (
-                <ContextMenuContent onClick={(click) => click.stopPropagation()}>
-                  <ContextMenuItem onSelect={() => onEdit(event)}>
-                    编辑
-                  </ContextMenuItem>
-                  <ContextMenuItem onSelect={() => onDelete(event)}>删除</ContextMenuItem>
-                </ContextMenuContent>
-              )}
-            </ContextMenu>
-          )
-        })}
+                    {label()}
+                  </ContextMenuTrigger>
+                  <ContextMenuContent onClick={(click) => click.stopPropagation()}>
+                    <ContextMenuItem value="edit" onSelect={() => props.onEdit(event())}>编辑</ContextMenuItem>
+                    <ContextMenuItem value="delete" onSelect={() => props.onDelete(event())}>删除</ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
+              </Show>
+            )
+          }}
+        </For>
       </div>
     </div>
   )
 }
 
-function YearGrid({
-  year,
-  events,
-  items,
-  onOpen,
-}: {
+function YearGrid(props: {
   year: number
   events: CalendarEvent[]
   items: FeedItem[]
   onOpen: (month: number) => void
 }) {
   return (
-    <div className="calendar-year-grid grid gap-2.5 sm:gap-3">
+    <div class="calendar-year-grid grid gap-2.5 sm:gap-3">
       {Array.from({ length: 12 }, (_, index) => {
         const month = index + 1
-        const days = new Date(year, month, 0).getDate()
-        const lead = (new Date(year, month - 1, 1).getDay() + 6) % 7
+        const days = new Date(props.year, month, 0).getDate()
+        const lead = (new Date(props.year, month - 1, 1).getDay() + 6) % 7
         const count =
-          events.filter((event) => {
-            for (let day = 1; day <= days; day++) if (occurs(event, year, month, day)) return true
+          props.events.filter((event) => {
+            for (let day = 1; day <= days; day++) if (occurs(event, props.year, month, day)) return true
             return false
-          }).length + items.filter((item) => item.date.startsWith(`${year}-${String(month).padStart(2, '0')}`)).length
+          }).length + props.items.filter((item) => item.date.startsWith(`${props.year}-${String(month).padStart(2, '0')}`)).length
         return (
           <button
-            key={month}
             type="button"
-            onClick={() => onOpen(month)}
-            className="min-w-0 rounded-xl border bg-card p-2.5 text-start hover:border-primary/40 sm:p-3"
+            onClick={() => props.onOpen(month)}
+            class="min-w-0 rounded-xl border bg-card p-2.5 text-start hover:border-primary/40 sm:p-3"
           >
-            <div className="flex items-center justify-between">
-              <span className="font-medium">{month} 月</span>
-              <span className="text-xs text-muted-foreground">{count} 项</span>
+            <div class="flex items-center justify-between">
+              <span class="font-medium">{month} 月</span>
+              <span class="text-xs text-muted-foreground">{count} 项</span>
             </div>
-            <div className="mt-2 grid grid-cols-7 gap-0.5 text-center text-[10px] tabular-nums text-muted-foreground">
-              {Array.from({ length: lead }, (_, index) => <span key={`blank-${index}`} aria-hidden />)}
+            <div class="mt-2 grid grid-cols-7 gap-0.5 text-center text-[10px] tabular-nums text-muted-foreground">
+              {Array.from({ length: lead }, () => <span aria-hidden="true" />)}
               {Array.from({ length: days }, (_, day) => (
-                <span key={day} className={count > 0 && occursAny(events, items, year, month, day + 1) ? 'text-primary' : ''}>
+                <span class={count > 0 && occursAny(props.events, props.items, props.year, month, day + 1) ? 'text-primary' : ''}>
                   {day + 1}
                 </span>
               ))}
@@ -458,29 +431,29 @@ function occursAny(events: CalendarEvent[], items: FeedItem[], year: number, mon
   return events.some((event) => occurs(event, year, month, day)) || items.some((item) => item.date === date)
 }
 
-function JumpPicker({ year, month, onJump }: { year: number; month: number; onJump: (year: number, month: number) => void }) {
-  const years = Array.from({ length: 7 }, (_, index) => year - 3 + index)
+function JumpPicker(props: { year: number; month: number; onJump: (year: number, month: number) => void }) {
+  const years = createMemo(() => (Array.from({ length: 7 }, (_, index) => props.year - 3 + index)))
   return (
-    <div className="flex gap-1">
-      <Select value={String(year)} onValueChange={(value) => onJump(Number(value), month)}>
-        <SelectTrigger className="h-8 w-24" aria-label="年份">
+    <div class="flex gap-1">
+      <Select value={String(props.year)} onValueChange={(value) => props.onJump(Number(value), props.month)}>
+        <SelectTrigger class="h-8 w-24" aria-label="年份">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {years.map((item) => (
-            <SelectItem key={item} value={String(item)}>
-              {item}
+          <For each={years()} keyed={(item) => item}>{(item) => (
+            <SelectItem value={String(item())}>
+              {item()}
             </SelectItem>
-          ))}
+          )}</For>
         </SelectContent>
       </Select>
-      <Select value={String(month)} onValueChange={(value) => onJump(year, Number(value))}>
-        <SelectTrigger className="h-8 w-20" aria-label="月份">
+      <Select value={String(props.month)} onValueChange={(value) => props.onJump(props.year, Number(value))}>
+        <SelectTrigger class="h-8 w-20" aria-label="月份">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {Array.from({ length: 12 }, (_, index) => (
-            <SelectItem key={index + 1} value={String(index + 1)}>
+            <SelectItem value={String(index + 1)}>
               {index + 1} 月
             </SelectItem>
           ))}

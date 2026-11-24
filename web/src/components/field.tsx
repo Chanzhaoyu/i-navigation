@@ -1,28 +1,22 @@
-import type { ReactNode } from 'react'
+import type { JSX } from '@solidjs/web'
 
 import { Label } from '@/components/ui/label'
 
-export function Field({
-  label,
-  htmlFor,
-  hint,
-  error,
-  children,
-}: {
+export function Field(props: {
   label: string
-  htmlFor: string
+  for: string
   hint?: string
   error?: string
-  children: ReactNode
+  children: JSX.Element
 }) {
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
-      {error ? (
-        <p id={`${htmlFor}-message`} className="text-xs text-destructive">{error}</p>
-      ) : hint ? (
-        <p id={`${htmlFor}-message`} className="text-xs text-muted-foreground">{hint}</p>
+    <div class="grid gap-1.5">
+      <Label for={props.for}>{props.label}</Label>
+      {props.children}
+      {props.error ? (
+        <p id={`${props.for}-message`} class="text-xs text-destructive">{props.error}</p>
+      ) : props.hint ? (
+        <p id={`${props.for}-message`} class="text-xs text-muted-foreground">{props.hint}</p>
       ) : null}
     </div>
   )

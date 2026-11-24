@@ -1,6 +1,7 @@
-import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
-import { toast } from 'sonner'
+import { createSignal, untrack, createMemo } from 'solid-js'
+import { useMutation } from '@tanstack/solid-query'
+
+import { toast } from '@/components/ui/toast'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -46,14 +47,7 @@ type Draft = {
   reminderMinutes: number[]
 }
 
-export function EventEditorDialog({
-  open,
-  event,
-  isAdmin,
-  initialDate,
-  publicOnly = false,
-  onOpenChange,
-}: {
+export function EventEditorDialog(props: {
   open: boolean
   event: CalendarEvent | null
   isAdmin: boolean
@@ -61,34 +55,34 @@ export function EventEditorDialog({
   publicOnly?: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const [draft, setDraft] = useState<Draft>(() => (event ? draftFromEvent(event) : emptyDraft(initialDate)))
+  const [draft, setDraft] = createSignal<Draft>(untrack(() => (props.event ? draftFromEvent(props.event) : emptyDraft(props.initialDate))))
 
-  const save = useMutation({
+  const save = useMutation(() => ({
     mutationFn: async () => {
-      const yearly = draft.kind === 'birthday' || draft.calendar === 'lunar' || draft.repeatYearly
+      const yearly = draft().kind === 'birthday' || draft().calendar === 'lunar' || draft().repeatYearly
       const input = {
-        title: draft.title,
-        notes: draft.notes,
-        kind: draft.kind,
-        allDay: draft.allDay,
-        startTime: draft.startTime,
-        endTime: draft.endTime,
-        calendar: yearly ? draft.calendar : 'gregorian',
+        title: draft().title,
+        notes: draft().notes,
+        kind: draft().kind,
+        allDay: draft().allDay,
+        startTime: draft().startTime,
+        endTime: draft().endTime,
+        calendar: yearly ? draft().calendar : 'gregorian',
         repeatYearly: yearly,
-        countdown: draft.kind === 'todo' && !yearly && draft.countdown,
-        reminderMinutes: draft.reminderMinutes,
-        eventDate: yearly ? '' : draft.date,
-        month: yearly ? draft.month : Number(draft.date.slice(5, 7)),
-        day: yearly ? draft.day : Number(draft.date.slice(8, 10)),
+        countdown: draft().kind === 'todo' && !yearly && draft().countdown,
+        reminderMinutes: draft().reminderMinutes,
+        eventDate: yearly ? '' : draft().date,
+        month: yearly ? draft().month : Number(draft().date.slice(5, 7)),
+        day: yearly ? draft().day : Number(draft().date.slice(8, 10)),
       }
-      if (event) {
-        return event.ownerId == null ? api.updateAdminEvent(event.id, input) : api.updateMyEvent(event.id, input)
+      if (props.event) {
+        return props.event.ownerId == null ? api.updateAdminEvent(props.event.id, input) : api.updateMyEvent(props.event.id, input)
       }
-      return (isAdmin && (publicOnly || draft.isPublic)) ? api.createAdminEvent(input) : api.createMyEvent(input)
+      return (props.isAdmin && ((props.publicOnly ?? false) || draft().isPublic)) ? api.createAdminEvent(input) : api.createMyEvent(input)
     },
     onSuccess: async () => {
       toast.success('已保存')
-      onOpenChange(false)
+      props.onOpenChange(false)
       await queryClient.invalidateQueries({ queryKey: queryKeys.calendarAll })
       await queryClient.invalidateQueries({ queryKey: queryKeys.meEvents })
       await queryClient.invalidateQueries({ queryKey: queryKeys.adminEvents })
@@ -96,34 +90,34 @@ export function EventEditorDialog({
       await queryClient.invalidateQueries({ queryKey: queryKeys.widgetData })
     },
     onError: (error: Error) => toast.error(error.message),
-  })
+  }))
 
-  const yearly = draft.kind === 'birthday' || draft.calendar === 'lunar' || draft.repeatYearly
-  const maxDay = repeatDayLimit(draft.month, draft.calendar)
+  const yearly = createMemo(() => (draft().kind === 'birthday' || draft().calendar === 'lunar' || draft().repeatYearly))
+  const maxDay = createMemo(() => (repeatDayLimit(draft().month, draft().calendar)))
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{event ? '编辑日程' : publicOnly ? '新建公开日程' : '新建日程'}</DialogTitle>
+          <DialogTitle>{props.event ? '编辑日程' : (props.publicOnly ?? false) ? '新建公开日程' : '新建日程'}</DialogTitle>
         </DialogHeader>
         <form
-          className="grid gap-3"
+          class="grid gap-3"
           onSubmit={(submit) => {
             submit.preventDefault()
             save.mutate()
           }}
         >
           <Input
-            value={draft.title}
-            onChange={(change) => setDraft({ ...draft, title: change.target.value })}
+            value={draft().title}
+            onValueChange={(inputValue) => setDraft({ ...draft(), title: inputValue })}
             placeholder="标题"
             aria-label="标题"
           />
-          <div className="grid grid-cols-2 gap-2">
+          <div class="grid grid-cols-2 gap-2">
             <Select
-              value={draft.kind}
+              value={draft().kind}
               onValueChange={(kind) =>
-                setDraft({ ...draft, kind: kind as Kind, repeatYearly: kind === 'event' && draft.repeatYearly, countdown: kind === 'todo' ? draft.countdown : false })
+                setDraft({ ...draft(), kind: kind as Kind, repeatYearly: kind === 'event' && draft().repeatYearly, countdown: kind === 'todo' ? draft().countdown : false })
               }
             >
               <SelectTrigger aria-label="类型">
@@ -136,13 +130,13 @@ export function EventEditorDialog({
               </SelectContent>
             </Select>
             <Select
-              value={draft.calendar}
+              value={draft().calendar}
               onValueChange={(calendar) => {
                 const next = calendar as CalendarKind
                 setDraft({
-                  ...draft,
+                  ...draft(),
                   calendar: next,
-                  day: Math.min(draft.day, repeatDayLimit(draft.month, next)),
+                  day: Math.min(draft().day, repeatDayLimit(draft().month, next)),
                 })
               }}
             >
@@ -155,77 +149,76 @@ export function EventEditorDialog({
               </SelectContent>
             </Select>
           </div>
-          {draft.kind === 'event' && draft.calendar === 'gregorian' && (
-            <label className="flex items-center justify-between gap-3 text-sm">
+          {draft().kind === 'event' && draft().calendar === 'gregorian' && (
+            <label class="flex items-center justify-between gap-3 text-sm">
               每年重复
-              <Switch checked={draft.repeatYearly} onCheckedChange={(repeatYearly) => setDraft({ ...draft, repeatYearly })} />
+              <Switch checked={draft().repeatYearly} onCheckedChange={(repeatYearly) => setDraft({ ...draft(), repeatYearly })} />
             </label>
           )}
-          {yearly ? (
-            <div className="grid grid-cols-2 gap-2">
+          {yearly() ? (
+            <div class="grid grid-cols-2 gap-2">
               <Input
                 type="number"
                 min={1}
                 max={12}
-                value={draft.month}
+                value={String(draft().month)}
                 aria-label="月"
-                onChange={(change) => {
-                  const month = Number(change.target.value)
-                  setDraft({ ...draft, month, day: Math.min(draft.day, repeatDayLimit(month, draft.calendar)) })
+                onValueChange={(inputValue) => {
+                  const month = Number(inputValue)
+                  setDraft({ ...draft(), month, day: Math.min(draft().day, repeatDayLimit(month, draft().calendar)) })
                 }}
               />
               <Input
                 type="number"
                 min={1}
-                max={maxDay}
-                value={draft.day}
+                max={maxDay()}
+                value={String(draft().day)}
                 aria-label="日"
-                onChange={(change) => setDraft({ ...draft, day: Number(change.target.value) })}
+                onValueChange={(inputValue) => setDraft({ ...draft(), day: Number(inputValue) })}
               />
             </div>
           ) : (
             <Input
               type="date"
-              value={draft.date}
+              value={draft().date}
               aria-label="日期"
-              onChange={(change) => setDraft({ ...draft, date: change.target.value })}
+              onValueChange={(inputValue) => setDraft({ ...draft(), date: inputValue })}
             />
           )}
-          {draft.kind === 'todo' && !yearly && (
-            <div className="space-y-2 rounded-xl border bg-muted/25 p-3">
-              <label className="flex items-center justify-between gap-3 text-sm">
+          {draft().kind === 'todo' && !yearly() && (
+            <div class="space-y-2 rounded-xl border bg-muted/25 p-3">
+              <label class="flex items-center justify-between gap-3 text-sm">
                 <span>
-                  <span className="block font-medium">在首页倒计时</span>
-                  <span className="block text-xs text-muted-foreground">进入提醒时间后显示，过期自动消失</span>
+                  <span class="block font-medium">在首页倒计时</span>
+                  <span class="block text-xs text-muted-foreground">进入提醒时间后显示，过期自动消失</span>
                 </span>
                 <Switch
-                  checked={draft.countdown}
-                  onCheckedChange={(countdown) => setDraft({ ...draft, countdown })}
+                  checked={draft().countdown}
+                  onCheckedChange={(countdown) => setDraft({ ...draft(), countdown })}
                   aria-label="在首页倒计时"
                 />
               </label>
-              {draft.countdown && (
-                <div className="grid gap-1.5 text-xs text-muted-foreground">
+              {draft().countdown && (
+                <div class="grid gap-1.5 text-xs text-muted-foreground">
                   <span>提醒档位（可多选）</span>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div class="flex flex-wrap gap-1.5">
                     {reminderOptions.map(([minutes, label]) => {
-                      const active = draft.reminderMinutes.includes(minutes)
+                      const active = draft().reminderMinutes.includes(minutes)
                       return (
                         <button
-                          key={minutes}
                           type="button"
-                          aria-pressed={active}
-                          className={
+                          aria-pressed={(active) ? 'true' : 'false'}
+                          class={
                             active
                               ? 'rounded-full border border-primary bg-primary px-2.5 py-1 text-primary-foreground'
                               : 'rounded-full border bg-background px-2.5 py-1 hover:border-primary/40'
                           }
                           onClick={() =>
                             setDraft({
-                              ...draft,
+                              ...draft(),
                               reminderMinutes: active
-                                ? draft.reminderMinutes.filter((value) => value !== minutes)
-                                : [...draft.reminderMinutes, minutes].sort((a, b) => b - a),
+                                ? draft().reminderMinutes.filter((value) => value !== minutes)
+                                : [...draft().reminderMinutes, minutes].sort((a, b) => b - a),
                             })
                           }
                         >
@@ -234,23 +227,23 @@ export function EventEditorDialog({
                       )
                     })}
                   </div>
-                  <span className="text-[11px]">从最早一档开始显示，进入更近的档位时会强化提醒。</span>
+                  <span class="text-[11px]">从最早一档开始显示，进入更近的档位时会强化提醒。</span>
                 </div>
               )}
             </div>
           )}
-          {isAdmin && !event && !publicOnly && (
-            <label className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
+          {props.isAdmin && !props.event && !(props.publicOnly ?? false) && (
+            <label class="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
               公开给所有人
               <Switch
-                checked={draft.isPublic}
-                onCheckedChange={(isPublic) => setDraft({ ...draft, isPublic })}
+                checked={draft().isPublic}
+                onCheckedChange={(isPublic) => setDraft({ ...draft(), isPublic })}
                 aria-label="公开给所有人"
               />
             </label>
           )}
           <DialogFooter>
-            <Button type="submit" disabled={save.isPending || !draft.title.trim()}>
+            <Button type="submit" disabled={save.isPending || !draft().title.trim()}>
               保存
             </Button>
           </DialogFooter>

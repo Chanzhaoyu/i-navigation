@@ -1,101 +1,94 @@
-import { useState } from 'react'
-import { Check } from 'lucide-react'
+import { createSignal, untrack, createMemo, For } from 'solid-js'
+import { Check } from '@lucide/solid'
 
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Slider } from '@/components/ui/slider'
 import { accentForeground, accentSwatches } from '@/lib/appearance'
 
-export function ColorPicker({
-  value,
-  onChange,
-}: {
+export function ColorPicker(props: {
   value: string
   onChange: (hex: string) => void
 }) {
-  const current = /^#[0-9a-fA-F]{6}$/.test(value) ? value : '#2563eb'
-  const [h, s, v] = hexToHsv(current)
-  const [draft, setDraft] = useState(current)
+  const current = createMemo(() => (/^#[0-9a-fA-F]{6}$/.test(props.value) ? props.value : '#2563eb'))
+  const hsv = createMemo(() => hexToHsv(current()))
+  const [draft, setDraft] = createSignal(untrack(() => current()))
 
   function commit(next: string) {
     setDraft(next)
-    onChange(next)
+    props.onChange(next)
   }
 
   return (
-    <Popover onOpenChange={(next) => next && setDraft(current)}>
-      <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="gap-2">
-          <span className="size-3.5 rounded-full border" style={{ background: current }} />
+    <Popover onOpenChange={(next) => next && setDraft(current())}>
+      <PopoverTrigger type="button" data-variant="outline" data-size="sm" class="ui-button gap-2">
+          <span class="size-3.5 rounded-full border" style={{ background: current() }} />
           自定义
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-64 space-y-3" align="start">
+        </PopoverTrigger>
+      <PopoverContent class="w-64 space-y-3" align="start">
         <div>
-          <p className="mb-1.5 text-xs font-medium text-muted-foreground">色板</p>
-          <div className="grid grid-cols-8 gap-1.5">
-            {accentSwatches.map((color) => (
+          <p class="mb-1.5 text-xs font-medium text-muted-foreground">色板</p>
+          <div class="grid grid-cols-8 gap-1.5">
+            <For each={accentSwatches} keyed={(color) => color}>{(color) => (
               <button
-                key={color}
                 type="button"
-                aria-label={`选择 ${color}`}
-                aria-pressed={current === color}
-                className="grid size-6 place-items-center rounded-full border border-black/10"
-                style={{ background: color }}
-                onClick={() => commit(color)}
+                aria-label={`选择 ${color()}`}
+                aria-pressed={(current() === color()) ? 'true' : 'false'}
+                class="grid size-6 place-items-center rounded-full border border-black/10"
+                style={{ background: color() }}
+                onClick={() => commit(color())}
               >
-                {current === color && <Check className="size-3.5" style={{ color: accentForeground(color) }} aria-hidden />}
+                {current() === color() && <Check class="size-3.5" style={{ color: accentForeground(color()) }} aria-hidden="true" />}
               </button>
-            ))}
+            )}</For>
           </div>
         </div>
-        <label className="grid gap-1 text-xs text-muted-foreground">
+        <label class="grid gap-1 text-xs text-muted-foreground">
           系统色板
           <input
             type="color"
-            value={current}
+            value={current()}
             aria-label="打开系统颜色选择器"
-            className="h-9 w-full cursor-pointer rounded-md border bg-background p-1"
-            onChange={(event) => commit(event.target.value)}
+            class="h-9 w-full cursor-pointer rounded-md border bg-background p-1"
+            onInput={(event) => commit(event.target.value)}
           />
         </label>
         <div
-          className="relative h-28 cursor-crosshair rounded-md"
+          class="relative h-28 cursor-crosshair rounded-md"
           style={{
-            background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${h} 100% 50%))`,
+            background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv()[0]} 100% 50%))`,
           }}
           onPointerDown={(event) => {
             const target = event.currentTarget
             target.setPointerCapture(event.pointerId)
-            commit(colorAt(target, event.clientX, event.clientY, h))
+            commit(colorAt(target, event.clientX, event.clientY, hsv()[0]))
           }}
           onPointerMove={(event) => {
             if (event.buttons !== 1) return
-            commit(colorAt(event.currentTarget, event.clientX, event.clientY, h))
+            commit(colorAt(event.currentTarget, event.clientX, event.clientY, hsv()[0]))
           }}
         >
           <span
-            className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow"
-            style={{ left: `${s * 100}%`, top: `${(1 - v) * 100}%` }}
+            class="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow"
+            style={{ left: `${hsv()[1] * 100}%`, top: `${(1 - hsv()[2]) * 100}%` }}
           />
         </div>
         <Slider
           min={0}
           max={360}
-          value={[Math.round(h)]}
-          onValueChange={(next) => commit(hsvToHex(next[0] ?? 0, s, v))}
+          value={[Math.round(hsv()[0])]}
+          onValueChange={(next) => commit(hsvToHex(next[0] ?? 0, hsv()[1], hsv()[2]))}
           aria-label="色相"
         />
         <Input
-          value={draft}
+          value={draft()}
           aria-label="十六进制颜色"
-          onChange={(event) => {
-            const next = event.target.value
+          onValueChange={(inputValue) => {
+            const next = inputValue
             setDraft(next)
-            if (/^#[0-9a-fA-F]{6}$/.test(next)) onChange(next)
+            if (/^#[0-9a-fA-F]{6}$/.test(next)) props.onChange(next)
           }}
-          onBlur={() => setDraft(current)}
+          onBlur={() => setDraft(current())}
         />
       </PopoverContent>
     </Popover>
