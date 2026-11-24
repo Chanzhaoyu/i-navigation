@@ -1,5 +1,5 @@
-import { createSignal, createMemo, dynamicComponent, Match, Switch } from 'solid-js'
-import { Braces, ChartNoAxesColumn, Monitor, PanelsTopLeft, Server, Smartphone } from '@lucide/solid'
+import { Braces, ChartNoAxesColumn, Monitor, PanelsTopLeft, Server, Smartphone } from 'lucide-react'
+import { createElement, useState } from 'react'
 
 import { lucideIcon } from '@/components/lucide-catalog'
 import { letterTone } from '@/lib/format'
@@ -44,81 +44,66 @@ type AppIconProps = {
   icon?: string
   url?: string
   linkFallback?: boolean
-  class?: string
+  className?: string
 }
 
-export function AppIcon(props: AppIconProps) {
-  const parsed = createMemo(() => parseIcon(props.icon ?? ''))
-  const [failedSrc, setFailedSrc] = createSignal('')
-  const box = createMemo(() =>
-    cn(
-      'grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-secondary text-lg leading-none',
-      props.class,
-    ),
+export function AppIcon({ name = '', icon = '', url, className, linkFallback }: AppIconProps) {
+  const parsed = parseIcon(icon)
+  const [failedSrc, setFailedSrc] = useState('')
+  const box = cn(
+    'grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-secondary text-lg leading-none',
+    className,
   )
 
-  const Icon = dynamicComponent(() => {
-    const icon = parsed()
-    return icon.kind === 'lucide' ? lucideIcon(icon.name) : undefined
-  })
-  const emoji = createMemo(() => {
-    const icon = parsed()
-    return icon.kind === 'emoji' ? icon.text : ''
-  })
-  const src = createMemo(() => {
-    const icon = parsed()
-    if (icon.kind === 'image') return icon.src
-    if (icon.kind === 'favicon' || icon.kind === 'empty') return props.url ? faviconSrc(props.url) : ''
-    return ''
-  })
-  const symbol = createMemo(() => props.linkFallback && linkSymbols.find(({ match }) => match.test(props.name ?? '')))
-  const Symbol = dynamicComponent(() => {
-    const entry = symbol()
-    return entry ? entry.icon : undefined
-  })
+  if (parsed.kind === 'lucide') {
+    const Icon = lucideIcon(parsed.name)
+    if (!Icon) {
+      return (
+        <span className={cn(box, 'text-sm font-semibold', letterTone(name || '?'))}>
+          <Letter name={name} />
+        </span>
+      )
+    }
+    return (
+      <span className={box}>
+        {createElement(Icon, { className: 'size-[58%]' })}
+      </span>
+    )
+  }
+
+  if (parsed.kind === 'emoji') {
+    return <span className={box}>{parsed.text}</span>
+  }
+
+  const src =
+    parsed.kind === 'image' ? parsed.src : parsed.kind === 'favicon' || (parsed.kind === 'empty' && url) ? (url ? faviconSrc(url) : '') : ''
+
+  if (!src || failedSrc === src) {
+    const symbol = linkFallback && linkSymbols.find(({ match }) => match.test(name))
+    if (symbol) {
+      const Icon = symbol.icon
+      return <span aria-hidden="true" className={cn(box, 'link-symbol bg-[color-mix(in_srgb,var(--symbol-ink)_14%,var(--card))]', symbol.tone)}><Icon /></span>
+    }
+    return (
+      <span className={cn(box, 'text-sm font-semibold', letterTone(name || '?'))}>
+        <Letter name={name} />
+      </span>
+    )
+  }
 
   return (
-    <Switch>
-      <Match when={parsed().kind === 'lucide' && lucideIcon((parsed() as { name: string }).name)}>
-        <span class={box()}>
-          <Icon class="size-[58%]" />
-        </span>
-      </Match>
-      <Match when={emoji()}>
-        <span class={box()}>{emoji()}</span>
-      </Match>
-      <Match when={src() && failedSrc() !== src()}>
-        <img
-          src={src()}
-          alt=""
-          referrerpolicy="no-referrer"
-          class={cn(box(), 'object-contain p-1.5')}
-          onError={() => setFailedSrc(src())}
-        />
-      </Match>
-      <Match when={symbol()}>
-        <span
-          aria-hidden="true"
-          class={cn(
-            box(),
-            'link-symbol bg-[color-mix(in_srgb,var(--symbol-ink)_14%,var(--card))]',
-            (symbol() || undefined)?.tone,
-          )}
-        >
-          <Symbol />
-        </span>
-      </Match>
-      <Match when={true}>
-        <span class={cn(box(), 'text-sm font-semibold', letterTone(props.name || '?'))}>
-          <Letter name={props.name ?? ''} />
-        </span>
-      </Match>
-    </Switch>
+    <img
+      src={src}
+      alt=""
+      referrerPolicy="no-referrer"
+      className={cn(box, 'object-contain p-1.5')}
+      onError={() => setFailedSrc(src)}
+    />
   )
 }
 
-function Letter(props: { name: string }) {
-  return <>{(props.name || '?').slice(0, 1).toUpperCase()}</>
+function Letter({ name }: { name: string }) {
+  return <>{(name || '?').slice(0, 1).toUpperCase()}</>
 }
 
 const linkSymbols = [

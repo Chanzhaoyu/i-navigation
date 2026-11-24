@@ -1,18 +1,25 @@
-import { SortableHandle, SortableItem, SortableList } from '@/components/sortable'
-import { createSignal, untrack, createMemo, For } from 'solid-js'
-import { useMutation } from '@tanstack/solid-query'
-import { useSearchParams } from '@solidjs/router'
-import { ChevronDown, GripVertical, Pencil, Plus, Trash2 } from '@lucide/solid'
-
-import { createForm } from '@/lib/form'
-import { toast } from '@/components/ui/toast'
+import {
+  DndContext,
+  closestCenter,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { ChevronDown, GripVertical, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
+import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { Field } from '@/components/field'
 import { LinkLabel } from '@/components/link-label'
 import { LinkParamsEditor, type ParamDraft } from '@/components/link-params-editor'
 import { AppIcon } from '@/components/site-icon'
-import { IconPicker } from '@/components/icon-picker'
+import { IconPicker, keepIconPickerOpen } from '@/components/icon-picker'
+import { reorderById, useSortableSensors } from '@/components/sortable'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,35 +40,39 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
 import { hostnameOf, linkAddressError } from '@/lib/format'
-import { useAppQuery, invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
+import { invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
 import { cn } from '@/lib/utils'
 import type { Category, LinkRecord } from '@/lib/types'
 
 const schema = z.object({
   categoryId: z.string().min(1, '请选择分类'),
   name: z.string().trim().min(1, '请填写名称').max(128, '名称最多 128 个字'),
-  url: z
-    .string()
-    .trim()
-    .superRefine((value, ctx) => {
-      const message = linkAddressError(value)
-      if (message) ctx.addIssue({ code: 'custom', message })
-    }),
-  label: z
-    .string()
-    .trim()
-    .refine((value) => [...value].length <= 32, '标识最多 32 个字'),
-  publicNote: z
-    .string()
-    .trim()
-    .refine((value) => [...value].length <= 4000, '公开备注最多 4000 个字'),
+  url: z.string().trim().superRefine((value, ctx) => {
+    const message = linkAddressError(value)
+    if (message) ctx.addIssue({ code: 'custom', message })
+  }),
+  label: z.string().trim().refine((value) => [...value].length <= 32, '标识最多 32 个字'),
+  publicNote: z.string().trim().refine((value) => [...value].length <= 4000, '公开备注最多 4000 个字'),
   description: z.string().trim().max(512, '描述最多 512 个字'),
   icon: z.string().trim().max(100000, '图标太长'),
   enabled: z.boolean(),
@@ -69,51 +80,50 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>
 type LinkSubmission = FormValues & {
-  params: (Omit<ParamDraft, 'id' | 'options'> & { options: string[] })[]
+  params: (Omit<ParamDraft, 'options'> & { options: string[] })[]
 }
 
 export function LinksPage() {
-  const [search, setSearch] = useSearchParams()
-  const categories = useAppQuery(() => ({ queryKey: queryKeys.categories, queryFn: api.categories }))
-  const [selectedId, setSelectedId] = createSignal<number | null>(null)
-  const [order, setOrder] = createSignal<number[] | null>(null)
-  const [open, setOpen] = createSignal(untrack(() => search.new === '1' || search.new === 'true'))
-  const [editing, setEditing] = createSignal<LinkRecord | null>(null)
-  const [pendingDelete, setPendingDelete] = createSignal<LinkRecord | null>(null)
-  const [selectedLinkIds, setSelectedLinkIds] = createSignal<Set<number>>(untrack(() => new Set<number>()))
-  const [bulkCategory, setBulkCategory] = createSignal('')
-  const [bulkDeleteOpen, setBulkDeleteOpen] = createSignal(false)
+  const navigate = useNavigate()
+  const search = useSearch({ from: '/admin/links' })
+  const sensors = useSortableSensors()
+  const categories = useQuery({ queryKey: queryKeys.categories, queryFn: api.categories })
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [order, setOrder] = useState<number[] | null>(null)
+  const [open, setOpen] = useState(() => Boolean(search.new))
+  const [editing, setEditing] = useState<LinkRecord | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<LinkRecord | null>(null)
+  const [selectedLinkIds, setSelectedLinkIds] = useState<Set<number>>(() => new Set())
+  const [bulkCategory, setBulkCategory] = useState('')
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
 
-  const selectedCategoryId = createMemo(() => {
-    if (!categories.isSuccess) return null
-    const list = categories.data ?? []
-    const selected = selectedId()
-    return list.some((category) => category.id === selected) ? selected : (list[0]?.id ?? null)
+  const selectedCategoryId =
+    selectedId != null && categories.data?.some((item) => item.id === selectedId)
+      ? selectedId
+      : (categories.data?.[0]?.id ?? null)
+
+  const links = useQuery({
+    queryKey: queryKeys.linksByCategory(selectedCategoryId ?? 0),
+    queryFn: () => api.links(selectedCategoryId ?? undefined),
+    enabled: selectedCategoryId != null,
   })
 
-  const links = useAppQuery(() => ({
-    queryKey: queryKeys.linksByCategory(selectedCategoryId() ?? 0),
-    queryFn: ({ queryKey: [, categoryId] }) => api.links(categoryId),
-    enabled: selectedCategoryId() != null,
-  }))
-
-  const rows = createMemo(() => {
-    const source = selectedCategoryId() == null ? [] : (links.data ?? [])
-    const desired = order()
-    if (!desired) return source
+  const rows = useMemo(() => {
+    const source = links.data ?? []
+    if (!order) return source
     const byID = new Map(source.map((link) => [link.id, link]))
     return [
-      ...desired.map((id) => byID.get(id)).filter((link): link is LinkRecord => link != null),
-      ...source.filter((link) => !desired.includes(link.id)),
+      ...order.map((id) => byID.get(id)).filter((link): link is LinkRecord => link != null),
+      ...source.filter((link) => !order.includes(link.id)),
     ]
-  })
+  }, [links.data, order])
 
-  const activeSelectedIds = createMemo(() => {
-    const ids = new Set(rows().map((row) => row.id))
-    return new Set([...selectedLinkIds()].filter((id) => ids.has(id)))
-  })
+  const activeSelectedIds = useMemo(() => {
+    const ids = new Set(rows.map((row) => row.id))
+    return new Set([...selectedLinkIds].filter((id) => ids.has(id)))
+  }, [rows, selectedLinkIds])
 
-  const saveOrder = useMutation(() => ({
+  const saveOrder = useMutation({
     mutationFn: api.reorderLinks,
     onError: (error: Error) => {
       setOrder(null)
@@ -125,9 +135,9 @@ export function LinksPage() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await invalidateNavigation()
     },
-  }))
+  })
 
-  const save = useMutation(() => ({
+  const save = useMutation({
     mutationFn: (values: LinkSubmission) => {
       const input = {
         categoryId: Number(values.categoryId),
@@ -140,21 +150,20 @@ export function LinksPage() {
         label: values.label,
         params: values.params,
       }
-      const link = editing()
-      return link ? api.updateLink(link.id, input) : api.createLink(input)
+      return editing ? api.updateLink(editing.id, input) : api.createLink(input)
     },
     onSuccess: async () => {
       setOrder(null)
-      toast.success(editing() ? '链接已保存' : '链接已创建')
+      toast.success(editing ? '链接已保存' : '链接已创建')
       setEditorOpen(false)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
       await invalidateNavigation()
     },
     onError: (error: Error) => toast.error(error.message),
-  }))
+  })
 
-  const remove = useMutation(() => ({
+  const remove = useMutation({
     mutationFn: api.deleteLink,
     onSuccess: async () => {
       setOrder(null)
@@ -165,9 +174,9 @@ export function LinksPage() {
       await invalidateNavigation()
     },
     onError: (error: Error) => toast.error(error.message),
-  }))
+  })
 
-  const toggle = useMutation(() => ({
+  const toggle = useMutation({
     mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => api.updateLink(id, { enabled }),
     onSuccess: async () => {
       setOrder(null)
@@ -175,16 +184,18 @@ export function LinksPage() {
       await invalidateNavigation()
     },
     onError: (error: Error) => toast.error(error.message),
-  }))
+  })
 
-  const bulk = useMutation(() => ({
+  const bulk = useMutation({
     mutationFn: ({ action, categoryId }: { action: 'enable' | 'disable' | 'move' | 'delete'; categoryId?: number }) =>
-      api.bulkLinks([...activeSelectedIds()], action, categoryId),
+      api.bulkLinks([...activeSelectedIds], action, categoryId),
     onSuccess: async (result, variables) => {
       toast.success(
-        variables.action === 'delete' ? `已删除 ${result.deleted} 条链接` : `已更新 ${result.updated} 条链接`,
+        variables.action === 'delete'
+          ? `已删除 ${result.deleted} 条链接`
+          : `已更新 ${result.updated} 条链接`,
       )
-      setSelectedLinkIds(new Set<number>())
+      setSelectedLinkIds(new Set())
       setBulkCategory('')
       setBulkDeleteOpen(false)
       await Promise.all([
@@ -194,7 +205,7 @@ export function LinksPage() {
       ])
     },
     onError: (error: Error) => toast.error(error.message),
-  }))
+  })
 
   function toggleSelected(id: number, checked: boolean) {
     setSelectedLinkIds((current) => {
@@ -206,74 +217,75 @@ export function LinksPage() {
   }
 
   function toggleAll(checked: boolean) {
-    setSelectedLinkIds(checked ? new Set(rows().map((row) => row.id)) : new Set<number>())
+    setSelectedLinkIds(checked ? new Set(rows.map((row) => row.id)) : new Set())
   }
 
-  function reorder(next: LinkRecord[]) {
+  function onDragEnd(event: DragEndEvent) {
+    const next = reorderById(rows, event)
+    if (!next) return
     setOrder(next.map((item) => item.id))
     saveOrder.mutate(next.map((item) => item.id))
   }
 
-  const selected = createMemo(() => categories.data?.find((item) => item.id === selectedCategoryId()) ?? null)
+  const selected = categories.data?.find((item) => item.id === selectedCategoryId) ?? null
 
   function setEditorOpen(next: boolean) {
     setOpen(next)
     if (!next && search.new) {
-      setSearch({ new: undefined }, { replace: true })
+      void navigate({ to: '/admin/links', search: {}, replace: true })
     }
   }
 
   return (
-    <div class="grid gap-4 xl:grid-cols-[12rem_minmax(0,1fr)]">
-      <aside class="h-fit rounded-xl border bg-card p-2">
-        <p class="px-2 py-1.5 text-xs font-medium text-muted-foreground">分类</p>
-        {categories.isLoading && <Skeleton class="h-12" />}
+    <div className="grid gap-4 xl:grid-cols-[12rem_minmax(0,1fr)]">
+      <aside className="h-fit rounded-xl border bg-card p-2">
+        <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">分类</p>
+        {categories.isLoading && <Skeleton className="h-12" />}
         {categories.isError && (
-          <div class="px-2 pb-2 text-sm">
+          <div className="px-2 pb-2 text-sm">
             <p>分类暂时无法加载。</p>
-            <Button size="sm" variant="outline" class="mt-2" onClick={() => void categories.refetch()}>
-              重试
-            </Button>
+            <Button size="sm" variant="outline" className="mt-2" onClick={() => void categories.refetch()}>重试</Button>
           </div>
         )}
         {categories.data?.length === 0 && (
-          <p class="px-2 py-3 text-sm text-muted-foreground">
+          <p className="px-2 py-3 text-sm text-muted-foreground">
             还没有分类。
-            <a href="/admin/categories" class="ml-1 text-primary underline-offset-4 hover:underline">
+            <Link to="/admin/categories" className="ml-1 text-primary underline-offset-4 hover:underline">
               去创建
-            </a>
+            </Link>
           </p>
         )}
-        <div class="flex gap-1 overflow-x-auto p-0.5 xl:grid" role="group" aria-label="链接分类">
-          <For each={categories.data} keyed={(category) => category.id}>
-            {(category) => (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedId(category().id)
-                  setOrder(null)
-                  setSelectedLinkIds(new Set<number>())
-                }}
-                aria-pressed={category().id === selectedCategoryId() ? 'true' : 'false'}
-                class={cn(
-                  'flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm',
-                  category().id === selectedCategoryId() ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
-                )}
-              >
-                <span class="flex min-w-0 items-center gap-1.5">
-                  <AppIcon name={category().name} icon={category().icon} class="size-5 rounded text-[11px]" />
-                  <span class="truncate">{category().name}</span>
-                </span>
-                <span class="text-xs opacity-70">{category().linkCount}</span>
-              </button>
-            )}
-          </For>
+        <div className="flex gap-1 overflow-x-auto p-0.5 xl:grid" role="group" aria-label="链接分类">
+          {categories.data?.map((category) => (
+            <button
+              key={category.id}
+              type="button"
+              onClick={() => {
+                setSelectedId(category.id)
+                setOrder(null)
+                setSelectedLinkIds(new Set())
+              }}
+              aria-pressed={category.id === selectedCategoryId}
+              className={cn(
+                'flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm',
+                category.id === selectedCategoryId ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
+              )}
+            >
+              <span className="flex min-w-0 items-center gap-1.5">
+                <AppIcon name={category.name} icon={category.icon} className="size-5 rounded text-[11px]" />
+                <span className="truncate">{category.name}</span>
+              </span>
+              <span className="text-xs opacity-70">{category.linkCount}</span>
+            </button>
+          ))}
         </div>
       </aside>
 
-      <section class="min-w-0">
-        <div class="mb-4 flex items-center justify-between gap-3">
-          <h2 class="min-w-0 break-words font-semibold">{selected()?.name ?? '分类链接'}</h2>
+      <section className="min-w-0">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="min-w-0 break-words font-semibold">
+            {selected?.name ?? '分类链接'}
+          </h2>
           <Button
             disabled={categories.isLoading}
             onClick={() => {
@@ -290,26 +302,26 @@ export function LinksPage() {
           </Button>
         </div>
 
-        {links.isLoading && <Skeleton class="h-64 rounded-xl" />}
+        {links.isLoading && <Skeleton className="h-64 rounded-xl" />}
         {links.isError && (
-          <div class="rounded-xl border bg-card p-6">
+          <div className="rounded-xl border bg-card p-6">
             <p>{(links.error as Error).message}</p>
-            <Button class="mt-3" variant="outline" onClick={() => links.refetch()}>
+            <Button className="mt-3" variant="outline" onClick={() => links.refetch()}>
               重试
             </Button>
           </div>
         )}
-        {links.isSuccess && rows().length === 0 && (
-          <div class="rounded-xl border border-dashed bg-card p-10 text-center">
-            <p class="font-heading text-2xl">这个分类还是空的</p>
-            <p class="mt-2 text-sm text-muted-foreground">添加第一条常去的链接。</p>
+        {links.isSuccess && rows.length === 0 && (
+          <div className="rounded-xl border border-dashed bg-card p-10 text-center">
+            <p className="font-heading text-2xl">这个分类还是空的</p>
+            <p className="mt-2 text-sm text-muted-foreground">添加第一条常去的链接。</p>
           </div>
         )}
-        {rows().length > 0 && (
-          <div class="rounded-xl border bg-card">
-            {activeSelectedIds().size > 0 && (
-              <div class="flex flex-wrap items-center gap-2 border-b bg-muted/25 px-3 py-2">
-                <span class="text-sm font-medium">已选 {activeSelectedIds().size} 条</span>
+        {rows.length > 0 && (
+          <div className="rounded-xl border bg-card">
+            {activeSelectedIds.size > 0 && (
+              <div className="flex flex-wrap items-center gap-2 border-b bg-muted/25 px-3 py-2">
+                <span className="text-sm font-medium">已选 {activeSelectedIds.size} 条</span>
                 <Button
                   size="sm"
                   variant="outline"
@@ -326,28 +338,30 @@ export function LinksPage() {
                 >
                   停用
                 </Button>
-                <Select value={bulkCategory()} onValueChange={setBulkCategory}>
-                  <SelectTrigger class="h-8 w-36" aria-label="移动到分类">
+                <Select value={bulkCategory} onValueChange={setBulkCategory}>
+                  <SelectTrigger className="h-8 w-36" aria-label="移动到分类">
                     <SelectValue placeholder="移动到…" />
                   </SelectTrigger>
                   <SelectContent>
-                    <For each={categories.data ?? []} keyed={(category) => category.id}>
-                      {(category) => <SelectItem value={String(category().id)}>{category().name}</SelectItem>}
-                    </For>
+                    {(categories.data ?? []).map((category) => (
+                      <SelectItem key={category.id} value={String(category.id)}>
+                        {category.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={bulk.isPending || !bulkCategory()}
-                  onClick={() => bulk.mutate({ action: 'move', categoryId: Number(bulkCategory()) })}
+                  disabled={bulk.isPending || !bulkCategory}
+                  onClick={() => bulk.mutate({ action: 'move', categoryId: Number(bulkCategory) })}
                 >
                   移动
                 </Button>
                 <Button
                   size="sm"
                   variant="destructive"
-                  class="ml-auto"
+                  className="ml-auto"
                   disabled={bulk.isPending}
                   onClick={() => setBulkDeleteOpen(true)}
                 >
@@ -355,83 +369,74 @@ export function LinksPage() {
                 </Button>
               </div>
             )}
-            <SortableList label="当前分类的链接排序" items={rows()} busy={saveOrder.isPending} onReorder={reorder}>
-              {(sorted) => (
-                <Table label="当前分类的链接" class="management-table table-fixed">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead scope="col" class="w-9">
-                        <input
-                          type="checkbox"
-                          class="size-4 accent-primary"
-                          checked={rows().length > 0 && rows().every((row) => activeSelectedIds().has(row.id))}
-                          onInput={(event) => toggleAll(event.target.checked)}
-                          aria-label="全选当前分类"
-                        />
-                      </TableHead>
-                      <TableHead scope="col" aria-label="排序" class="w-9" />
-                      <TableHead scope="col">链接</TableHead>
-                      <TableHead scope="col" class="management-table-address w-[23%]">
-                        地址
-                      </TableHead>
-                      <TableHead scope="col" class="w-12">
-                        启用
-                      </TableHead>
-                      <TableHead scope="col" class="w-18 text-end">
-                        操作
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <For each={sorted()} keyed={(row) => row.id}>
-                      {(row) => (
-                        <LinkRow
-                          link={row()}
-                          selected={activeSelectedIds().has(row().id)}
-                          onSelect={(checked) => toggleSelected(row().id, checked)}
-                          onEdit={() => {
-                            setEditing(row())
-                            setEditorOpen(true)
-                          }}
-                          onDelete={() => setPendingDelete(row())}
-                          onToggle={(enabled) => toggle.mutate({ id: row().id, enabled })}
-                        />
-                      )}
-                    </For>
-                  </TableBody>
-                </Table>
-              )}
-            </SortableList>
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+              <Table label="当前分类的链接" className="management-table table-fixed">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col" className="w-9">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        checked={rows.length > 0 && rows.every((row) => activeSelectedIds.has(row.id))}
+                        onChange={(event) => toggleAll(event.target.checked)}
+                        aria-label="全选当前分类"
+                      />
+                    </TableHead>
+                    <TableHead scope="col" aria-label="排序" className="w-9" />
+                    <TableHead scope="col">链接</TableHead>
+                    <TableHead scope="col" className="management-table-address w-[23%]">地址</TableHead>
+                    <TableHead scope="col" className="w-12">启用</TableHead>
+                    <TableHead scope="col" className="w-18 text-end">操作</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <SortableContext items={rows.map((row) => row.id)} strategy={verticalListSortingStrategy}>
+                    {rows.map((row) => (
+                      <LinkRow
+                        key={row.id}
+                        link={row}
+                        selected={activeSelectedIds.has(row.id)}
+                        onSelect={(checked) => toggleSelected(row.id, checked)}
+                        onEdit={() => {
+                          setEditing(row)
+                          setEditorOpen(true)
+                        }}
+                        onDelete={() => setPendingDelete(row)}
+                        onToggle={(enabled) => toggle.mutate({ id: row.id, enabled })}
+                      />
+                    ))}
+                  </SortableContext>
+                </TableBody>
+              </Table>
+            </DndContext>
           </div>
         )}
       </section>
 
-      {open() && categories.isSuccess && (
+      {open && categories.isSuccess && (
         <LinkDialog
+          key={editing?.id ?? `new-${selectedCategoryId ?? 0}`}
           open
-          editing={editing()}
+          editing={editing}
           categories={categories.data ?? []}
-          defaultCategoryId={selectedCategoryId()}
+          defaultCategoryId={selectedCategoryId}
           pending={save.isPending}
           onOpenChange={setEditorOpen}
           onSubmit={(values) => save.mutate(values)}
         />
       )}
 
-      <AlertDialog open={pendingDelete() !== null} onOpenChange={(next) => !next && setPendingDelete(null)}>
+      <AlertDialog open={pendingDelete !== null} onOpenChange={(next) => !next && setPendingDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>删除「{pendingDelete()?.name}」？</AlertDialogTitle>
+            <AlertDialogTitle>删除「{pendingDelete?.name}」？</AlertDialogTitle>
             <AlertDialogDescription>只删除这一条链接。</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              onClick={() => {
-                const record = pendingDelete()
-                if (record) void remove.mutate(record.id)
-              }}
+              onClick={() => pendingDelete && remove.mutate(pendingDelete.id)}
             >
               删除
             </AlertDialogAction>
@@ -439,15 +444,20 @@ export function LinksPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={bulkDeleteOpen()} onOpenChange={setBulkDeleteOpen}>
+      <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>删除选中的 {activeSelectedIds().size} 条链接？</AlertDialogTitle>
-            <AlertDialogDescription>对应的环境、模板参数、收藏和私人备注会一起清理，不能恢复。</AlertDialogDescription>
+            <AlertDialogTitle>删除选中的 {activeSelectedIds.size} 条链接？</AlertDialogTitle>
+            <AlertDialogDescription>
+              对应的环境、模板参数、收藏和私人备注会一起清理，不能恢复。
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => bulk.mutate({ action: 'delete' })}>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => bulk.mutate({ action: 'delete' })}
+            >
               删除
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -457,7 +467,14 @@ export function LinksPage() {
   )
 }
 
-function LinkRow(props: {
+function LinkRow({
+  link,
+  selected,
+  onSelect,
+  onEdit,
+  onDelete,
+  onToggle,
+}: {
   link: LinkRecord
   selected: boolean
   onSelect: (checked: boolean) => void
@@ -465,74 +482,79 @@ function LinkRow(props: {
   onDelete: () => void
   onToggle: (enabled: boolean) => void
 }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: link.id,
+  })
   return (
-    <SortableItem
-      value={String(props.link.id)}
-      render={(attributes) => <tr {...attributes} data-slot="table-row" />}
-      class={props.selected ? 'bg-primary/5' : undefined}
+    <TableRow
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={isDragging ? 'bg-muted' : selected ? 'bg-primary/5' : undefined}
     >
       <TableCell>
         <input
           type="checkbox"
-          class="size-4 accent-primary"
-          checked={props.selected}
-          onInput={(event) => props.onSelect(event.target.checked)}
-          aria-label={`选择 ${props.link.name}`}
+          className="size-4 accent-primary"
+          checked={selected}
+          onChange={(event) => onSelect(event.target.checked)}
+          aria-label={`选择 ${link.name}`}
         />
       </TableCell>
       <TableCell>
-        <SortableHandle
-          value={String(props.link.id)}
-          class="cursor-grab rounded-md p-1 text-muted-foreground hover:bg-muted active:cursor-grabbing"
-          aria-label={`拖动 ${props.link.name}`}
+        <button
+          type="button"
+          className="cursor-grab rounded-md p-1 text-muted-foreground hover:bg-muted active:cursor-grabbing"
+          aria-label={`拖动 ${link.name}`}
+          {...attributes}
+          {...listeners}
         >
-          <GripVertical class="size-4" />
-        </SortableHandle>
+          <GripVertical className="size-4" />
+        </button>
       </TableCell>
-      <TableCell class="whitespace-normal">
-        <span class="flex items-center gap-2">
-          <span class="management-table-icon shrink-0" aria-hidden="true">
-            <AppIcon name={props.link.name} icon={props.link.icon} url={props.link.url} class="size-8 rounded-lg" />
+      <TableCell className="whitespace-normal">
+        <span className="flex items-center gap-2">
+          <span className="management-table-icon shrink-0" aria-hidden="true">
+            <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-8 rounded-lg" />
           </span>
-          <span class="min-w-0">
-            <span class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              <span class="min-w-0 wrap-anywhere font-medium">{props.link.name}</span>
-              <LinkLabel label={props.link.label} color={props.link.labelColor} />
+          <span className="min-w-0">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span className="min-w-0 wrap-anywhere font-medium">{link.name}</span>
+              <LinkLabel label={link.label} color={link.labelColor} />
             </span>
-            {props.link.description && (
-              <span class="block truncate text-xs text-muted-foreground">{props.link.description}</span>
-            )}
-            <span class="management-table-address-inline truncate text-xs text-muted-foreground">
-              {hostnameOf(props.link.url)}
-            </span>
+            {link.description && <span className="block truncate text-xs text-muted-foreground">{link.description}</span>}
+            <span className="management-table-address-inline truncate text-xs text-muted-foreground">{hostnameOf(link.url)}</span>
           </span>
         </span>
       </TableCell>
-      <TableCell class="management-table-address truncate text-muted-foreground">
-        {hostnameOf(props.link.url)}
+      <TableCell className="management-table-address truncate text-muted-foreground">
+        {hostnameOf(link.url)}
       </TableCell>
       <TableCell>
         <Switch
-          checked={props.link.enabled}
-          onCheckedChange={props.onToggle}
-          aria-label={`${props.link.enabled ? '关闭' : '启用'} ${props.link.name}`}
+          checked={link.enabled}
+          onCheckedChange={onToggle}
+          aria-label={`${link.enabled ? '关闭' : '启用'} ${link.name}`}
         />
       </TableCell>
       <TableCell>
-        <div class="flex justify-end">
-          <Button variant="ghost" size="icon-sm" aria-label={`编辑 ${props.link.name}`} onClick={props.onEdit}>
-            <Pencil />
-          </Button>
-          <Button variant="ghost" size="icon-sm" aria-label={`删除 ${props.link.name}`} onClick={props.onDelete}>
-            <Trash2 />
-          </Button>
+        <div className="flex justify-end">
+          <Button variant="ghost" size="icon-sm" aria-label={`编辑 ${link.name}`} onClick={onEdit}><Pencil /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={`删除 ${link.name}`} onClick={onDelete}><Trash2 /></Button>
         </div>
       </TableCell>
-    </SortableItem>
+    </TableRow>
   )
 }
 
-function LinkDialog(props: {
+function LinkDialog({
+  open,
+  editing,
+  categories,
+  defaultCategoryId,
+  pending,
+  onOpenChange,
+  onSubmit,
+}: {
   open: boolean
   editing: LinkRecord | null
   categories: Category[]
@@ -541,166 +563,117 @@ function LinkDialog(props: {
   onOpenChange: (open: boolean) => void
   onSubmit: (values: LinkSubmission) => void
 }) {
-  const [params, setParams] = createSignal<ParamDraft[]>(
-    untrack(() =>
-      (props.editing?.params ?? []).map((param, index) => ({
-        id: index + 1,
-        key: param.key,
-        label: param.label,
-        defaultValue: param.defaultValue,
-        type: (param.type as ParamDraft['type']) || 'text',
-        options: (param.options ?? []).join(', '),
-        required: param.required,
-      })),
-    ),
+  const [params, setParams] = useState<ParamDraft[]>(() =>
+    (editing?.params ?? []).map((param) => ({
+      key: param.key,
+      label: param.label,
+      defaultValue: param.defaultValue,
+      type: (param.type as ParamDraft['type']) || 'text',
+      options: (param.options ?? []).join(', '),
+      required: param.required,
+    })),
   )
-  const [advanced, setAdvanced] = createSignal(false)
-  const form = createForm<FormValues>({
-    schema: () => schema,
-    initial: () => ({
-      categoryId: String(props.editing?.categoryId ?? props.defaultCategoryId ?? ''),
-      name: props.editing?.name ?? '',
-      url: props.editing?.url ?? '',
-      label: props.editing?.label ?? '',
-      publicNote: props.editing?.publicNote ?? '',
-      description: props.editing?.description ?? '',
-      icon: props.editing?.icon || 'favicon',
-      enabled: props.editing?.enabled ?? true,
-    }),
+  const [advanced, setAdvanced] = useState(false)
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      categoryId: String(editing?.categoryId ?? defaultCategoryId ?? ''),
+      name: editing?.name ?? '',
+      url: editing?.url ?? '',
+      label: editing?.label ?? '',
+      publicNote: editing?.publicNote ?? '',
+      description: editing?.description ?? '',
+      icon: editing?.icon || 'favicon',
+      enabled: editing?.enabled ?? true,
+    },
   })
 
-  const categoryId = () => form.values().categoryId
-  const icon = () => form.values().icon
-  const url = () => form.values().url
-  const enabled = () => form.values().enabled
+  const categoryId = useWatch({ control: form.control, name: 'categoryId' })
+  const icon = useWatch({ control: form.control, name: 'icon' })
+  const url = useWatch({ control: form.control, name: 'url' })
+  const enabled = useWatch({ control: form.control, name: 'enabled' })
 
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent class="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
-        <DialogHeader class="shrink-0 border-b px-4 py-4 pr-12">
-          <DialogTitle>{props.editing ? '编辑链接' : '新建链接'}</DialogTitle>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
+        onInteractOutside={keepIconPickerOpen}
+        onPointerDownOutside={keepIconPickerOpen}
+        onFocusOutside={keepIconPickerOpen}
+      >
+        <DialogHeader className="shrink-0 border-b px-4 py-4 pr-12">
+          <DialogTitle>{editing ? '编辑链接' : '新建链接'}</DialogTitle>
           <DialogDescription>选择分类，填好名称和链接即可保存。</DialogDescription>
         </DialogHeader>
         <form
-          class="flex min-h-0 flex-col"
-          novalidate
-          onSubmit={form.submit(
-            (values) =>
-              props.onSubmit({
-                ...values,
-                params: params().map((param) => ({
-                  key: param.key,
-                  label: param.label,
-                  defaultValue: param.defaultValue,
-                  type: param.type,
-                  options: param.options
-                    .split(/[,，]/)
-                    .map((item) => item.trim())
-                    .filter(Boolean),
-                  required: param.required,
-                })),
-              }),
-            (errors) => {
-              if (errors.description || errors.publicNote || errors.icon) setAdvanced(true)
-            },
-          )}
+          className="flex min-h-0 flex-col"
+          noValidate
+          onSubmit={form.handleSubmit((values) => onSubmit({
+            ...values,
+            params: params.map((param) => ({
+              key: param.key,
+              label: param.label,
+              defaultValue: param.defaultValue,
+              type: param.type,
+              options: param.options.split(/[,，]/).map((item) => item.trim()).filter(Boolean),
+              required: param.required,
+            })),
+          }), (errors) => {
+            if (errors.description || errors.publicNote || errors.icon) setAdvanced(true)
+          })}
         >
-          <div class="grid min-h-0 content-start gap-4 overflow-y-auto p-4">
-            <Field label="分类" for="link-category" error={form.errors().categoryId}>
-              <Select value={categoryId()} onValueChange={(value) => form.setValue('categoryId', value ?? '', true)}>
-                <SelectTrigger
-                  id="link-category"
-                  class="w-full"
-                  aria-required="true"
-                  aria-invalid={form.errors().categoryId ? 'true' : 'false'}
-                >
+          <div className="grid min-h-0 content-start gap-4 overflow-y-auto p-4">
+            <Field label="分类" htmlFor="link-category" error={form.formState.errors.categoryId?.message}>
+              <Select value={categoryId} onValueChange={(value) => form.setValue('categoryId', value, { shouldValidate: true })}>
+                <SelectTrigger id="link-category" className="w-full" aria-required="true" aria-invalid={!!form.formState.errors.categoryId}>
                   <SelectValue placeholder="选择分类" />
                 </SelectTrigger>
                 <SelectContent>
-                  <For each={props.categories} keyed={(category) => category.id}>
-                    {(category) => <SelectItem value={String(category().id)}>{category().name}</SelectItem>}
-                  </For>
+                  {categories.map((category) => (
+                    <SelectItem key={category.id} value={String(category.id)}>
+                      {category.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </Field>
-            <Field label="名称" for="link-name" error={form.errors().name}>
-              <Input
-                id="link-name"
-                required
-                aria-invalid={form.errors().name ? 'true' : 'false'}
-                aria-describedby={form.errors().name ? 'link-name-message' : undefined}
-                {...form.field('name')}
-              />
+            <Field label="名称" htmlFor="link-name" error={form.formState.errors.name?.message}>
+              <Input id="link-name" required aria-invalid={!!form.formState.errors.name} aria-describedby={form.formState.errors.name ? 'link-name-message' : undefined} {...form.register('name')} />
             </Field>
-            <Field label="链接" for="link-url" error={form.errors().url}>
-              <Input
-                id="link-url"
-                required
-                inputmode="url"
-                autocapitalize="none"
-                spellcheck={false}
-                placeholder="https://example.com"
-                aria-invalid={form.errors().url ? 'true' : 'false'}
-                aria-describedby={form.errors().url ? 'link-url-message' : undefined}
-                {...form.field('url')}
-              />
+            <Field label="链接" htmlFor="link-url" error={form.formState.errors.url?.message}>
+              <Input id="link-url" required inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="https://example.com" aria-invalid={!!form.formState.errors.url} aria-describedby={form.formState.errors.url ? 'link-url-message' : undefined} {...form.register('url')} />
             </Field>
-            <Field label="标识（选填）" for="link-label" error={form.errors().label}>
-              <Input
-                id="link-label"
-                placeholder="如：测试版"
-                aria-invalid={form.errors().label ? 'true' : 'false'}
-                aria-describedby={form.errors().label ? 'link-label-message' : undefined}
-                {...form.field('label')}
-              />
+            <Field label="标识（选填）" htmlFor="link-label" error={form.formState.errors.label?.message}>
+              <Input id="link-label" placeholder="如：测试版" aria-invalid={!!form.formState.errors.label} aria-describedby={form.formState.errors.label ? 'link-label-message' : undefined} {...form.register('label')} />
             </Field>
-            <details
-              open={advanced()}
-              onToggle={(event) => setAdvanced(event.currentTarget.open)}
-              class="group border-t pt-2"
-            >
-              <summary class="flex cursor-pointer list-none items-center justify-between rounded-md py-1.5 text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <details open={advanced} onToggle={(event) => setAdvanced(event.currentTarget.open)} className="group border-t pt-2">
+              <summary className="flex cursor-pointer list-none items-center justify-between rounded-md py-1.5 text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
                 更多选项
-                <ChevronDown aria-hidden="true" class="size-4 group-open:rotate-180" />
+                <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
               </summary>
-              <div class="grid gap-4 pt-3">
-                <Field label="描述" for="link-description" error={form.errors().description}>
-                  <Textarea id="link-description" rows={2} {...form.field('description')} />
+              <div className="grid gap-4 pt-3">
+                <Field label="描述" htmlFor="link-description" error={form.formState.errors.description?.message}>
+                  <Textarea id="link-description" rows={2} {...form.register('description')} />
                 </Field>
-                <Field label="图标" for="link-icon" error={form.errors().icon}>
-                  <IconPicker
-                    id="link-icon"
-                    value={icon()}
-                    url={url()}
-                    allowFavicon
-                    onChange={(value) => form.setValue('icon', value, true)}
-                  />
+                <Field label="图标" htmlFor="link-icon" error={form.formState.errors.icon?.message}>
+                  <IconPicker id="link-icon" value={icon} url={url} allowFavicon onChange={(value) => form.setValue('icon', value, { shouldValidate: true })} />
                 </Field>
-                <Field label="公开备注" for="link-note" error={form.errors().publicNote}>
-                  <Textarea
-                    id="link-note"
-                    rows={2}
-                    placeholder="所有人可见。支持 **加粗**。"
-                    {...form.field('publicNote')}
-                  />
+                <Field label="公开备注" htmlFor="link-note" error={form.formState.errors.publicNote?.message}>
+                  <Textarea id="link-note" rows={2} placeholder="所有人可见。支持 **加粗**。" {...form.register('publicNote')} />
                 </Field>
-                <LinkParamsEditor params={params()} onParams={setParams} />
-                <div class="flex items-center justify-between rounded-lg border px-3 py-2">
-                  <span class="text-sm">在首页显示</span>
-                  <Switch
-                    checked={enabled()}
-                    onCheckedChange={(checked) => form.setValue('enabled', checked)}
-                    aria-label="在首页显示"
-                  />
+                <LinkParamsEditor params={params} onParams={setParams} />
+                <div className="flex items-center justify-between rounded-lg border px-3 py-2">
+                  <span className="text-sm">在首页显示</span>
+                  <Switch checked={enabled} onCheckedChange={(checked) => form.setValue('enabled', checked)} aria-label="在首页显示" />
                 </div>
               </div>
             </details>
           </div>
-          <DialogFooter class="m-0 shrink-0 flex-row justify-end px-4 py-3">
-            <Button type="button" variant="outline" onClick={() => props.onOpenChange(false)}>
+          <DialogFooter className="m-0 shrink-0 flex-row justify-end px-4 py-3">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               取消
             </Button>
-            <Button type="submit" disabled={props.pending}>
+            <Button type="submit" disabled={pending}>
               保存
             </Button>
           </DialogFooter>

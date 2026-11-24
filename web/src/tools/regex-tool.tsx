@@ -1,4 +1,5 @@
-import { createSignal, createMemo, For } from 'solid-js'
+import { useMemo, useState } from 'react'
+
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -11,36 +12,37 @@ const samples = [
 ]
 
 export function RegexTool() {
-  const [pattern, setPattern] = createSignal(samples[0]?.pattern ?? '')
-  const [text, setText] = createSignal('ada@example.com')
-  const result = createMemo(() => {
+  const [pattern, setPattern] = useState(samples[0]?.pattern ?? '')
+  const [text, setText] = useState('ada@example.com')
+  const result = useMemo(() => {
     try {
-      const expression = new RegExp(pattern())
-      return { ok: true as const, matched: expression.test(text()) }
+      const expression = new RegExp(pattern)
+      return { ok: true as const, matched: expression.test(text) }
     } catch (error) {
       return { ok: false as const, message: error instanceof Error ? error.message : '正则无效' }
     }
-  })
+  }, [pattern, text])
 
   return (
-    <div class="grid gap-3">
-      <div class="flex flex-wrap gap-2">
-        <For each={samples} keyed={(sample) => sample.name}>{(sample) => (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap gap-2">
+        {samples.map((sample) => (
           <button
+            key={sample.name}
             type="button"
-            class="rounded-full border px-3 py-1 text-xs hover:bg-muted"
-            onClick={() => setPattern(sample().pattern)}
+            className="rounded-full border px-3 py-1 text-xs hover:bg-muted"
+            onClick={() => setPattern(sample.pattern)}
           >
-            {sample().name}
+            {sample.name}
           </button>
-        )}</For>
+        ))}
       </div>
-      <Input value={pattern()} onValueChange={setPattern} aria-label="正则" />
-      <Textarea rows={4} value={text()} onValueChange={setText} />
-      {result().ok ? (
-        <p class="text-sm">{result().matched ? '匹配' : '不匹配'}</p>
+      <Input value={pattern} onChange={(event) => setPattern(event.target.value)} aria-label="正则" />
+      <Textarea rows={4} value={text} onChange={(event) => setText(event.target.value)} />
+      {result.ok ? (
+        <p className="text-sm">{result.matched ? '匹配' : '不匹配'}</p>
       ) : (
-        <p class="text-sm text-destructive">{result().message}</p>
+        <p className="text-sm text-destructive">{result.message}</p>
       )}
     </div>
   )

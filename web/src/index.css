@@ -1,6 +1,6 @@
-@layer ui-sdk;
 @import 'tailwindcss';
-@import './components/ui/controls.css';
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/fraunces";
 
@@ -49,27 +49,28 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* 默认皮肤：冷灰底、白卡片、一个蓝色强调色。其它皮肤写在 data-preset 上。 */
 :root {
     color-scheme: light;
     --font-heading: var(--font-sans);
-    --background: oklch(0.973 0.008 85);
-    --foreground: oklch(0.235 0.025 260);
-    --card: oklch(0.998 0.002 84);
+    --background: oklch(0.985 0.002 264);
+    --foreground: oklch(0.21 0.012 264);
+    --card: oklch(1 0 0);
     --card-foreground: oklch(0.21 0.012 264);
     --popover: oklch(1 0 0);
     --popover-foreground: oklch(0.21 0.012 264);
-    --primary: oklch(0.48 0.16 260);
+    --primary: oklch(0.55 0.19 264);
     --primary-foreground: oklch(0.99 0.002 264);
-    --secondary: oklch(0.951 0.007 85);
+    --secondary: oklch(0.96 0.004 264);
     --secondary-foreground: oklch(0.28 0.02 264);
-    --muted: oklch(0.947 0.008 80);
+    --muted: oklch(0.96 0.004 264);
     --muted-foreground: oklch(0.5 0.02 264);
     --accent: oklch(0.95 0.012 264);
     --accent-foreground: oklch(0.28 0.04 264);
     --destructive: oklch(0.58 0.2 25);
-    --border: oklch(0.895 0.012 84);
-    --input: oklch(0.72 0.023 85);
-    --ring: oklch(0.48 0.16 260);
+    --border: oklch(0.91 0.004 264);
+    --input: oklch(0.91 0.004 264);
+    --ring: oklch(0.55 0.19 264);
     --chart-1: oklch(0.55 0.19 264);
     --chart-2: oklch(0.65 0.12 200);
     --chart-3: oklch(0.45 0.04 264);
@@ -84,20 +85,17 @@
     --sidebar-accent-foreground: oklch(0.25 0.03 264);
     --sidebar-border: oklch(0.91 0.004 264);
     --sidebar-ring: oklch(0.55 0.19 264);
-    --surface-radius: calc(var(--radius) + .35rem);
-    --control-edge: color-mix(in srgb, var(--foreground) 55%, var(--card));
-    --popup-shadow: 0 16px 42px rgb(23 32 50 / .18), 0 2px 8px rgb(23 32 50 / .08);
-    --nav-gap: 0.75rem;
+    --nav-gap: 0.625rem;
     --nav-card-py: 0.55rem;
 }
 
 .dark {
     color-scheme: dark;
-    --background: oklch(0.184 0.021 260);
+    --background: oklch(0.16 0.008 264);
     --foreground: oklch(0.96 0.005 264);
-    --card: oklch(0.231 0.022 260);
+    --card: oklch(0.21 0.01 264);
     --card-foreground: oklch(0.96 0.005 264);
-    --popover: oklch(0.264 0.025 260);
+    --popover: oklch(0.22 0.01 264);
     --popover-foreground: oklch(0.96 0.005 264);
     --primary: oklch(0.72 0.14 264);
     --primary-foreground: oklch(0.18 0.03 264);
@@ -109,8 +107,7 @@
     --accent-foreground: oklch(0.96 0.005 264);
     --destructive: oklch(0.7 0.16 22);
     --border: oklch(0.94 0.01 264 / 12%);
-    --input: oklch(0.57 0.025 260);
-    --popup-shadow: 0 18px 46px rgb(0 0 0 / .42);
+    --input: oklch(0.94 0.01 264 / 16%);
     --ring: oklch(0.72 0.14 264);
     --chart-1: oklch(0.72 0.14 264);
     --chart-2: oklch(0.75 0.1 200);
@@ -532,7 +529,7 @@ html[data-card="glass"] .nav-card:hover {
   }
 
   .workspace-frame {
-    max-inline-size: 88rem;
+    max-inline-size: 87rem;
     padding-inline: clamp(1rem, 3.8vw, 3.5rem);
   }
 
@@ -549,7 +546,7 @@ html[data-card="glass"] .nav-card:hover {
     block-size: 2rem;
     border-radius: 0.65rem;
     color: white;
-    background: var(--primary);
+    background-image: linear-gradient(145deg, #3d90ff, #2057cc);
     box-shadow: inset 0 0 0 1px #ffffff32;
   }
   .workspace-brand-mark svg { inline-size: 1.4rem; }
@@ -566,7 +563,7 @@ html[data-card="glass"] .nav-card:hover {
     background: var(--card);
     box-shadow: 0 12px 32px #11182720;
   }
-  .workspace-primary-nav[data-open] { display: grid; }
+  .workspace-primary-nav[data-open="true"] { display: grid; }
   .workspace-primary-nav :is(a, button) {
     display: inline-flex;
     align-items: center;
@@ -610,7 +607,7 @@ html[data-card="glass"] .nav-card:hover {
     align-items: center;
     gap: .6rem 1.5rem;
     padding: clamp(.85rem, 1.8vw, 1.5rem) clamp(1rem, 2.5vw, 2rem);
-    border-radius: var(--surface-radius);
+    border-radius: calc(var(--radius) + .65rem);
     color: white;
     background: linear-gradient(90deg, #071b2bd0, #0b273b35 48%, #0a213c8c),
       #183c4a var(--banner-image, url('/alpine-dawn.webp')) center 39% / cover no-repeat;
@@ -637,7 +634,7 @@ html[data-card="glass"] .nav-card:hover {
     margin-block: .25rem;
     font-size: clamp(1.65rem, 2.8vw, 2.45rem);
     line-height: 1.15;
-    font-weight: 720;
+    font-weight: 660;
     letter-spacing: -.055em;
     overflow-wrap: anywhere;
   }
@@ -778,7 +775,7 @@ html[data-card="glass"] .nav-card:hover {
 
   .workspace-groups {
     display: grid;
-    gap: clamp(1.5rem, 3cqi, 2.5rem);
+    gap: 2rem;
   }
 
   .workspace-group-title {
@@ -835,14 +832,14 @@ html[data-card="glass"] .nav-card:hover {
   .symbol-orange { --symbol-ink: light-dark(#b66820, #eabe85); }
   .symbol-teal { --symbol-ink: light-dark(#138282, #7ec9ce); }
 
-  .nav-card-menu[data-slot="menu-trigger"] {
+  .nav-card-menu[data-slot="button"] {
     flex: none;
     margin-inline-end: 0.375rem;
     color: var(--muted-foreground);
   }
 
   .nav-card-menu:hover,
-  .nav-card-menu[data-open] {
+  .nav-card-menu[data-state="open"] {
     color: var(--foreground);
   }
 
@@ -880,7 +877,7 @@ html[data-card="glass"] .nav-card:hover {
   }
 
   @media (pointer: coarse) {
-    .nav-card-menu[data-slot="menu-trigger"] {
+    .nav-card-menu[data-slot="button"] {
       inline-size: 2.75rem;
       block-size: 2.75rem;
       margin-inline-end: 0.125rem;
@@ -1119,7 +1116,7 @@ html[data-card="glass"] .nav-card:hover {
     }
   }
   @media (min-width: 48rem) {
-    .workspace-primary-nav, .workspace-primary-nav[data-open] {
+    .workspace-primary-nav, .workspace-primary-nav[data-open="true"] {
       position: static;
       display: flex;
       width: auto;

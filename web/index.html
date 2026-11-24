@@ -15,7 +15,7 @@
       } catch {}
     </script>
     <script>
-      // 在 Solid 启动前先把外观写到 <html>，避免先闪默认色再跳到用户的皮肤。
+      // 在 React 启动前先把外观写到 <html>，避免先闪默认色再跳到用户的皮肤。
       // 字段和 web/src/lib/appearance.ts 一致。这里不发请求。
       ;(function () {
         try {
@@ -39,12 +39,8 @@
             root.dataset.accent = 'custom'
             root.style.setProperty('--accent-custom', stored.accent)
             var n = parseInt(stored.accent.slice(1), 16)
-            function linear(channel) {
-              var rgb = channel / 255
-              return rgb <= 0.04045 ? rgb / 12.92 : Math.pow((rgb + 0.055) / 1.055, 2.4)
-            }
-            var luminance = 0.2126 * linear((n >> 16) & 255) + 0.7152 * linear((n >> 8) & 255) + 0.0722 * linear(n & 255)
-            root.style.setProperty('--accent-foreground-custom', luminance >= 0.17913 ? '#000000' : '#ffffff')
+            var luma = (((n >> 16) & 255) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000
+            root.style.setProperty('--accent-foreground-custom', luma > 160 ? '#18181b' : '#ffffff')
           }
           if (stored.background === 'image' && stored.backgroundImage) {
             root.style.setProperty('--bg-image', 'url(' + JSON.stringify(String(stored.backgroundImage)) + ')')

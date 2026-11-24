@@ -1,13 +1,13 @@
-import type { JSX } from '@solidjs/web'
+import { cn } from "cn"
 
-import { cn } from '@/lib/utils'
-
-export function Skeleton(props: JSX.HTMLAttributes<HTMLDivElement>) {
+function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
+      data-slot="skeleton"
+      className={cn("animate-pulse rounded-md bg-muted", className)}
       {...props}
-      class={cn('ui-skeleton animate-pulse motion-reduce:animate-none', props.class)}
-      aria-hidden="true"
     />
   )
 }
+
+export { Skeleton }

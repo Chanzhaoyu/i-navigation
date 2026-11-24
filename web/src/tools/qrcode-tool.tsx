@@ -1,21 +1,21 @@
-import { createSignal } from 'solid-js'
+import { useState } from 'react'
 import QRCode from 'qrcode'
 
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 
 export function QrCodeTool() {
-  const [text, setText] = createSignal('https://go.dev')
-  const [image, setImage] = createSignal('')
-  const [error, setError] = createSignal('')
+  const [text, setText] = useState('https://go.dev')
+  const [image, setImage] = useState('')
+  const [error, setError] = useState('')
 
   return (
-    <div class="grid gap-3">
-      <Textarea rows={4} aria-label="二维码内容" value={text()} onValueChange={setText} />
+    <div className="grid gap-3">
+      <Textarea rows={4} aria-label="二维码内容" value={text} onChange={(event) => setText(event.target.value)} />
       <Button
         type="button"
         onClick={() => {
-          QRCode.toDataURL(text(), { margin: 1, width: 280 })
+          QRCode.toDataURL(text, { margin: 1, width: 280 })
             .then((url) => {
               setImage(url)
               setError('')
@@ -25,8 +25,8 @@ export function QrCodeTool() {
       >
         生成二维码
       </Button>
-      {error() && <p class="text-sm text-destructive">{error()}</p>}
-      {image() && <img src={image()} alt="二维码" class="aspect-square h-auto w-56 max-w-full rounded-xl border bg-white p-2" />}
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      {image && <img src={image} alt="二维码" className="aspect-square h-auto w-56 max-w-full rounded-xl border bg-white p-2" />}
     </div>
   )
 }

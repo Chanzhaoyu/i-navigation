@@ -1,4 +1,4 @@
-import { type Component, lazy } from 'solid-js'
+import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 import {
   Binary,
   Braces,
@@ -8,7 +8,7 @@ import {
   QrCode,
   Regex,
   type LucideIcon,
-} from '@lucide/solid'
+} from 'lucide-react'
 
 // 每个工具是一份描述加一个懒加载组件。新增工具只在这里登记一行。
 // 纯前端工具不需要 Go。如果某个工具要调后端：
@@ -23,7 +23,7 @@ export type ToolDefinition = {
   description: string
   category: ToolCategory
   icon: LucideIcon
-  component: Component
+  component: LazyExoticComponent<ComponentType>
 }
 
 export const tools: ToolDefinition[] = [

@@ -1,11 +1,10 @@
-import type { JSX } from '@solidjs/web'
-import { createSignal, untrack, createMemo, onSettled, createEffect, createContext, useContext } from 'solid-js'
-import { Compass } from '@lucide/solid'
-
+import { Compass } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 
 import { AppIcon } from '@/components/site-icon'
 import { AUTH_CHANGED_EVENT, api, getToken } from '@/lib/api'
-import { useAppQuery, queryKeys } from '@/lib/query'
+import { queryKeys } from '@/lib/query'
 import type { Branding } from '@/lib/types'
 
 type BrandingContextValue = {
@@ -23,61 +22,66 @@ const BrandingContext = createContext<BrandingContextValue>({
   icon: fallback.icon,
 })
 
-export function BrandingProvider(props: { children: JSX.Element }) {
-  const initialSite = (() => ({ ...fallback, name: document.title || fallback.name }))()
-  const [loggedIn, setLoggedIn] = createSignal(untrack(() => !!getToken()))
-  onSettled(() => {
+export function BrandingProvider({ children }: { children: ReactNode }) {
+  const [initialSite] = useState<Branding>(() => ({ ...fallback, name: document.title || fallback.name }))
+  const [loggedIn, setLoggedIn] = useState(() => !!getToken())
+  useEffect(() => {
     const sync = () => setLoggedIn(!!getToken())
     window.addEventListener(AUTH_CHANGED_EVENT, sync)
     return () => window.removeEventListener(AUTH_CHANGED_EVENT, sync)
-  })
-  const site = useAppQuery(() => ({ queryKey: queryKeys.siteBranding, queryFn: api.branding }))
-  const me = useAppQuery(() => ({ queryKey: queryKeys.me, queryFn: api.me, enabled: loggedIn() }))
-  const profile = createMemo(() => ({
-    displayName: loggedIn() ? me.data?.displayName?.trim() ?? '' : '',
-    icon: loggedIn() ? me.data?.icon?.trim() ?? '' : '',
-  }))
-  const currentSite = createMemo(() => (site.data ?? initialSite))
-  const siteName = createMemo(() => (site.data?.name))
+  }, [])
+  const site = useQuery({ queryKey: queryKeys.siteBranding, queryFn: api.branding })
+  const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me, enabled: loggedIn })
+  const profile = {
+    displayName: me.data?.displayName?.trim() ?? '',
+    icon: me.data?.icon?.trim() ?? '',
+  }
+  const currentSite = site.data ?? initialSite
+  const siteName = site.data?.name
   const value: BrandingContextValue = {
-    get site() { return currentSite() },
-    get profile() { return profile() },
-    get name() { return profile().displayName || currentSite().name },
-    get icon() { return profile().icon || currentSite().icon },
+    site: currentSite,
+    profile,
+    name: profile.displayName || currentSite.name,
+    icon: profile.icon || currentSite.icon,
   }
 
-  createEffect(siteName, (name) => {
-    if (!name) return
-    document.title = name
+  useEffect(() => {
+    if (!siteName) return
+    document.title = siteName
     try {
-      localStorage.setItem('nav.siteTitle', name)
+      localStorage.setItem('nav.siteTitle', siteName)
     } catch {
       // 浏览器禁用存储时，仍可使用服务端返回的站点标题。
     }
-  })
+  }, [siteName])
 
-  return <BrandingContext value={value}>{props.children}</BrandingContext>
+  return <BrandingContext.Provider value={value}>{children}</BrandingContext.Provider>
 }
 
 export function useBranding() {
   return useContext(BrandingContext)
 }
 
-export function BrandLogo(props: {
-  class?: string
+export function BrandLogo({
+  className,
+  compassFallback = false,
+  iconClassName,
+  textClassName,
+}: {
+  className?: string
   compassFallback?: boolean
   iconClassName?: string
   textClassName?: string
 }) {
-  const branding = useBranding()
+  const { name, icon } = useBranding()
   return (
-    <span class={props.class ?? 'flex min-w-0 items-center gap-2'}>
-      {branding.icon ? (
-        <AppIcon name={branding.name} icon={branding.icon} class={props.iconClassName ?? 'size-8 rounded-lg text-base'} />
-      ) : (props.compassFallback ?? false) ? (
-        <span class="workspace-brand-mark"><Compass aria-hidden="true" /></span>
+    <span className={className ?? 'flex min-w-0 items-center gap-2'}>
+      {icon ? (
+        <AppIcon name={name} icon={icon} className={iconClassName ?? 'size-8 rounded-lg text-base'} />
+      ) : compassFallback ? (
+        <span className="workspace-brand-mark"><Compass aria-hidden /></span>
       ) : null}
-      <span class={props.textClassName ?? 'truncate font-heading text-xl tracking-tight'}>{branding.name}</span>
+      <span className={textClassName ?? 'truncate font-heading text-xl tracking-tight'}>{name}</span>
     </span>
   )
 }

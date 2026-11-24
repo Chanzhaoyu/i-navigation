@@ -1,6 +1,5 @@
-import { createMemo, For } from 'solid-js'
-
-import { useNavigate } from '@solidjs/router'
+import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import {
   ArrowRightLeft,
   CalendarDays,
@@ -17,8 +16,8 @@ import {
   Sun,
   Tags,
   UserRound,
-} from '@lucide/solid'
-import { toast } from '@/components/ui/toast'
+} from 'lucide-react'
+import { toast } from 'sonner'
 
 import { LinkLabel } from '@/components/link-label'
 import { AppIcon } from '@/components/site-icon'
@@ -35,7 +34,7 @@ import {
 import { api, getToken } from '@/lib/api'
 import { hostnameOf } from '@/lib/format'
 import { fillTemplate, mergedValues, missingRequired } from '@/lib/link-template'
-import { useAppQuery, queryKeys } from '@/lib/query'
+import { queryKeys } from '@/lib/query'
 import type { PublicCategory, PublicLink } from '@/lib/types'
 import { recordVisit } from '@/lib/visits'
 
@@ -53,36 +52,40 @@ type RouteTarget =
   | '/admin/transfer'
   | '/admin/settings'
 
-export function CommandPalette(props: {
+export function CommandPalette({
+  open,
+  onOpenChange,
+  categories,
+}: {
   open: boolean
   onOpenChange: (open: boolean) => void
   categories: PublicCategory[]
 }) {
   const navigate = useNavigate()
-  const theme = useTheme()
+  const { resolvedTheme, setTheme, openPanel } = useTheme()
   const loggedIn = !!getToken()
-  const me = useAppQuery(() => ({ queryKey: queryKeys.me, queryFn: api.me, enabled: loggedIn }))
-  const favorites = useAppQuery(() => ({ queryKey: queryKeys.favorites, queryFn: api.favorites, enabled: loggedIn }))
-  const isAdmin = createMemo(() => (loggedIn && me.data?.role === 'admin'))
-  const favoriteLinks = createMemo(() => (((loggedIn ? favorites.data?.ids : undefined) ?? [])
-    .map((id) => props.categories.flatMap((category) => category.links).find((link) => link.id === id))
-    .filter((link): link is PublicLink => link != null)))
+  const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me, enabled: loggedIn })
+  const favorites = useQuery({ queryKey: queryKeys.favorites, queryFn: api.favorites, enabled: loggedIn })
+  const isAdmin = me.data?.role === 'admin'
+  const favoriteLinks = (favorites.data?.ids ?? [])
+    .map((id) => categories.flatMap((category) => category.links).find((link) => link.id === id))
+    .filter((link): link is PublicLink => link != null)
 
   function run(action: () => void) {
-    props.onOpenChange(false)
+    onOpenChange(false)
     action()
   }
 
   function go(to: RouteTarget) {
-    run(() => navigate(to))
+    run(() => void navigate({ to }))
   }
 
   function openRandomFavorite() {
-    if (favoriteLinks().length === 0) {
+    if (favoriteLinks.length === 0) {
       toast.error('还没有收藏链接')
       return
     }
-    const link = favoriteLinks()[Math.floor(Math.random() * favoriteLinks().length)]
+    const link = favoriteLinks[Math.floor(Math.random() * favoriteLinks.length)]
     const values = mergedValues(link)
     const missing = missingRequired(link, values)
     if (missing.length > 0) {
@@ -95,8 +98,8 @@ export function CommandPalette(props: {
 
   return (
     <CommandDialog
-      open={props.open}
-      onOpenChange={props.onOpenChange}
+      open={open}
+      onOpenChange={onOpenChange}
       title="命令面板"
       description="搜索链接、前往页面或执行快捷操作"
     >
@@ -104,16 +107,16 @@ export function CommandPalette(props: {
       <CommandList>
         <CommandEmpty>没有匹配的链接或命令</CommandEmpty>
         <CommandGroup heading="快捷操作">
-          {isAdmin() && (
+          {isAdmin && (
             <CommandItem
               value="新建链接 添加 书签 new link"
-              onSelect={() => run(() => navigate('/admin/links?new=true'))}
+              onSelect={() => run(() => void navigate({ to: '/admin/links', search: { new: true } }))}
             >
               <Plus />
               新建链接
             </CommandItem>
           )}
-          {loggedIn && favoriteLinks().length > 0 && (
+          {loggedIn && favoriteLinks.length > 0 && (
             <CommandItem value="随机收藏 随便看看 random favorite" onSelect={() => run(openRandomFavorite)}>
               <Shuffle />
               打开随机收藏
@@ -121,12 +124,12 @@ export function CommandPalette(props: {
           )}
           <CommandItem
             value="切换明暗 深色 浅色 theme dark light"
-            onSelect={() => run(() => theme.setTheme(theme.resolvedTheme === 'dark' ? 'light' : 'dark'))}
+            onSelect={() => run(() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark'))}
           >
-            {theme.resolvedTheme === 'dark' ? <Sun /> : <Moon />}
-            {theme.resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色'}
+            {resolvedTheme === 'dark' ? <Sun /> : <Moon />}
+            {resolvedTheme === 'dark' ? '切换到浅色' : '切换到深色'}
           </CommandItem>
-          <CommandItem value="外观 主题 设置 appearance theme" onSelect={() => run(theme.openPanel)}>
+          <CommandItem value="外观 主题 设置 appearance theme" onSelect={() => run(openPanel)}>
             <Palette />
             打开外观设置
           </CommandItem>
@@ -156,7 +159,7 @@ export function CommandPalette(props: {
             </CommandItem>
           )}
         </CommandGroup>
-        {isAdmin() && (
+        {isAdmin && (
           <>
             <CommandSeparator />
             <CommandGroup heading="管理后台">
@@ -191,40 +194,39 @@ export function CommandPalette(props: {
             </CommandGroup>
           </>
         )}
-        <For each={props.categories} keyed={(category) => category.id}>{(category) => (
-          <CommandGroup heading={category().name}>
-            <For each={category().links} keyed={(link) => link.id}>{(link) => (
+        {categories.map((category) => (
+          <CommandGroup key={category.id} heading={category.name}>
+            {category.links.map((link) => (
               <CommandItem
-                value={`link-${link().id}`}
-                label={link().name}
-                keywords={[category().name, link().description, link().url, link().label ?? '']}
+                key={link.id}
+                value={`${category.name} ${link.name} ${link.description} ${link.url} ${link.label ?? ''}`}
                 onSelect={() => {
-                  const values = mergedValues(link())
-                  const missing = missingRequired(link(), values)
+                  const values = mergedValues(link)
+                  const missing = missingRequired(link, values)
                   if (missing.length > 0) {
                     toast.error(`请先在首页卡片里填写${missing.map((item) => item.label || item.key).join('、')}`)
-                    props.onOpenChange(false)
+                    onOpenChange(false)
                     return
                   }
-                  recordVisit(link().id)
-                  window.open(fillTemplate(link().url, values), '_blank', 'noopener,noreferrer')
-                  props.onOpenChange(false)
+                  recordVisit(link.id)
+                  window.open(fillTemplate(link.url, values), '_blank', 'noopener,noreferrer')
+                  onOpenChange(false)
                 }}
               >
-                <AppIcon name={link().name} icon={link().icon} url={link().url} class="size-7 rounded-lg text-xs" />
-                <span class="min-w-0 flex-1">
-                  <span class="flex items-center gap-1.5">
-                    <span class="truncate">{link().name}</span>
-                    <LinkLabel label={link().label} color={link().labelColor} />
+                <AppIcon name={link.name} icon={link.icon} url={link.url} className="size-7 rounded-lg text-xs" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate">{link.name}</span>
+                    <LinkLabel label={link.label} color={link.labelColor} />
                   </span>
-                  <span class="block truncate text-xs text-muted-foreground">
-                    {hostnameOf(link().url)}
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {hostnameOf(link.url)}
                   </span>
                 </span>
               </CommandItem>
-            )}</For>
+            ))}
           </CommandGroup>
-        )}</For>
+        ))}
       </CommandList>
     </CommandDialog>
   )

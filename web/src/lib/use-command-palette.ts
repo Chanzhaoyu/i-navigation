@@ -1,8 +1,9 @@
-import { createSignal, onSettled } from 'solid-js'
-export function useCommandPalette() {
-  const [open, setOpen] = createSignal(false)
+import { useEffect, useState } from 'react'
 
-  onSettled(() => {
+export function useCommandPalette() {
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
@@ -11,7 +12,7 @@ export function useCommandPalette() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  })
+  }, [])
 
-  return { get open() { return open() }, setOpen }
+  return { open, setOpen }
 }

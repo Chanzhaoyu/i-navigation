@@ -1,11 +1,10 @@
-import { Show } from 'solid-js'
+import type { CSSProperties } from 'react'
 
-export function LinkLabel(props: { label?: string; color?: string }) {
+export function LinkLabel({ label, color }: { label?: string; color?: string }) {
+  if (!label) return null
   return (
-    <Show when={props.label}>
-      <span class="nav-link-label" style={{ '--link-label-color': props.color || 'var(--primary)' }} title={props.label}>
-        <span class="truncate">{props.label}</span>
-      </span>
-    </Show>
+    <span className="nav-link-label" style={{ '--link-label-color': color || 'var(--primary)' } as CSSProperties} title={label}>
+      <span className="truncate">{label}</span>
+    </span>
   )
 }

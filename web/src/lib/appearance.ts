@@ -1,5 +1,5 @@
 // 外观是一份普通 JSON。登录用户存账号，游客存 localStorage。
-// index.html 里有一份更短的启动脚本，只负责在 Solid 启动前写上 data-*，避免闪一下旧颜色。
+// index.html 里有一份更短的启动脚本，只负责在 React 出来之前写上 data-*，避免闪一下旧颜色。
 // 改字段时两边一起改。
 
 export type PresetId = 'zinc' | 'paper' | 'moss' | 'midnight' | 'rose' | 'sea'
@@ -51,7 +51,7 @@ export const bannerPresets = [
 ] as const
 
 export const presets: { id: PresetId; label: string; swatch: string }[] = [
-  { id: 'zinc', label: '默认', swatch: '#2854bb' },
+  { id: 'zinc', label: '默认', swatch: '#2563eb' },
   { id: 'paper', label: '纸张', swatch: '#3f6f62' },
   { id: 'moss', label: '墨绿', swatch: '#1f7a4d' },
   { id: 'midnight', label: '午夜', swatch: '#6d28d9' },
@@ -168,12 +168,11 @@ export function resolveMode(mode: ThemeMode): 'light' | 'dark' {
 
 export function accentForeground(hex: string) {
   const value = Number.parseInt(hex.slice(1), 16)
-  const linear = (channel: number) => {
-    const sRGB = channel / 255
-    return sRGB <= 0.04045 ? sRGB / 12.92 : ((sRGB + 0.055) / 1.055) ** 2.4
-  }
-  const luminance = 0.2126 * linear((value >> 16) & 255) + 0.7152 * linear((value >> 8) & 255) + 0.0722 * linear(value & 255)
-  return luminance >= 0.17913 ? '#000000' : '#ffffff'
+  const red = (value >> 16) & 255
+  const green = (value >> 8) & 255
+  const blue = value & 255
+  const luma = (red * 299 + green * 587 + blue * 114) / 1000
+  return luma > 160 ? '#18181b' : '#ffffff'
 }
 
 // 把外观写到 <html> 上。颜色本身在 index.css 里按 data-preset 切换。

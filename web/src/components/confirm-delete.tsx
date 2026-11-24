@@ -9,7 +9,13 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 
-export function ConfirmDelete(props: {
+export function ConfirmDelete({
+  open,
+  title,
+  description,
+  onOpenChange,
+  onConfirm,
+}: {
   open: boolean
   title: string
   description: string
@@ -17,15 +23,15 @@ export function ConfirmDelete(props: {
   onConfirm: () => void
 }) {
   return (
-    <AlertDialog open={props.open} onOpenChange={props.onOpenChange}>
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{props.title}</AlertDialogTitle>
-          <AlertDialogDescription>{props.description}</AlertDialogDescription>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={props.onConfirm}>
+          <AlertDialogAction variant="destructive" onClick={onConfirm}>
             删除
           </AlertDialogAction>
         </AlertDialogFooter>

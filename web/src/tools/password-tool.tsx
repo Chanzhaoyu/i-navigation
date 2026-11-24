@@ -1,7 +1,8 @@
-import { createSignal } from 'solid-js'
+import { useState } from 'react'
+
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { toast } from '@/components/ui/toast'
+import { toast } from 'sonner'
 
 const sets = {
   lower: 'abcdefghijkmnopqrstuvwxyz',
@@ -11,20 +12,20 @@ const sets = {
 }
 
 export function PasswordTool() {
-  const [length, setLength] = createSignal(16)
-  const [password, setPassword] = createSignal('')
+  const [length, setLength] = useState(16)
+  const [password, setPassword] = useState('')
 
   function generate() {
-    if (!Number.isInteger(length()) || length() < 8 || length() > 64) return
+    if (!Number.isInteger(length) || length < 8 || length > 64) return
     const alphabet = sets.lower + sets.upper + sets.digit + sets.symbol
-    const bytes = new Uint32Array(length())
+    const bytes = new Uint32Array(length)
     crypto.getRandomValues(bytes)
     setPassword([...bytes].map((byte) => alphabet[byte % alphabet.length]).join(''))
   }
 
   return (
-    <form class="grid max-w-md gap-3" onSubmit={(event) => { event.preventDefault(); generate() }}>
-      <label class="grid gap-1 text-sm">
+    <form className="grid max-w-md gap-3" onSubmit={(event) => { event.preventDefault(); generate() }}>
+      <label className="grid gap-1 text-sm">
         长度
         <Input
           type="number"
@@ -32,21 +33,21 @@ export function PasswordTool() {
           max={64}
           step={1}
           required
-          value={String(length())}
-          onValueChange={(inputValue) => setLength(Number(inputValue))}
+          value={length}
+          onChange={(event) => setLength(Number(event.target.value))}
         />
       </label>
       <Button type="submit">
         生成
       </Button>
-      <Input readonly aria-label="生成的密码" class="font-mono" value={password()} />
+      <Input readOnly aria-label="生成的密码" className="font-mono" value={password} />
       <Button
         type="button"
         variant="outline"
-        disabled={!password()}
+        disabled={!password}
         onClick={async () => {
           try {
-            await navigator.clipboard.writeText(password())
+            await navigator.clipboard.writeText(password)
             toast.success('已复制密码')
           } catch {
             toast.error('复制失败')

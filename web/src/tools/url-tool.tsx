@@ -1,16 +1,17 @@
-import { createSignal } from 'solid-js'
+import { useState } from 'react'
+
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 
 export function UrlTool() {
-  const [text, setText] = createSignal('https://example.com/a b')
-  const [error, setError] = createSignal('')
+  const [text, setText] = useState('https://example.com/a b')
+  const [error, setError] = useState('')
 
   return (
-    <div class="grid gap-3">
-      <Textarea rows={6} aria-label="URL 文本" class="font-mono" value={text()} onValueChange={setText} />
-      <div class="flex gap-2">
-        <Button type="button" onClick={() => { setText(encodeURIComponent(text())); setError('') }}>
+    <div className="grid gap-3">
+      <Textarea rows={6} aria-label="URL 文本" className="font-mono" value={text} onChange={(event) => setText(event.target.value)} />
+      <div className="flex gap-2">
+        <Button type="button" onClick={() => { setText(encodeURIComponent(text)); setError('') }}>
           编码
         </Button>
         <Button
@@ -18,7 +19,7 @@ export function UrlTool() {
           variant="outline"
           onClick={() => {
             try {
-              setText(decodeURIComponent(text()))
+              setText(decodeURIComponent(text))
               setError('')
             } catch {
               setError('这不是合法的编码')
@@ -28,7 +29,7 @@ export function UrlTool() {
           解码
         </Button>
       </div>
-      {error() && <p class="text-sm text-destructive">{error()}</p>}
+      {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   )
 }

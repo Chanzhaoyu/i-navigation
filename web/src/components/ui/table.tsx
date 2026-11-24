@@ -1,33 +1,118 @@
-import type { JSX } from '@solidjs/web'
-import { omit } from 'solid-js'
+"use client"
 
-import { cn } from '@/lib/utils'
+import * as React from "react"
+import { cn } from "cn"
 
-export function Table(props: JSX.IntrinsicElements['table'] & { label: string }) {
-  const table = omit(props, 'label')
+function Table({ className, label, ...props }: React.ComponentProps<"table"> & { label: string }) {
   return (
-    <div class="data-table-scroll" role="region" aria-label={props.label} tabindex={0}>
-      <table {...table} data-slot="table" class={cn('ui-table', props.class)} />
+    <div
+      data-slot="table-container"
+      className="data-table-scroll relative w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+    >
+      <table
+        data-slot="table"
+        className={cn("w-full caption-bottom text-sm", className)}
+        {...props}
+      />
     </div>
   )
 }
 
-export function TableHeader(props: JSX.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead {...props} data-slot="table-header" />
+function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
+  return (
+    <thead
+      data-slot="table-header"
+      className={cn("[&_tr]:border-b", className)}
+      {...props}
+    />
+  )
 }
 
-export function TableBody(props: JSX.HTMLAttributes<HTMLTableSectionElement>) {
-  return <tbody {...props} data-slot="table-body" />
+function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
+  return (
+    <tbody
+      data-slot="table-body"
+      className={cn("[&_tr:last-child]:border-0", className)}
+      {...props}
+    />
+  )
 }
 
-export function TableRow(props: JSX.HTMLAttributes<HTMLTableRowElement>) {
-  return <tr {...props} data-slot="table-row" />
+function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
+  return (
+    <tfoot
+      data-slot="table-footer"
+      className={cn(
+        "border-t bg-muted/50 font-medium [&>tr]:last:border-b-0",
+        className
+      )}
+      {...props}
+    />
+  )
 }
 
-export function TableHead(props: JSX.ThHTMLAttributes<HTMLTableCellElement>) {
-  return <th {...props} scope="col" data-slot="table-head" />
+function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
+  return (
+    <tr
+      data-slot="table-row"
+      className={cn(
+        "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
+        className
+      )}
+      {...props}
+    />
+  )
 }
 
-export function TableCell(props: JSX.TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td {...props} data-slot="table-cell" />
+function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+  return (
+    <th
+      data-slot="table-head"
+      className={cn(
+        "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+  return (
+    <td
+      data-slot="table-cell"
+      className={cn(
+        "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function TableCaption({
+  className,
+  ...props
+}: React.ComponentProps<"caption">) {
+  return (
+    <caption
+      data-slot="table-caption"
+      className={cn("mt-4 text-sm text-muted-foreground", className)}
+      {...props}
+    />
+  )
+}
+
+export {
+  Table,
+  TableHeader,
+  TableBody,
+  TableFooter,
+  TableHead,
+  TableRow,
+  TableCell,
+  TableCaption,
 }

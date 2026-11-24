@@ -1,5 +1,5 @@
 import tailwindcss from '@tailwindcss/vite'
-import solid from '@solidjs/vite-plugin'
+import react from '@vitejs/plugin-react'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 
@@ -40,10 +40,8 @@ function siteTitle(defaultTitle: string, apiBase: string): Plugin {
 // 构建只写 web/dist（git 忽略）：make build 会把它拷进 embed 目录，分离部署时 nginx 直接托管。
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
-  const apiBase = env.VITE_DEV_API_TARGET || env.VITE_API_BASE || localApi
   return {
-    plugins: [solid(), tailwindcss(), siteTitle(env.VITE_SITE_TITLE?.trim() || '拾贰', apiBase)],
-    optimizeDeps: { exclude: ['@ui-sdk/core'] },
+    plugins: [react(), tailwindcss(), siteTitle(env.VITE_SITE_TITLE?.trim() || '拾贰', env.VITE_API_BASE || localApi)],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -53,8 +51,8 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0',
       port: 4317,
       proxy: {
-        '/api': { target: apiBase, changeOrigin: true },
-        '/swagger': { target: apiBase, changeOrigin: true },
+        '/api': { target: localApi, changeOrigin: true },
+        '/swagger': { target: localApi, changeOrigin: true },
       },
     },
     build: {
