@@ -1,5 +1,5 @@
 import { useMutation, useMutationState, useQuery } from '@tanstack/react-query'
-import { ArrowDownWideNarrow, CalendarDays, Clock3, LayoutGrid, List, Star } from 'lucide-react'
+import { ArrowDownWideNarrow, CalendarDays, LayoutGrid, List } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 
@@ -154,7 +154,6 @@ export function HomePage() {
   })), [categories, environment])
   const indexed = useMemo(() => new Map(filtered.flatMap((category) => category.links.map((link) => [link.id, { ...link, categoryId: category.id }] as const))), [filtered])
   const recentLinks = recentIds.flatMap((id) => indexed.get(id) ?? [])
-  const favoriteLinks = Array.from(favoriteIds).flatMap((id) => indexed.get(id) ?? [])
   const project = typeof view === 'number' ? categories.find(({ id }) => id === view) : undefined
   const activeView = (typeof view === 'number' && !project) || (!loggedIn && (view === 'saved' || view === 'recent')) ? 'all' : view
   const isOverview = activeView === 'all'
@@ -202,7 +201,7 @@ export function HomePage() {
   })
   const shortcuts = tags.data ?? []
 
-  function renderLink(link: PublicLink, categoryId: number, { showVisit = false, preview = false } = {}) {
+  function renderLink(link: PublicLink, categoryId: number, { showVisit = false } = {}) {
     const visitedAt = showVisit ? visits.get(link.id)?.lastVisitedAt : undefined
     return (
       <LinkCard
@@ -214,7 +213,6 @@ export function HomePage() {
         onToggleFavorite={() => toggleFavorite.mutate(link.id)}
         onEdit={() => setEditing({ ...link, categoryId })}
         visit={visitedAt ? { dateTime: visitedAt, label: visitTime(visitedAt) } : undefined}
-        preview={preview}
       />
     )
   }
@@ -262,28 +260,6 @@ export function HomePage() {
                 </div>
               )}
               <CountdownStrip />
-              {loggedIn && !navigation.isLoading && !navigation.isError && (
-                <div className="workspace-personal">
-                  {([
-                    { id: 'saved', title: '我的收藏', icon: Star, links: favoriteLinks, query: favorites, empty: '还没有收藏链接。' },
-                    { id: 'recent', title: '最近访问', icon: Clock3, links: recentLinks, query: activity, empty: '还没有访问记录。' },
-                  ] as const).map(({ id, title, icon: Icon, links, query, empty }) => (
-                    <section key={id} className="workspace-personal-panel" aria-labelledby={`workspace-preview-${id}`}>
-                      <header>
-                        <h2 id={`workspace-preview-${id}`}><Icon aria-hidden className="size-4" />{title}</h2>
-                        {links.length > 0 && <button type="button" aria-label={`查看全部${title}`} onClick={() => selectView(id)}>查看全部</button>}
-                      </header>
-                      {query.isLoading ? <Skeleton className="h-10 rounded-md" /> : links.length > 0 ? (
-                        <div className="nav-grid" data-view="list">
-                          {links.slice(0, 3).map((link) => renderLink(link, link.categoryId, { preview: true, showVisit: id === 'recent' }))}
-                        </div>
-                      ) : (
-                        <p>{query.isError ? '加载失败，请刷新重试。' : environment === 'all' ? empty : '当前环境下没有链接。'}</p>
-                      )}
-                    </section>
-                  ))}
-                </div>
-              )}
             </>
           )}
           <section className="workspace-directory" aria-labelledby="directory-heading">

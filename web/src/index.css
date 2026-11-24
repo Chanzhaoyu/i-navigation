@@ -502,7 +502,6 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
   border-color: color-mix(in srgb, var(--primary) 36%, var(--border));
   background: color-mix(in srgb, var(--nav-card-surface) 96%, light-dark(black, white));
 }
-html[data-card] .nav-card[data-preview]:not(:hover, :focus-within) { border-color: transparent; }
 
 .nav-card-icon {
   inline-size: 2rem;
@@ -510,7 +509,6 @@ html[data-card] .nav-card[data-preview]:not(:hover, :focus-within) { border-colo
   border-radius: min(var(--radius), .5rem);
   font-size: .95rem;
 }
-.nav-card[data-preview] .nav-card-icon { inline-size: 1.625rem; block-size: 1.625rem; }
 
 .workspace-select[data-slot="select-trigger"] {
   min-block-size: 2.25rem;
@@ -893,47 +891,6 @@ html[data-card] .nav-card[data-preview]:not(:hover, :focus-within) { border-colo
   }
   .workspace-side-symbol { inline-size: 1rem; block-size: 1rem; flex: none; }
   .workspace-count { font-size: .73rem; font-variant-numeric: tabular-nums; }
-  .workspace-personal {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-    gap: .85rem;
-    margin-block-end: 1.6rem;
-  }
-  .workspace-personal-panel {
-    min-inline-size: 0;
-    padding: .8rem;
-    border: 1px solid var(--workspace-line);
-    border-radius: min(var(--radius), .75rem);
-    background: var(--card);
-  }
-  .workspace-personal-panel header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: .5rem;
-    padding-inline: .2rem;
-    margin-block-end: .4rem;
-  }
-  .workspace-personal-panel h2 { display: flex; align-items: center; gap: .5rem; font-size: .91rem; font-weight: 650; }
-  .workspace-personal-panel h2 svg { color: var(--muted-foreground); }
-  .workspace-personal-panel header button {
-    flex: none;
-    padding: .3rem .25rem;
-    border-radius: .375rem;
-    color: var(--primary);
-    font-size: .76rem;
-    font-weight: 550;
-  }
-  .workspace-personal-panel header button:hover { background: var(--workspace-tint); }
-  .workspace-personal-panel > p { padding: .45rem .2rem; color: var(--muted-foreground); font-size: .81rem; }
-  .workspace-personal-panel .nav-grid { gap: .15rem; }
-  .workspace-personal-panel .nav-card-content {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: .2rem .55rem;
-  }
-  .workspace-personal-panel .nav-card-title { font-size: .84rem; }
 
   .workspace-directory { container: directory / inline-size; }
   .workspace-title {
@@ -1063,7 +1020,6 @@ html[data-card] .nav-card[data-preview]:not(:hover, :focus-within) { border-colo
   .nav-grid[data-view="list"] .nav-card-link { align-items: center; padding-block: calc(var(--nav-card-py) + .08rem); }
   .nav-grid[data-view="list"] .nav-card-menu { margin-block: 0; }
   .nav-grid[data-view="list"] .nav-card-arrow { margin-block-start: 0; }
-  .nav-grid[data-view="list"] .nav-card[data-preview] .nav-card-link { padding: .25rem 0 .25rem .3rem; }
 
   .nav-link-label {
     --link-label-color: var(--primary);

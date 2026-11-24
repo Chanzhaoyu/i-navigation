@@ -35,7 +35,6 @@ export function LinkCard({
   owned,
   favoritePending,
   visit,
-  preview,
   onToggleFavorite,
   onEdit,
 }: {
@@ -44,7 +43,6 @@ export function LinkCard({
   owned: boolean
   favoritePending: boolean
   visit?: { dateTime: string; label: string }
-  preview?: boolean
   onToggleFavorite: () => void
   onEdit: () => void
 }) {
@@ -91,7 +89,7 @@ export function LinkCard({
     <>
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <article className="nav-card" data-preview={preview || undefined}>
+          <article className="nav-card">
             <HoverCard openDelay={550}>
               <HoverCardTrigger asChild>
                 <a
@@ -126,7 +124,7 @@ export function LinkCard({
                       </span>
                       <LinkLabel label={link.label} color={link.labelColor} />
                     </span>
-                    {!preview && <span className="nav-card-description">{link.description || hostnameOf(link.url)}</span>}
+                    <span className="nav-card-description">{link.description || hostnameOf(link.url)}</span>
                     {visit && (
                       <time className="nav-card-time" dateTime={visit.dateTime} title={new Date(visit.dateTime).toLocaleString('zh-CN')}>{visit.label}</time>
                     )}
