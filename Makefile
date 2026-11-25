@@ -3,17 +3,21 @@
 #   make dev      同时启动 Go API（air 热重载）和 Vite
 #   make dev-api  只启动带热重载的 API
 #   make build    构建前端并编译出带页面的二进制 bin/navigation
+#   make build-windows  交叉编译出 Windows 可执行文件 bin/navigation.exe
 #   make run      构建后直接运行
 #   make test     跑 Go 测试（登录、CRUD、排序、级联删除）
 
 GO ?= go
 PNPM ?= pnpm
 BIN := bin/navigation
+WINDOWS_BIN := bin/navigation.exe
+# Windows 目标架构：amd64（默认）或 arm64。
+WIN_ARCH ?= amd64
 
 # go:embed 的目录。整个在 .gitignore 里，只由 make build 写入。
 DIST := internal/static/dist
 
-.PHONY: dev dev-api dev-web build build-web embed-web run test test-web vet lint tidy swagger docker
+.PHONY: dev dev-api dev-web build build-web build-windows embed-web run test test-web vet lint tidy swagger docker
 
 dev:
 	@echo "API  http://127.0.0.1:8791  （air：改 .go 会自动重启，改 web/ 不会）"
@@ -81,6 +85,11 @@ embed-web: build-web
 # -tags embeddist 才会把页面打进二进制。不加 tag 就是纯 API，页面交给 Vite 或 nginx。
 build: embed-web
 	CGO_ENABLED=0 $(GO) build -tags embeddist -trimpath -ldflags="-s -w" -o $(BIN) ./cmd/server
+
+# 交叉编译 Windows。CGO_ENABLED=0 才能从 macOS/Linux 直接产出 .exe。
+# 依赖 embed-web（rm/cp），所以要在 macOS、Linux 或 WSL/Git Bash 里执行 make。
+build-windows: embed-web
+	CGO_ENABLED=0 GOOS=windows GOARCH=$(WIN_ARCH) $(GO) build -tags embeddist -trimpath -ldflags="-s -w" -o $(WINDOWS_BIN) ./cmd/server
 
 run: build
 	./$(BIN)
