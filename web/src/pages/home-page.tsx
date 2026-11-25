@@ -236,7 +236,7 @@ export function HomePage() {
             storeChoice('nav.workspaceSidebar', collapsed ? 'expanded' : 'collapsed')
           }}
         />
-        <main className="min-w-0 pb-12">
+        <main className="workspace-main min-w-0 pb-12">
           {isOverview && (
             <>
               {(bannerStyle !== 'off' || shortcuts.length > 0) && (
@@ -249,8 +249,10 @@ export function HomePage() {
                     <section className="workspace-today" aria-label="今日概览">
                       <p className="workspace-greeting">{greeting(me.data?.displayName || me.data?.username)}</p>
                       <div className="workspace-date">
-                        <CalendarDays aria-hidden className="size-3.5 shrink-0" />
-                        <span>{today}</span>
+                        <span className="inline-flex items-center gap-2">
+                          <CalendarDays aria-hidden className="size-3.5 shrink-0" />
+                          {today}
+                        </span>
                         {todayLunar && <span className="workspace-lunar">{todayLunar}</span>}
                       </div>
                       {loggedIn && bannerWeather && <BannerWeather />}

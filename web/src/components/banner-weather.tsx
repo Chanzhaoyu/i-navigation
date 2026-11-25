@@ -28,11 +28,11 @@ export function BannerWeather() {
 
   return (
     <>
-      <button type="button" className="workspace-weather workspace-shortcut" onClick={() => setSettingsOpen(true)} aria-haspopup="dialog">
+      <button type="button" className="workspace-weather" onClick={() => setSettingsOpen(true)} aria-haspopup="dialog" title={weather?.location}>
         <CloudSun className="size-4 shrink-0" aria-hidden />
         {weather ? (
           <>
-            <span className="truncate"><strong>{Math.round(weather.temperature)}°</strong> · {weather.location} · {weather.condition}</span>
+            <span>{weather.location.split(' · ', 1)[0]} <strong>{Math.round(weather.temperature)}°</strong> {weather.condition}</span>
             <span className="sr-only">，更改天气地点</span>
           </>
         ) : label}
