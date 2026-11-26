@@ -97,6 +97,65 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body.data
 }
 
+function requestBlobWithProgress(
+  path: string,
+  body: FormData,
+  signal: AbortSignal | undefined,
+  onUploadProgress?: (percent: number) => void,
+) {
+  return new Promise<{ blob: Blob }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', apiUrl(path))
+    xhr.responseType = 'blob'
+    const token = getToken()
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+
+    const cleanup = () => signal?.removeEventListener('abort', abort)
+    const abort = () => xhr.abort()
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'))
+      return
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+
+    xhr.upload.onprogress = (event) => {
+      if (!event.lengthComputable || event.total <= 0) return
+      onUploadProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)))
+    }
+    xhr.onabort = () => {
+      cleanup()
+      reject(new DOMException('Aborted', 'AbortError'))
+    }
+    xhr.onerror = () => {
+      cleanup()
+      reject(new ApiError(0, 0, '网络连接失败'))
+    }
+    xhr.onload = async () => {
+      cleanup()
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve({ blob: xhr.response as Blob })
+        return
+      }
+      let body: Envelope<unknown> | null = null
+      try {
+        body = JSON.parse(await (xhr.response as Blob).text()) as Envelope<unknown>
+      } catch {
+        body = null
+      }
+      if (
+        xhr.status === 401 &&
+        token && token === getToken() &&
+        !window.location.pathname.startsWith('/admin/login')
+      ) {
+        clearToken()
+        window.location.assign('/admin/login')
+      }
+      reject(new ApiError(xhr.status, body?.code ?? xhr.status, body?.message || '处理失败'))
+    }
+    xhr.send(body)
+  })
+}
+
 async function download(path: string): Promise<Blob> {
   const headers = new Headers()
   const token = getToken()
@@ -380,12 +439,44 @@ export const api = {
   searchWeather(query: string) {
     return request<WeatherPlace[]>(`/api/me/widgets/weather/search?q=${encodeURIComponent(query)}`)
   },
+  compressStatus() {
+    return request<{ video: boolean }>('/api/tools/compress/status')
+  },
+  compressVideo(input: {
+    file: File
+    quality: number
+    width: number
+    height: number
+    fps: number
+    format: 'mp4' | 'webm'
+    audio: 'compressed' | 'high' | 'mute'
+    start: number
+    duration: number
+  }, signal?: AbortSignal, onUploadProgress?: (percent: number) => void) {
+    const body = new FormData()
+    body.set('file', input.file)
+    body.set('quality', String(input.quality))
+    body.set('width', String(input.width))
+    body.set('height', String(input.height))
+    body.set('fps', String(input.fps))
+    body.set('format', input.format)
+    body.set('audio', input.audio)
+    body.set('start', String(input.start))
+    body.set('duration', String(input.duration))
+    return requestBlobWithProgress('/api/tools/compress/video', body, signal, onUploadProgress)
+  },
   recordVisit(linkId: number) {
     return request<{ linkId: number }>('/api/me/visits', {
       method: 'POST',
       keepalive: true,
       body: JSON.stringify({ linkId }),
     })
+  },
+  clearVisits() {
+    return request<{ deleted: number }>('/api/me/visits', { method: 'DELETE' })
+  },
+  deleteVisit(linkId: number) {
+    return request<{ linkId: number }>(`/api/me/visits/${linkId}`, { method: 'DELETE' })
   },
   addFavorite(linkId: number) {
     return request<{ linkId: number }>('/api/me/favorites', {

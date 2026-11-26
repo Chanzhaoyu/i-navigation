@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { ConfirmDelete } from '@/components/confirm-delete'
 import { EventEditorDialog } from '@/components/event-editor-dialog'
 import { FeedsManager } from '@/components/feeds-manager'
+import { ManagementRowActions } from '@/components/management-row-actions'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
@@ -32,8 +33,8 @@ export function CalendarAdminPage() {
   })
 
   return (
-    <div className="max-w-3xl space-y-4">
-      <section className="interior-panel space-y-3 p-4">
+    <div className="max-w-5xl space-y-4">
+      <section className="interior-panel space-y-3 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">公开日程</h2>
           <Button onClick={() => setEditor({ event: null })}><Plus aria-hidden />新建公开日程</Button>
@@ -56,13 +57,18 @@ export function CalendarAdminPage() {
                   {event.repeatYearly && ' · 每年重复'}
                 </p>
               </div>
-              <Button variant="ghost" size="icon-sm" aria-label={`编辑 ${event.title}`} onClick={() => setEditor({ event })}><Pencil /></Button>
-              <Button variant="ghost" size="icon-sm" aria-label={`删除 ${event.title}`} disabled={remove.isPending} onClick={() => setPendingEvent(event)}><Trash2 /></Button>
+              <ManagementRowActions
+                label={event.title}
+                actions={[
+                  { label: '编辑', icon: Pencil, onSelect: () => setEditor({ event }) },
+                  { label: '删除', icon: Trash2, onSelect: () => setPendingEvent(event), destructive: true, disabled: remove.isPending },
+                ]}
+              />
             </li>
           ))}
         </ul>
       </section>
-      <section className="interior-panel space-y-3 p-4">
+      <section className="interior-panel space-y-3 p-5">
         <h2 className="font-semibold">节假日订阅</h2>
         <FeedsManager help />
       </section>

@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
 import { AppearanceFields } from '@/components/appearance-fields'
-import { ManagementLayout } from '@/components/management-layout'
+import { ManagementLayout, ManagementMobileSelect } from '@/components/management-layout'
 import { ProfileBrandingSection } from '@/components/branding-settings'
 import { ConfirmDelete } from '@/components/confirm-delete'
 import { EventEditorDialog } from '@/components/event-editor-dialog'
@@ -70,6 +70,14 @@ export function MePage() {
     <ManagementLayout
       label="个人中心"
       title={current.label}
+      mobileNavigation={(
+        <ManagementMobileSelect
+          label="个人中心"
+          value={current.id}
+          options={sections.map((item) => ({ value: item.id, label: item.label }))}
+          onChange={(value) => void navigate({ search: { section: value as MeSection } })}
+        />
+      )}
       navigation={sections.map((item) => (
         <Link
           key={item.id}

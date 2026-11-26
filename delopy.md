@@ -1,10 +1,10 @@
-# Windows 单 exe 部署（端口 3333）
+# Windows 单目录部署（端口 3333）
 
-本项目可以把 React 前端静态文件嵌入 Go 程序，最后部署一个 Windows `.exe`。运行后同一个 Go 进程提供页面和 API，不需要 IIS 托管前端，也不需要 Caddy 反向代理。如果想让域名直接走 80/443、地址里不带 `:3333`，再按「五、IIS 反向代理到 80 端口」加一个 IIS 站点即可。
+本项目可以把 React 前端静态文件嵌入 Go 程序，发布包同时附带 Windows `ffmpeg.exe`。运行后同一个 Go 进程提供页面和 API，不需要 IIS 托管前端，也不需要 Caddy 反向代理。两个 exe 必须放在同一目录，视频压缩才能直接使用，不依赖服务器 PATH。如果想让域名直接走 80/443、地址里不带 `:3333`，再按「五、IIS 反向代理到 80 端口」加一个 IIS 站点即可。
 
 访问地址示例：`http://nav.iseeteam.top:3333/`；配好 IIS 反代后为 `http://nav.iseeteam.top/`
 
-> `.exe` 内含前端和后端程序；数据库、JWT 密钥等运行配置仍放在旁边的 `.env` 中。SQLite 数据库文件单独保存在服务器上，升级时不能删除。
+> `navigation.exe` 内含前端和后端程序，`ffmpeg.exe` 负责视频转码；数据库、JWT 密钥等运行配置仍放在旁边的 `.env` 中。SQLite 数据库文件单独保存在服务器上，升级时不能删除。
 
 ## 服务器目录
 
@@ -13,31 +13,62 @@
 ```text
 D:\Apps\iSee.Navigation.Next\
   navigation.exe
+  ffmpeg.exe
   .env
   ecosystem.windows.config.cjs
+  THIRD_PARTY_NOTICES.md
   data\nav.db          # 首次启动后自动创建
   iis\web.config       # 可选：IIS 反向代理用，见第五节
 ```
 
-## 一、本地构建 Windows x64 exe
+## 一、本地构建 Windows 发布包
 
-本地需要安装与 `go.mod` 兼容的 Go、Node.js 22 和 pnpm。在仓库根目录执行：
+本地需要安装与 `go.mod` 兼容的 Go、Node.js 22、pnpm、`zip` 和 `unzip`。在仓库根目录执行：
 
 ```bash
 cd /Users/redon/Code/isee-navigation
-
-cd web
-pnpm install --frozen-lockfile
-pnpm build
-cd ..
-
-rm -rf internal/static/dist
-mkdir -p internal/static/dist bin
-cp -R web/dist/. internal/static/dist/
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags embeddist -trimpath -ldflags="-s -w" -o bin/navigation.exe ./cmd/server
+make package-windows
 ```
 
-如果服务器是 Windows ARM64，将 `GOARCH=amd64` 改成 `GOARCH=arm64`。构建成功后，只需把 `bin/navigation.exe` 复制到服务器的 `D:\Apps\iSee.Navigation.Next\navigation.exe`。`web/dist` 不需要另外上传。
+产物：
+
+```text
+release/isee-navigation-<版本>-windows-amd64.zip
+release/isee-navigation-<版本>-windows-amd64.zip.sha256
+```
+
+上传前可以核对 SHA256：
+
+```powershell
+Get-FileHash .\release\isee-navigation-<版本>-windows-amd64.zip -Algorithm SHA256
+# 和同名 .sha256 文件里的值比较
+```
+
+如果服务器是 Windows ARM64：
+
+```bash
+make package-windows WIN_ARCH=arm64
+```
+
+打包脚本默认从 BtbN/FFmpeg-Builds 下载带 H.264 编码能力的 GPL 静态 `ffmpeg.exe`。如果公司有审核过的二进制，可以指定：
+
+```bash
+FFMPEG_BIN=/absolute/path/to/ffmpeg.exe make package-windows
+```
+
+压缩包内已经包含 `navigation.exe`、`ffmpeg.exe`、`.env.example`、Windows PM2 配置和部署文档。不要把 `navigation.exe` 单独复制走；两个 exe 必须保持同目录。
+
+上传到服务器后，用 PowerShell 解压并覆盖程序文件：
+
+```powershell
+$zip = "D:\Downloads\isee-navigation-<版本>-windows-amd64.zip"
+Expand-Archive -Path $zip -DestinationPath "D:\Apps\iSee.Navigation.Next\release" -Force
+Copy-Item "D:\Apps\iSee.Navigation.Next\release\isee-navigation-*\navigation.exe" "D:\Apps\iSee.Navigation.Next\" -Force
+Copy-Item "D:\Apps\iSee.Navigation.Next\release\isee-navigation-*\ffmpeg.exe" "D:\Apps\iSee.Navigation.Next\" -Force
+Copy-Item "D:\Apps\iSee.Navigation.Next\release\isee-navigation-*\ecosystem.windows.config.cjs" "D:\Apps\iSee.Navigation.Next\" -Force
+```
+
+首次部署时把 `.env.example` 复制为 `.env` 再修改；升级时不要覆盖服务器已有的 `.env` 和 `data\nav.db`。
 
 ## 二、在服务器配置 `.env`
 
@@ -53,41 +84,15 @@ ADMIN_USERNAME=admin
 ADMIN_PASSWORD=替换成强密码
 # 用域名访问时填站点完整源。IIS 没保留 Host 头时必需，见第五节第 2 步
 CORS_ORIGINS=http://nav.iseeteam.top
+# 一般不需要填；留空会自动使用同目录 ffmpeg.exe
+FFMPEG_PATH=
 ```
 
 请替换 JWT 密钥和管理员初始密码。初始管理员只在数据库为空时创建；以后修改 `.env` 中的 `ADMIN_PASSWORD` 不会重置已有账号的密码。运行 PM2 的 Windows 用户必须能读写项目目录。
 
 ## 三、配置 PM2 运行 exe
 
-在 `D:\Apps\iSee.Navigation.Next\ecosystem.windows.config.cjs` 创建以下文件：
-
-```js
-const path = require("node:path");
-
-module.exports = {
-  apps: [
-    {
-      name: "isee-navigation",
-      cwd: __dirname,
-      script: path.join(__dirname, "navigation.exe"),
-      interpreter: "none",
-      exec_mode: "fork",
-      instances: 1,
-      autorestart: true,
-      watch: false,
-      restart_delay: 2000,
-      max_restarts: 10,
-      min_uptime: "10s",
-      time: true,
-      env: {
-        APP_ENV: "production",
-        APP_PORT: "3333",
-        GIN_MODE: "release",
-      },
-    },
-  ],
-};
-```
+发布包已经包含 `ecosystem.windows.config.cjs`，直接使用即可，不需要在服务器手写。配置把工作目录固定为 exe 所在目录，因此程序会读取同目录的 `.env`，也会自动找到同目录的 `ffmpeg.exe`。
 
 PowerShell 启动和检查：
 
@@ -101,6 +106,8 @@ Invoke-WebRequest http://127.0.0.1:3333/api/health
 ```
 
 `.env` 中的 `APP_PORT=3333` 和 PM2 环境变量都设为 3333，确保服务监听该端口。PM2 保持单实例，不要增加 `instances` 或执行 `pm2 scale`。
+
+登录后打开 `/apps/compress` 并切到「视频压缩」。页面没有出现「服务器尚未安装 FFmpeg」提示，就说明同目录 `ffmpeg.exe` 已被程序发现。
 
 ## 四、开放端口并访问
 
@@ -134,6 +141,8 @@ http://nav.iseeteam.top:3333/
 IIS 管理器点**服务器节点**（不是站点）→ 双击 **Application Request Routing Cache** → 右侧 **Server Proxy Settings…** → 勾选 **Enable proxy** → **Apply**。
 
 不开这一步，重写到外部地址会直接返回 404。
+
+同一个 **Server Proxy Settings** 页面把 **Time-out (seconds)** 改为 `600`。视频转码可能持续数分钟，ARR 默认超时会导致大文件在转码结束前断线。
 
 顺便让 ARR 把原始 `Host` 头原样转给 exe（强烈建议）：
 
@@ -177,8 +186,8 @@ IIS 管理器点**服务器节点**（不是站点）→ 双击 **Application Re
     </rewrite>
     <security>
       <requestFiltering>
-        <!-- 导入备份接口上限是 8 MB，这里放宽到 30 MB 够用 -->
-        <requestLimits maxAllowedContentLength="31457280" />
+        <!-- 视频压缩单文件上限 500MB，多留 multipart 开销 -->
+        <requestLimits maxAllowedContentLength="530000000" />
       </requestFiltering>
     </security>
   </system.webServer>
@@ -233,10 +242,11 @@ pm2 save
 
 ## 七、更新程序
 
-1. 本地重新执行「一、本地构建 Windows x64 exe」。
+1. 本地执行 `make package-windows` 生成新的完整发布包。
 2. 备份服务器上的 `data\nav.db`。
-3. 用新 `navigation.exe` 替换服务器上的旧文件。
-4. 重启并检查：
+3. 解压新包，同时替换 `navigation.exe`、`ffmpeg.exe` 和 `ecosystem.windows.config.cjs`。
+4. 保留已有 `.env`，对照包内 `.env.example` 手动合并新增配置。
+5. 重启并检查：
 
 ```powershell
 cd D:\Apps\iSee.Navigation.Next
@@ -244,14 +254,17 @@ pm2 restart isee-navigation
 pm2 logs isee-navigation --lines 100
 ```
 
-保留服务器的 `.env` 和 `data\nav.db`。部署包不需要 Node.js 或前端静态目录；Node.js/PM2 只用于管理 Go exe 的运行进程。
+不要只替换 `navigation.exe`。新旧版本可能依赖不同 FFmpeg 参数，`ffmpeg.exe` 应和 `navigation.exe` 一起更新。服务器只需要 PM2 来守护进程，不需要 Go、Node.js 或前端静态目录。
 
 ## 常见问题
 
 - **PM2 报 Script not found**：确认文件实际位于 `D:\Apps\iSee.Navigation.Next\navigation.exe`，并且配置中的 `script` 指向该路径。
 - **本机健康检查失败**：运行 `pm2 status` 和 `pm2 logs isee-navigation --lines 100`；确认 `.env` 和 PM2 配置里的端口是 `3333`。
 - **服务器本机可访问，外网打不开**：检查 Windows 防火墙和云安全组是否都开放 TCP `3333`。
-- **页面打开但 `/api/...` 失败**：本地构建时必须复制 `web/dist` 到 `internal/static/dist`，并使用 `-tags embeddist` 编译。
+- **页面打开但 `/api/...` 失败**：确认服务器上运行的是 `make package-windows` 生成的 `navigation.exe`，不是普通 `go build` 的纯 API 产物。
+- **视频页提示服务器未安装 FFmpeg**：确认 `ffmpeg.exe` 与 `navigation.exe` 在同一目录；如果仍不可用，在 `.env` 里显式设置 `FFMPEG_PATH=D:/Apps/iSee.Navigation.Next/ffmpeg.exe` 后重启 PM2。
+- **上传大视频返回 413**：IIS 的 `web.config` 必须使用新的 `maxAllowedContentLength="530000000"`；Nginx 使用 `client_max_body_size 520m`。
+- **转码到一半报 502/504**：IIS ARR 的超时改为 600 秒；Nginx 设置 `proxy_read_timeout 600s` 和 `proxy_send_timeout 600s`。
 - **重启后数据消失**：确认 `DATABASE_PATH` 指向固定的数据目录，更新时不要删除 `data\nav.db`。
 - **反代后 404 或空白页**：第五节第 2 步的 **Enable proxy** 没开。
 - **反代后报 500.19**：`web.config` 本身没被正确解析。看错误页的「错误代码」：`0x8007000d` 多半是 XML 写坏或整段配置粘了两遍，`0x80070021` 是配置节被锁，`0x80070005` 是 `IIS_IUSRS` 没有读取权限。另外确认 URL Rewrite 模块已安装。

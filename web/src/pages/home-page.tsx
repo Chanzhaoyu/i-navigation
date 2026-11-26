@@ -1,10 +1,11 @@
 import { useMutation, useMutationState, useQuery } from '@tanstack/react-query'
-import { ArrowDownWideNarrow, CalendarDays, LayoutGrid, List } from 'lucide-react'
+import { ArrowDownWideNarrow, CalendarDays, LayoutGrid, List, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 
 import { BannerWeather } from '@/components/banner-weather'
 import { CommandPalette } from '@/components/command-palette'
+import { ConfirmDelete } from '@/components/confirm-delete'
 import { CountdownStrip } from '@/components/countdown-strip'
 import { Field } from '@/components/field'
 import { LinkCard } from '@/components/link-card'
@@ -125,6 +126,7 @@ export function HomePage() {
   const [collapsed, setCollapsed] = useState(() => readChoice('nav.workspaceSidebar', ['expanded', 'collapsed'], 'expanded') === 'collapsed')
   const [sort, setSort] = useState<SortMode>('default')
   const [editing, setEditing] = useState<CatalogLink | null>(null)
+  const [clearingVisits, setClearingVisits] = useState(false)
 
   useEffect(() => {
     if (bannerStyle === 'off') return
@@ -195,6 +197,22 @@ export function HomePage() {
     ]),
     onError: (error: Error) => toast.error(error.message),
   })
+  const clearVisits = useMutation({
+    mutationFn: api.clearVisits,
+    onSuccess: ({ deleted }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.widgetData })
+      toast.success(deleted > 0 ? `已清除 ${deleted} 条最近访问记录` : '最近访问记录已清空')
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+  const forgetVisit = useMutation({
+    mutationFn: api.deleteVisit,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.widgetData })
+      toast.success('已从最近访问中移除')
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
   const pendingFavorites = useMutationState({
     filters: { mutationKey: favoriteMutationKey, status: 'pending' },
     select: (mutation) => mutation.state.variables,
@@ -212,6 +230,7 @@ export function HomePage() {
         favoritePending={pendingFavorites.includes(link.id)}
         onToggleFavorite={() => toggleFavorite.mutate(link.id)}
         onEdit={() => setEditing({ ...link, categoryId })}
+        onForgetVisit={activeView === 'recent' ? () => forgetVisit.mutate(link.id) : undefined}
         visit={visitedAt ? { dateTime: visitedAt, label: visitTime(visitedAt) } : undefined}
       />
     )
@@ -297,6 +316,11 @@ export function HomePage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {activeView === 'recent' && recentLinks.length > 0 && (
+                  <Button variant="outline" size="sm" disabled={clearVisits.isPending} onClick={() => setClearingVisits(true)}>
+                    <Trash2 aria-hidden />清除记录
+                  </Button>
+                )}
                 <div className="workspace-display" role="group" aria-label="显示方式">
                   {displayOptions.map(({ id, label, icon: Icon }) => (
                     <button key={id} type="button" aria-pressed={display === id} aria-label={label} title={label} onClick={() => {
@@ -362,6 +386,16 @@ export function HomePage() {
         environmentLabel={environment === 'all' ? undefined : selectedEnvironment.label}
       />
       <ToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} />
+      <ConfirmDelete
+        open={clearingVisits}
+        title="清除最近访问记录？"
+        description="会清空全部访问时间和次数，但不会删除链接或收藏。此操作无法撤销。"
+        onOpenChange={setClearingVisits}
+        onConfirm={() => {
+          setClearingVisits(false)
+          clearVisits.mutate()
+        }}
+      />
     </div>
   )
 }

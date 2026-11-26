@@ -6,6 +6,7 @@ tmp
 .idea
 .vscode
 bin
+release
 data
 *.db
 *.db-wal

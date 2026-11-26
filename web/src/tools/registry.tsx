@@ -5,6 +5,7 @@ import {
   Calculator,
   KeyRound,
   Link2,
+  Minimize2,
   QrCode,
   Regex,
   type LucideIcon,
@@ -15,7 +16,7 @@ import {
 // 1. 在 internal/router 加一条 /api/tools/<id>，需要登录就挂 RequireAuth。
 // 2. 在 web/src/lib/api.ts 加一个方法。
 // 3. 工具组件里调用它。不要在组件里直接拼另一套 fetch。
-export type ToolCategory = '开发' | '编码' | '日常'
+export type ToolCategory = '开发' | '编码' | '日常' | '媒体'
 
 export type ToolDefinition = {
   id: string
@@ -83,9 +84,17 @@ export const tools: ToolDefinition[] = [
     icon: Calculator,
     component: lazy(() => import('@/tools/calculator-tool').then((m) => ({ default: m.CalculatorTool }))),
   },
+  {
+    id: 'compress',
+    name: '媒体压缩',
+    description: '批量压缩图片，视频转码、裁剪与缩放',
+    category: '媒体',
+    icon: Minimize2,
+    component: lazy(() => import('@/tools/media-compress-tool').then((m) => ({ default: m.MediaCompressTool }))),
+  },
 ]
 
-export const toolCategories: ToolCategory[] = ['开发', '编码', '日常']
+export const toolCategories: ToolCategory[] = ['开发', '编码', '日常', '媒体']
 
 export function findTool(id: string) {
   return tools.find((tool) => tool.id === id)

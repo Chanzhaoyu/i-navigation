@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 
 import { ConfirmDelete } from '@/components/confirm-delete'
 import { Field } from '@/components/field'
+import { ManagementRowActions } from '@/components/management-row-actions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -55,7 +56,7 @@ export function ChangelogAdminPage() {
 
   return (
     <div className="max-w-5xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="management-page-toolbar">
         <div>
           <p className="text-sm text-muted-foreground">先保存草稿，确认内容后再发布到公开更新页。</p>
           <Button className="mt-2 px-0" variant="link" asChild>
@@ -71,9 +72,9 @@ export function ChangelogAdminPage() {
         </Button>
       </div>
 
-      {entries.isLoading && <Skeleton className="h-64 rounded-2xl" />}
+      {entries.isLoading && <Skeleton className="h-64 rounded-xl" />}
       {entries.isError && (
-        <div className="rounded-2xl border bg-card p-6" role="alert">
+        <div className="interior-panel p-6" role="alert">
           <p>{(entries.error as Error).message}</p>
           <Button className="mt-3" variant="outline" onClick={() => void entries.refetch()}>
             重试
@@ -81,7 +82,7 @@ export function ChangelogAdminPage() {
         </div>
       )}
       {entries.isSuccess && entries.data.length === 0 && (
-        <div className="rounded-2xl border border-dashed bg-card px-6 py-14 text-center">
+        <div className="workspace-empty">
           <History className="mx-auto size-6 text-muted-foreground" />
           <p className="mt-3 font-medium">还没有更新日志</p>
           <p className="mt-1 text-sm text-muted-foreground">创建一条草稿，完成后再发布。</p>
@@ -92,7 +93,7 @@ export function ChangelogAdminPage() {
           {entries.data.map((entry) => {
             const date = entry.releaseAt ?? entry.publishedAt
             return (
-              <li key={entry.id} className="rounded-2xl border bg-card p-5">
+              <li key={entry.id} className="interior-panel p-5">
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -121,18 +122,13 @@ export function ChangelogAdminPage() {
                       {entry.published ? <EyeOff /> : <Eye />}
                       {entry.published ? '撤回' : '发布'}
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => setEditor({ entry })}>
-                      <FilePenLine />
-                      编辑
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={`删除 ${entry.title}`}
-                      onClick={() => setPendingDelete(entry)}
-                    >
-                      <Trash2 />
-                    </Button>
+                    <ManagementRowActions
+                      label={entry.title}
+                      actions={[
+                        { label: '编辑', icon: FilePenLine, onSelect: () => setEditor({ entry }) },
+                        { label: '删除', icon: Trash2, onSelect: () => setPendingDelete(entry), destructive: true },
+                      ]}
+                    />
                   </div>
                 </div>
               </li>

@@ -35,7 +35,7 @@ RUN if [ "$EMBED_WEB" = "true" ]; then \
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 65532 --home /data --shell /usr/sbin/nologin nav \
     && mkdir -p /data \

@@ -363,6 +363,24 @@ func (s *WidgetService) Visit(userID, linkID uint) error {
 	}).Create(&row).Error
 }
 
+// ClearVisits 清空当前用户的全部最近访问记录，不影响链接和收藏。
+func (s *WidgetService) ClearVisits(userID uint) (int64, error) {
+	result := s.db.Where("user_id = ?", userID).Delete(&model.LinkVisit{})
+	return result.RowsAffected, result.Error
+}
+
+// DeleteVisit 从当前用户的最近访问中移除一条链接。
+func (s *WidgetService) DeleteVisit(userID, linkID uint) error {
+	result := s.db.Where("user_id = ? AND link_id = ?", userID, linkID).Delete(&model.LinkVisit{})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *WidgetService) SearchWeather(ctx context.Context, query string) ([]WeatherPlace, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || utf8.RuneCountInString(query) > 64 {

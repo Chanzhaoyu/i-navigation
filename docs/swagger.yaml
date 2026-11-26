@@ -2153,6 +2153,19 @@ paths:
       tags:
       - me
   /api/me/visits:
+    delete:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 清空最近访问
+      tags:
+      - me-widgets
     post:
       consumes:
       - application/json
@@ -2173,6 +2186,30 @@ paths:
       security:
       - BearerAuth: []
       summary: 记录最近访问
+      tags:
+      - me-widgets
+  /api/me/visits/{id}:
+    delete:
+      parameters:
+      - description: 链接 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 移除最近访问
       tags:
       - me-widgets
   /api/me/widgets:
@@ -2318,6 +2355,87 @@ paths:
       summary: 可见快捷标签
       tags:
       - portal
+  /api/tools/compress/status:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 压缩工具状态
+      tags:
+      - tools-compress
+  /api/tools/compress/video:
+    post:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: 视频文件，最大 500MB
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: 压缩质量 1–100
+        in: formData
+        name: quality
+        required: true
+        type: integer
+      - description: 最大宽度，0 表示不限制
+        in: formData
+        name: width
+        type: integer
+      - description: 最大高度，0 表示不限制
+        in: formData
+        name: height
+        type: integer
+      - description: 输出帧率，0 表示保持原帧率
+        in: formData
+        name: fps
+        type: integer
+      - description: mp4 或 webm
+        in: formData
+        name: format
+        type: string
+      - description: compressed、high 或 mute
+        in: formData
+        name: audio
+        type: string
+      - description: 裁剪开始时间（秒）
+        in: formData
+        name: start
+        type: number
+      - description: 裁剪时长（秒）
+        in: formData
+        name: duration
+        type: number
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Envelope'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 压缩视频
+      tags:
+      - tools-compress
 securityDefinitions:
   BearerAuth:
     description: 值为 "Bearer {token}"，token 来自 POST /api/auth/login。

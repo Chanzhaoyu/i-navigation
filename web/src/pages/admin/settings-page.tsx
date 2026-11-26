@@ -56,10 +56,10 @@ export function SettingsPage() {
   })
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="max-w-5xl space-y-6">
       <SiteBrandingSection />
       <SiteThemeSection />
-      <section className="flex items-center justify-between rounded-2xl border bg-card p-4">
+      <section className="interior-panel flex items-center justify-between p-4">
         <div>
           <h2 className="font-medium">允许自行注册</h2>
           <p className="text-sm text-muted-foreground">关掉之后，只有超级管理员能创建账号。</p>
@@ -71,7 +71,7 @@ export function SettingsPage() {
           aria-label="允许自行注册"
         />
       </section>
-      <section className="space-y-3 rounded-2xl border bg-card p-4">
+      <section className="interior-panel space-y-3 p-4">
         <h2 className="font-medium">用户</h2>
         {users.isLoading && <p className="text-sm text-muted-foreground" role="status">正在加载用户…</p>}
         {users.isError && (
@@ -167,7 +167,7 @@ export function SettingsPage() {
           onOpenChange={(open) => !open && setResetting(null)}
         />
       )}
-      <section className="rounded-2xl border bg-card p-4">
+      <section className="interior-panel p-4">
         <h2 className="mb-1 font-medium">管理员密码</h2>
         <p className="mb-4 text-sm text-muted-foreground">修改自己的密码需要验证当前密码。</p>
         <PasswordForm username={me.data?.username} compact />

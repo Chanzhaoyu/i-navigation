@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowUpRight, Copy, Ellipsis, Info, Pencil, Star, StickyNote } from 'lucide-react'
+import { ArrowUpRight, Copy, Ellipsis, Info, Pencil, Star, StickyNote, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { LinkDrawer } from '@/components/link-drawer'
@@ -37,6 +37,7 @@ export function LinkCard({
   visit,
   onToggleFavorite,
   onEdit,
+  onForgetVisit,
 }: {
   link: PublicLink
   favorited: boolean
@@ -45,6 +46,7 @@ export function LinkCard({
   visit?: { dateTime: string; label: string }
   onToggleFavorite: () => void
   onEdit: () => void
+  onForgetVisit?: () => void
 }) {
   const navigate = useNavigate()
   const [paramsOpen, setParamsOpen] = useState(false)
@@ -82,6 +84,7 @@ export function LinkCard({
     { label: '复制链接', icon: Copy, run: () => void copy() },
     { label: favorited ? '取消收藏' : '收藏', icon: Star, run: favorite, disabled: favoritePending },
     { label: '查看详情', icon: Info, run: () => setDrawer(true) },
+    ...(onForgetVisit ? [{ label: '从最近访问中移除', icon: Trash2, run: onForgetVisit }] : []),
     ...(owned ? [{ label: '编辑', icon: Pencil, run: onEdit }] : []),
   ]
 

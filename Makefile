@@ -4,6 +4,8 @@
 #   make dev-api  只启动带热重载的 API
 #   make build    构建前端并编译出带页面的二进制 bin/navigation
 #   make build-windows  交叉编译出 Windows 可执行文件 bin/navigation.exe
+#   make package  生成带 ffmpeg 的 Linux 发布包
+#   make package-windows  生成带 ffmpeg.exe 的 Windows 发布包
 #   make run      构建后直接运行
 #   make test     跑 Go 测试（登录、CRUD、排序、级联删除）
 
@@ -13,11 +15,14 @@ BIN := bin/navigation
 WINDOWS_BIN := bin/navigation.exe
 # Windows 目标架构：amd64（默认）或 arm64。
 WIN_ARCH ?= amd64
+PACKAGE_OS ?= linux
+PACKAGE_ARCH ?= amd64
+PACKAGE_VERSION ?=
 
 # go:embed 的目录。整个在 .gitignore 里，只由 make build 写入。
 DIST := internal/static/dist
 
-.PHONY: dev dev-api dev-web build build-web build-windows embed-web run test test-web vet lint tidy swagger docker
+.PHONY: dev dev-api dev-web build build-web build-windows embed-web package package-linux package-windows run test test-web vet lint tidy swagger docker
 
 dev:
 	@echo "API  http://127.0.0.1:8791  （air：改 .go 会自动重启，改 web/ 不会）"
@@ -96,3 +101,13 @@ run: build
 
 docker:
 	docker build -t navigation:local .
+
+# 发布包会同时放入 navigation 和同目录 ffmpeg，服务器不需要额外安装。
+# 默认从 FFmpeg-Builds 下载对应平台的 GPL 静态构建；也可以指定 FFMPEG_BIN。
+package: package-linux
+
+package-linux:
+	TARGET_OS=$(PACKAGE_OS) TARGET_ARCH=$(PACKAGE_ARCH) PACKAGE_VERSION="$(PACKAGE_VERSION)" ./scripts/package.sh
+
+package-windows:
+	TARGET_OS=windows TARGET_ARCH=$(WIN_ARCH) PACKAGE_VERSION="$(PACKAGE_VERSION)" ./scripts/package.sh

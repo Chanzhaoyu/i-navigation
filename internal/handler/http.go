@@ -51,6 +51,8 @@ func writeServiceError(c *gin.Context, err error) {
 		response.Fail(c, http.StatusUnauthorized, err.Error())
 	case errors.Is(err, service.ErrNotFound):
 		response.Fail(c, http.StatusNotFound, err.Error())
+	case errors.Is(err, service.ErrCompressUnavailable):
+		response.Fail(c, http.StatusServiceUnavailable, err.Error())
 	case errors.Is(err, service.ErrBadRequest),
 		errors.Is(err, service.ErrInvalidURL),
 		errors.Is(err, service.ErrCategoryMissing),

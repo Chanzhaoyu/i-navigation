@@ -120,3 +120,44 @@ func (h *WidgetHandler) Visit(c *gin.Context) {
 	}
 	response.OK(c, gin.H{"linkId": req.LinkID})
 }
+
+// ClearVisits 清空当前用户的最近访问记录。
+//
+//	@Summary		清空最近访问
+//	@Tags			me-widgets
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	response.Envelope
+//	@Router			/api/me/visits [delete]
+func (h *WidgetHandler) ClearVisits(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	deleted, err := h.widgets.ClearVisits(user.ID)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"deleted": deleted})
+}
+
+// DeleteVisit 移除当前用户的一条最近访问记录。
+//
+//	@Summary		移除最近访问
+//	@Tags			me-widgets
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		int	true	"链接 ID"
+//	@Success		200	{object}	response.Envelope
+//	@Failure		404	{object}	response.Envelope
+//	@Router			/api/me/visits/{id} [delete]
+func (h *WidgetHandler) DeleteVisit(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	linkID, ok := parseID(c)
+	if !ok {
+		return
+	}
+	if err := h.widgets.DeleteVisit(user.ID, linkID); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"linkId": linkID})
+}

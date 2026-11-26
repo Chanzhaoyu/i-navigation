@@ -19,12 +19,12 @@ export function ToolsDialog({ open, onOpenChange }: { open: boolean; onOpenChang
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(40rem,85dvh)] flex-col gap-0 overflow-hidden bg-card p-0 sm:max-w-4xl">
+      <DialogContent className="flex h-[min(54rem,90dvh)] w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden bg-card p-0 sm:max-w-none">
         <DialogHeader className="shrink-0 border-b py-3 ps-4 pe-10">
           <DialogTitle>应用</DialogTitle>
           <DialogDescription>固定的应用会出现在这里。</DialogDescription>
         </DialogHeader>
-        <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[12rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
+        <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[13rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
           <aside className="flex min-h-0 min-w-0 gap-1 overflow-auto border-b p-2 md:flex-col md:border-r md:border-b-0">
             {list.map((item) => (
               <button

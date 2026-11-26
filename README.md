@@ -124,7 +124,8 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 | `JWT_EXPIRE_HOURS` | `72` | token 有效期 |
 | `ADMIN_USERNAME` | `admin` | 初始管理员，仅首次 |
 | `ADMIN_PASSWORD` | `admin123` | 初始密码，仅首次 |
-| `CORS_ORIGINS` | Vite 的两个本地源 | 逗号分隔。生产环境同源，可以不改 |
+| `CORS_ORIGINS` | Vite 的两个本地源 | 逗号分隔。开发环境会自动放行本机 localhost 任意端口；生产环境只按此列表放行 |
+| `FFMPEG_PATH` | 空 | 视频压缩使用的 FFmpeg 二进制。空值时先找主程序同目录的 `ffmpeg(.exe)`，再回退到 PATH |
 
 `ADMIN_USERNAME` 对应的账号始终是超级管理员。注册开关存在数据库里，默认打开，可在管理页关掉。
 
@@ -153,7 +154,7 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 
 没有前缀的旧数据仍然能显示：`http` 开头当图片，其余当表情。
 
-应用中心在 `/apps`，单个工具在 `/apps/<id>`。首页的应用按钮只打开钉住的快捷启动。登记表在 `web/src/tools/registry.tsx`。每个工具有 `id`、`name`、`category`、`icon`、`description` 和一个 `lazy()` 组件。现在有 JSON 转 TypeScript、二维码、URL 编解码、Base64、随机密码、常用正则、计算器。要给某个工具加后端时：在 `internal/router` 加 `/api/tools/<id>`，在 `web/src/lib/api.ts` 加方法，组件里调用它。收藏的链接走 `GET/POST/DELETE /api/me/favorites`。新增链接只需分类、名称和链接地址。「标识」选填，例如「测试版」；填写后会显示在卡片上，不参与选择地址。旧环境记录仍可随 JSON 备份保留。地址里可以写 `{{变量}}`，变量定义在 `link_params`。打开时填一次，登录用户的上次填写记在 `link_param_memories`。公开备注在链接上，私人备注在 `link_notes`，只有本人能读写。
+应用中心在 `/apps`，单个工具在 `/apps/<id>`。首页的应用按钮只打开钉住的快捷启动。登记表在 `web/src/tools/registry.tsx`。每个工具有 `id`、`name`、`category`、`icon`、`description` 和一个 `lazy()` 组件。现在有 JSON 转 TypeScript、二维码、URL 编解码、Base64、随机密码、常用正则、计算器，以及图片/视频压缩。图片压缩在浏览器内批量完成，不上传文件，支持质量、最大宽高、WebP/JPEG/PNG 输出、单张裁剪、原图对比、单张下载和 ZIP 打包下载。下载文件保留原文件主名，只有输出格式变化时替换扩展名，方便直接覆盖原文件。视频压缩要求登录，并由后端调用 FFmpeg，最大 500MB，支持 MP4/WebM、质量、宽高上限、帧率、音轨策略和按秒裁剪；临时文件在响应后删除，页面可以取消正在进行的任务。本地开发可以安装 FFmpeg（macOS 可执行 `brew install ffmpeg`）；正式发布使用 `make package` 或 `make package-windows`，压缩包里已经带同目录 ffmpeg，Docker 镜像也已包含。`FFMPEG_PATH` 可以覆盖自动查找。要给某个工具加后端时：在 `internal/router` 加 `/api/tools/<id>`，在 `web/src/lib/api.ts` 加方法，组件里调用它。收藏的链接走 `GET/POST/DELETE /api/me/favorites`。新增链接只需分类、名称和链接地址。「标识」选填，例如「测试版」；填写后会显示在卡片上，不参与选择地址。旧环境记录仍可随 JSON 备份保留。地址里可以写 `{{变量}}`，变量定义在 `link_params`。打开时填一次，登录用户的上次填写记在 `link_param_memories`。公开备注在链接上，私人备注在 `link_notes`，只有本人能读写。
 
 管理后台的「导入导出」只处理公开导航数据。JSON 备份包含分类、链接、标识和模板参数，可在另一套实例里恢复；HTML 使用浏览器通用的 Netscape Bookmark 格式。导入是合并模式：同名分类复用，同一分类中地址相同的链接和同地址标签跳过，不覆盖现有数据。用户、密码、私人链接和私人备注不会导出。
 
@@ -198,6 +199,10 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 | GET | `/api/me/widgets/data` | 首页组件的天气、RSS、待办、最近访问和收藏数据 |
 | GET | `/api/me/widgets/weather/search?q=` | 搜索天气组件地点 |
 | POST | `/api/me/visits` | 记录最近打开的链接 |
+| DELETE | `/api/me/visits` | 清空当前用户的最近访问记录 |
+| DELETE | `/api/me/visits/:id` | 从最近访问中移除指定链接 |
+| GET | `/api/tools/compress/status` | 登录用户查看视频压缩是否可用 |
+| POST | `/api/tools/compress/video` | 登录用户上传并压缩视频 |
 | GET | `/api/me/sessions` | 当前用户的登录设备 |
 | DELETE | `/api/me/sessions` | 下线除当前设备外的所有会话 |
 | DELETE | `/api/me/sessions/:id` | 下线指定登录设备 |
@@ -218,16 +223,51 @@ make vet
 make lint     # 前端 oxlint
 make swagger  # 改了 handler 注释之后重生成 docs/
 make build    # pnpm build + 把页面嵌进 bin/navigation
+make package  # 生成 Linux 发布包，内含 navigation 和 ffmpeg
+make package-windows  # 生成 Windows 发布包，内含 navigation.exe 和 ffmpeg.exe
 make run      # 构建并启动
 ```
 
-`make build` 用 Vite 把页面构建到 `web/dist`（被 git 忽略），再拷进 `internal/static/dist`，最后加 `-tags embeddist` 编译。`go:embed` 在编译期把这个目录打进二进制，所以产物只有一个文件。前端产物不写进任何被 Git 跟踪的路径，日常打包不会弄脏工作区，也不需要再手动还原占位文件。
+`make build` 用 Vite 把页面构建到 `web/dist`（被 git 忽略），再拷进 `internal/static/dist`，最后加 `-tags embeddist` 编译。`go:embed` 在编译期把页面打进二进制。它只适合本机运行或已经自行安装 FFmpeg 的环境；正式发布应使用 `make package` / `make package-windows`。
 
 不带 tag 的 `go build ./cmd/server` 是纯 API 构建：不嵌入页面，`/api` 和 `/swagger` 照常可用，其余路径返回一段说明。`make dev`、air 和 `go test` 都走这个构建，所以没有 Node 也能编译和测试。
 
 前端按路由拆包，农历库也单独异步加载；缺失的 JS/CSS/图片请求会如实 404，不会把 `index.html` 当脚本返回。
 
-Docker（多阶段：Node 构建前端，Go 编译，最终镜像只有一个二进制）：
+### 发布包（推荐）
+
+发布包把运行所需的 `navigation(.exe)`、`ffmpeg(.exe)`、`.env.example`、部署文档和 PM2 配置放在同一个目录。程序没有设置 `FFMPEG_PATH` 时，会先查找自己旁边的 `ffmpeg` / `ffmpeg.exe`，找不到才回退到系统 PATH，所以服务器不需要再单独安装 FFmpeg。
+
+```bash
+make package-windows                         # Windows amd64，产物在 release/*.zip
+make package-windows WIN_ARCH=arm64          # Windows arm64
+make package                                 # Linux amd64，产物在 release/*.tar.gz
+make package PACKAGE_ARCH=arm64              # Linux arm64
+make package PACKAGE_VERSION=v1.2.3          # 指定发布版本号
+```
+
+默认从 BtbN/FFmpeg-Builds 下载对应平台的 GPL 静态构建，缓存在 `tmp/ffmpeg-cache/`。如果需要使用公司审核过的 FFmpeg：
+
+```bash
+FFMPEG_BIN=/absolute/path/to/ffmpeg make package
+FFMPEG_BIN=/absolute/path/to/ffmpeg.exe make package-windows
+```
+
+也可以设置 `FFMPEG_SHA256` 校验下载压缩包。FFmpeg 的许可证和源码说明随包放在 `THIRD_PARTY_NOTICES.md`。`release/` 已被 Git 忽略。
+
+Windows + IIS 的完整目录、PM2、500MB 上传和反代设置见 [`delopy.md`](delopy.md)。
+
+发布包生成后可以直接检查内容：
+
+```bash
+unzip -l release/*windows-amd64.zip       # Windows
+tar -tzf release/*linux-amd64.tar.gz       # Linux
+(cd release && shasum -a 256 -c *.sha256) # 校验（Linux 可用 sha256sum）
+```
+
+部署并登录后打开 `/apps/compress` 的视频压缩页；没有出现「服务器尚未安装 FFmpeg」即表示同目录 FFmpeg 已被发现。
+
+Docker（多阶段：Node 构建前端，Go 编译，运行镜像只保留应用和系统 FFmpeg）：
 
 ```bash
 docker build -t navigation .
@@ -238,7 +278,7 @@ docker run --rm -p 8080:8080 \
   navigation
 ```
 
-容器里数据库在 `/data/nav.db`，端口 8080。镜像以非 root 用户运行。SQLite 是纯 Go 实现，所以构建阶段 `CGO_ENABLED=0`。
+容器里数据库在 `/data/nav.db`，端口 8080。镜像以非 root 用户运行，并已通过 Debian 软件包安装 FFmpeg。SQLite 是纯 Go 实现，所以构建阶段 `CGO_ENABLED=0`。
 
 ### 前后端分离部署
 
@@ -258,7 +298,8 @@ server {
     listen 80;
     server_name nav.example.com;
     root /opt/isee-navigation/web/dist;
-    client_max_body_size 25m;
+    # 视频压缩单文件上限 500MB，多留一点 multipart 开销
+    client_max_body_size 520m;
 
     # 前端路由：刷新 /admin/links 不 404
     location / {
@@ -274,6 +315,8 @@ server {
 
     location /api/ {
         proxy_pass http://127.0.0.1:8791;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -303,16 +346,39 @@ Docker 也可以只构建 API 镜像：`docker build --build-arg EMBED_WEB=false
 
 ### PM2
 
-PM2 在这里只负责守护编译后的 Go 二进制，运行时不需要 Node。仓库根目录的 `ecosystem.config.cjs` 已经设置好 `fork` 模式、单实例、工作目录和优雅退出等待时间。
+PM2 在这里只负责守护程序，运行时不需要 Go、Node 构建工具或系统 FFmpeg。发布包内的 `ecosystem.config.cjs` 已经把 `fork` 模式、单实例、工作目录和优雅退出等待时间配置好。
 
-服务器上需要安装 Go 1.27+、Node.js 22、pnpm 和 PM2。首次部署：
+推荐在本地或 CI 生成 Linux 包，再把压缩包上传服务器：
+
+```bash
+make package PACKAGE_ARCH=amd64
+```
+
+解压后目录类似：
+
+```text
+/opt/isee-navigation/
+  navigation
+  ffmpeg
+  ecosystem.config.cjs
+  .env
+  data/nav.db
+  README.md
+  THIRD_PARTY_NOTICES.md
+```
+
+服务器只需要安装 PM2：
 
 ```bash
 cd /opt/isee-navigation
 cp .env.example .env
+npm install -g pm2
+pm2 start ecosystem.config.cjs
+pm2 status
+pm2 logs isee-navigation --lines 100
 ```
 
-`make build` 生成的是当前系统和 CPU 架构的二进制。部署到 Linux 时要在服务器上构建，或者交叉编译成目标架构；不要把本机 macOS 的 `bin/navigation` 直接上传运行。
+`navigation` 和 `ffmpeg` 必须放在同一目录。没有设置 `FFMPEG_PATH` 时程序会自动使用旁边的 `ffmpeg`，不需要全局安装。
 
 至少修改 `.env` 中的这些值：
 
@@ -331,17 +397,7 @@ sudo mkdir -p /var/lib/isee-navigation
 sudo chown "$USER":"$(id -gn)" /var/lib/isee-navigation
 ```
 
-安装 PM2、构建并启动：
-
-```bash
-npm install -g pm2
-make build
-pm2 start ecosystem.config.cjs
-pm2 status
-pm2 logs isee-navigation --lines 100
-```
-
-`ecosystem.config.cjs` 把工作目录固定为仓库根目录，所以程序会读取同目录的 `.env`。配置里的 `APP_ENV=production` 会覆盖 `.env` 中的同名值。
+`ecosystem.config.cjs` 把工作目录固定为程序目录，所以程序会读取同目录的 `.env`。配置里的 `APP_ENV=production` 会覆盖 `.env` 中的同名值。
 
 确认本机接口可访问：
 
@@ -362,10 +418,12 @@ pm2 save
 server {
     listen 80;
     server_name nav.example.com;
-    client_max_body_size 25m;
+    client_max_body_size 520m;
 
     location / {
         proxy_pass http://127.0.0.1:8791;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -377,10 +435,12 @@ server {
 后续更新：
 
 ```bash
-git pull --ff-only
-make build
+# 上传并解压新的 release/*.tar.gz，覆盖 navigation、ffmpeg 和文档
+# 保留已有 .env、data/nav.db；新增配置项对照包内 .env.example 手动合并
 pm2 restart ecosystem.config.cjs --update-env
 ```
+
+如果坚持在服务器上从源码构建，服务器才需要 Go 1.27+、Node.js 22 和 pnpm。此时 `make build` 只生成二进制，仍需把 FFmpeg 放到 `bin/ffmpeg`，或设置 `FFMPEG_PATH` 指向可执行文件；更推荐直接使用发布包。
 
 不要用 `pm2 scale` 提高实例数，也不要把 `instances` 改成大于 1。SQLite 只适合单写进程，项目内的缓存和定时任务也按单实例设计。`fork` 模式没有零停机重载，更新时直接 `restart`。
 

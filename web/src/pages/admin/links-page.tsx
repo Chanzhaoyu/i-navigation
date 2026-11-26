@@ -9,7 +9,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { ChevronDown, GripVertical, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -17,6 +17,7 @@ import { z } from 'zod'
 import { Field } from '@/components/field'
 import { LinkLabel } from '@/components/link-label'
 import { LinkParamsEditor, type ParamDraft } from '@/components/link-params-editor'
+import { ManagementRowActions } from '@/components/management-row-actions'
 import { AppIcon } from '@/components/site-icon'
 import { IconPicker, keepIconPickerOpen } from '@/components/icon-picker'
 import { reorderById, useSortableSensors } from '@/components/sortable'
@@ -61,7 +62,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
 import { hostnameOf, linkAddressError } from '@/lib/format'
 import { invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
-import { cn } from '@/lib/utils'
 import type { Category, LinkRecord } from '@/lib/types'
 
 const schema = z.object({
@@ -78,29 +78,45 @@ const schema = z.object({
   enabled: z.boolean(),
 })
 
+const emptyLinkSelection = new Set<number>()
+
 type FormValues = z.infer<typeof schema>
 type LinkSubmission = FormValues & {
   params: (Omit<ParamDraft, 'options'> & { options: string[] })[]
 }
 
 export function LinksPage() {
-  const navigate = useNavigate()
+  const navigate = useNavigate({ from: '/admin/links' })
   const search = useSearch({ from: '/admin/links' })
   const sensors = useSortableSensors()
   const categories = useQuery({ queryKey: queryKeys.categories, queryFn: api.categories })
-  const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [order, setOrder] = useState<number[] | null>(null)
+  const [orderedLinks, setOrderedLinks] = useState<{ categoryId: number | null; ids: number[] } | null>(null)
   const [open, setOpen] = useState(() => Boolean(search.new))
   const [editing, setEditing] = useState<LinkRecord | null>(null)
   const [pendingDelete, setPendingDelete] = useState<LinkRecord | null>(null)
-  const [selectedLinkIds, setSelectedLinkIds] = useState<Set<number>>(() => new Set())
+  const [linkSelection, setLinkSelection] = useState<{ categoryId: number | null; ids: Set<number> }>({
+    categoryId: null,
+    ids: new Set(),
+  })
   const [bulkCategory, setBulkCategory] = useState('')
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
 
-  const selectedCategoryId =
-    selectedId != null && categories.data?.some((item) => item.id === selectedId)
-      ? selectedId
-      : (categories.data?.[0]?.id ?? null)
+  const selectedCategoryId = search.category != null && categories.data?.some((item) => item.id === search.category)
+    ? search.category
+    : (categories.data?.[0]?.id ?? null)
+
+  useEffect(() => {
+    const firstCategoryId = categories.data?.[0]?.id
+    if (firstCategoryId == null || selectedCategoryId === search.category) return
+    void navigate({
+      to: '/admin/links',
+      search: { ...search, category: firstCategoryId },
+      replace: true,
+    })
+  }, [categories.data, navigate, search, selectedCategoryId])
+
+  const order = orderedLinks?.categoryId === selectedCategoryId ? orderedLinks.ids : null
+  const selectedLinkIds = linkSelection.categoryId === selectedCategoryId ? linkSelection.ids : emptyLinkSelection
 
   const links = useQuery({
     queryKey: queryKeys.linksByCategory(selectedCategoryId ?? 0),
@@ -126,12 +142,12 @@ export function LinksPage() {
   const saveOrder = useMutation({
     mutationFn: api.reorderLinks,
     onError: (error: Error) => {
-      setOrder(null)
+      setOrderedLinks(null)
       toast.error(error.message)
       void queryClient.invalidateQueries({ queryKey: queryKeys.links })
     },
     onSuccess: async () => {
-      setOrder(null)
+      setOrderedLinks(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await invalidateNavigation()
     },
@@ -153,7 +169,7 @@ export function LinksPage() {
       return editing ? api.updateLink(editing.id, input) : api.createLink(input)
     },
     onSuccess: async () => {
-      setOrder(null)
+      setOrderedLinks(null)
       toast.success(editing ? '链接已保存' : '链接已创建')
       setEditorOpen(false)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
@@ -166,7 +182,7 @@ export function LinksPage() {
   const remove = useMutation({
     mutationFn: api.deleteLink,
     onSuccess: async () => {
-      setOrder(null)
+      setOrderedLinks(null)
       toast.success('链接已删除')
       setPendingDelete(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
@@ -179,7 +195,7 @@ export function LinksPage() {
   const toggle = useMutation({
     mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => api.updateLink(id, { enabled }),
     onSuccess: async () => {
-      setOrder(null)
+      setOrderedLinks(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await invalidateNavigation()
     },
@@ -195,7 +211,7 @@ export function LinksPage() {
           ? `已删除 ${result.deleted} 条链接`
           : `已更新 ${result.updated} 条链接`,
       )
-      setSelectedLinkIds(new Set())
+      setLinkSelection({ categoryId: selectedCategoryId, ids: new Set() })
       setBulkCategory('')
       setBulkDeleteOpen(false)
       await Promise.all([
@@ -208,22 +224,25 @@ export function LinksPage() {
   })
 
   function toggleSelected(id: number, checked: boolean) {
-    setSelectedLinkIds((current) => {
-      const next = new Set(current)
+    setLinkSelection((current) => {
+      const next = new Set(current.categoryId === selectedCategoryId ? current.ids : [])
       if (checked) next.add(id)
       else next.delete(id)
-      return next
+      return { categoryId: selectedCategoryId, ids: next }
     })
   }
 
   function toggleAll(checked: boolean) {
-    setSelectedLinkIds(checked ? new Set(rows.map((row) => row.id)) : new Set())
+    setLinkSelection({
+      categoryId: selectedCategoryId,
+      ids: checked ? new Set(rows.map((row) => row.id)) : new Set(),
+    })
   }
 
   function onDragEnd(event: DragEndEvent) {
     const next = reorderById(rows, event)
     if (!next) return
-    setOrder(next.map((item) => item.id))
+    setOrderedLinks({ categoryId: selectedCategoryId, ids: next.map((item) => item.id) })
     saveOrder.mutate(next.map((item) => item.id))
   }
 
@@ -232,79 +251,67 @@ export function LinksPage() {
   function setEditorOpen(next: boolean) {
     setOpen(next)
     if (!next && search.new) {
-      void navigate({ to: '/admin/links', search: {}, replace: true })
+      void navigate({
+        to: '/admin/links',
+        search: { category: selectedCategoryId ?? undefined },
+        replace: true,
+      })
     }
   }
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[12rem_minmax(0,1fr)]">
-      <aside className="h-fit rounded-xl border bg-card p-2">
-        <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">分类</p>
-        {categories.isLoading && <Skeleton className="h-12" />}
-        {categories.isError && (
-          <div className="px-2 pb-2 text-sm">
-            <p>分类暂时无法加载。</p>
-            <Button size="sm" variant="outline" className="mt-2" onClick={() => void categories.refetch()}>重试</Button>
-          </div>
-        )}
-        {categories.data?.length === 0 && (
-          <p className="px-2 py-3 text-sm text-muted-foreground">
-            还没有分类。
-            <Link to="/admin/categories" className="ml-1 text-primary underline-offset-4 hover:underline">
-              去创建
-            </Link>
-          </p>
-        )}
-        <div className="flex gap-1 overflow-x-auto p-0.5 xl:grid" role="group" aria-label="链接分类">
-          {categories.data?.map((category) => (
-            <button
-              key={category.id}
-              type="button"
-              onClick={() => {
-                setSelectedId(category.id)
-                setOrder(null)
-                setSelectedLinkIds(new Set())
-              }}
-              aria-pressed={category.id === selectedCategoryId}
-              className={cn(
-                'flex shrink-0 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm',
-                category.id === selectedCategoryId ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
-              )}
-            >
-              <span className="flex min-w-0 items-center gap-1.5">
-                <AppIcon name={category.name} icon={category.icon} className="size-5 rounded text-[11px]" />
-                <span className="truncate">{category.name}</span>
-              </span>
-              <span className="text-xs opacity-70">{category.linkCount}</span>
-            </button>
-          ))}
-        </div>
-      </aside>
-
+    <div className="min-w-0">
       <section className="min-w-0">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="min-w-0 break-words font-semibold">
-            {selected?.name ?? '分类链接'}
-          </h2>
-          <Button
-            disabled={categories.isLoading}
-            onClick={() => {
-              if (!categories.data?.length) {
-                toast.error('先创建一个分类')
-                return
-              }
-              setEditing(null)
-              setEditorOpen(true)
-            }}
-          >
-            <Plus />
-            新建链接
-          </Button>
+        <div className="workspace-directory-heading management-section-heading">
+          <div className="min-w-0">
+            <h2 className="workspace-group-title">
+              {selected && <AppIcon name={selected.name} icon={selected.icon} className="size-5 rounded-sm p-0" />}
+              <span className="workspace-group-name">{selected?.name ?? '分类链接'}</span>
+              <span className="workspace-group-count">{rows.length}</span>
+            </h2>
+            <p className="management-section-note">
+              {categories.data?.length === 0
+                ? <>还没有分类。<Link to="/admin/categories" className="text-primary underline-offset-4 hover:underline">去创建分类</Link></>
+                : '拖动左侧手柄调整首页顺序。'}
+            </p>
+          </div>
+          <div className="workspace-directory-controls">
+            <Select
+              value={selectedCategoryId ? String(selectedCategoryId) : ''}
+              onValueChange={(value) => void navigate({
+                to: '/admin/links',
+                search: { ...search, category: Number(value) },
+              })}
+            >
+              <SelectTrigger className="workspace-select" aria-label="链接分类">
+                <SelectValue placeholder="选择分类" />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start" className="workspace-select-content">
+                {(categories.data ?? []).map((category) => (
+                  <SelectItem key={category.id} value={String(category.id)}>{category.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              disabled={categories.isLoading}
+              onClick={() => {
+                if (!categories.data?.length) {
+                  toast.error('先创建一个分类')
+                  return
+                }
+                setEditing(null)
+                setEditorOpen(true)
+              }}
+            >
+              <Plus />
+              新建链接
+            </Button>
+          </div>
         </div>
 
         {links.isLoading && <Skeleton className="h-64 rounded-xl" />}
         {links.isError && (
-          <div className="rounded-xl border bg-card p-6">
+          <div className="interior-panel p-6">
             <p>{(links.error as Error).message}</p>
             <Button className="mt-3" variant="outline" onClick={() => links.refetch()}>
               重试
@@ -312,13 +319,13 @@ export function LinksPage() {
           </div>
         )}
         {links.isSuccess && rows.length === 0 && (
-          <div className="rounded-xl border border-dashed bg-card p-10 text-center">
+          <div className="workspace-empty">
             <p className="font-heading text-2xl">这个分类还是空的</p>
             <p className="mt-2 text-sm text-muted-foreground">添加第一条常去的链接。</p>
           </div>
         )}
         {rows.length > 0 && (
-          <div className="rounded-xl border bg-card">
+          <div className="interior-panel overflow-hidden">
             {activeSelectedIds.size > 0 && (
               <div className="flex flex-wrap items-center gap-2 border-b bg-muted/25 px-3 py-2">
                 <span className="text-sm font-medium">已选 {activeSelectedIds.size} 条</span>
@@ -537,10 +544,13 @@ function LinkRow({
         />
       </TableCell>
       <TableCell>
-        <div className="flex justify-end">
-          <Button variant="ghost" size="icon-sm" aria-label={`编辑 ${link.name}`} onClick={onEdit}><Pencil /></Button>
-          <Button variant="ghost" size="icon-sm" aria-label={`删除 ${link.name}`} onClick={onDelete}><Trash2 /></Button>
-        </div>
+        <ManagementRowActions
+          label={link.name}
+          actions={[
+            { label: '编辑', icon: Pencil, onSelect: onEdit },
+            { label: '删除', icon: Trash2, onSelect: onDelete, destructive: true },
+          ]}
+        />
       </TableCell>
     </TableRow>
   )

@@ -113,9 +113,13 @@ const categoriesRoute = createRoute({
 const linksRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'links',
-  validateSearch: (search: Record<string, unknown>): { new?: boolean } => ({
-    new: search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,
-  }),
+  validateSearch: (search: Record<string, unknown>): { new?: boolean; category?: number } => {
+    const category = Number(search.category)
+    return {
+      new: search.new === true || search.new === '1' || search.new === 'true' ? true : undefined,
+      category: Number.isSafeInteger(category) && category > 0 ? category : undefined,
+    }
+  },
   component: LinksPage,
 })
 

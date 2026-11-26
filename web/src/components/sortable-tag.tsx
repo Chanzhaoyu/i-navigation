@@ -2,6 +2,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical, Pencil, Trash2 } from 'lucide-react'
 
+import { ManagementRowActions } from '@/components/management-row-actions'
 import { AppIcon } from '@/components/site-icon'
 import { Button } from '@/components/ui/button'
 import type { Tag } from '@/lib/types'
@@ -34,8 +35,13 @@ export function SortableTag({ tag, onEdit, onDelete, disabled = false }: {
         <span className="block truncate text-sm font-medium">{tag.name}</span>
         <span className="block truncate text-xs text-muted-foreground">{tag.url}</span>
       </span>
-      <Button variant="ghost" size="icon-sm" aria-label={`编辑 ${tag.name}`} onClick={onEdit}><Pencil /></Button>
-      <Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={`删除 ${tag.name}`} onClick={onDelete}><Trash2 /></Button>
+      <ManagementRowActions
+        label={tag.name}
+        actions={[
+          { label: '编辑', icon: Pencil, onSelect: onEdit },
+          { label: '删除', icon: Trash2, onSelect: onDelete, destructive: true },
+        ]}
+      />
     </li>
   )
 }

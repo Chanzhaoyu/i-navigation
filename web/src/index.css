@@ -1117,6 +1117,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
   .interior-icon svg { inline-size: 1.2rem; block-size: 1.2rem; }
   .interior-icon[data-tone="编码"] { --tile-color: light-dark(#7754b5, #c6a6ff); }
   .interior-icon[data-tone="日常"] { --tile-color: light-dark(#15786a, #8adacd); }
+  .interior-icon[data-tone="媒体"] { --tile-color: light-dark(#b45309, #f8bf72); }
   .interior-panel {
     min-inline-size: 0;
     border: 1px solid var(--workspace-line);
@@ -1158,45 +1159,115 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     border-radius: inherit;
   }
 
-  .management-layout { display: grid; gap: 1.15rem; }
+  .media-compress { container-type: inline-size; }
+  .media-compress-layout { display: grid; gap: 1rem; }
+  @container (min-width: 58rem) {
+    .media-compress-layout {
+      grid-template-columns: 19rem minmax(0, 1fr);
+      align-items: start;
+    }
+  }
+
+  .management-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .management-mobile-nav { min-inline-size: 0; }
   .management-rail {
     min-inline-size: 0;
     align-self: start;
   }
-  .management-rail > p {
-    margin-block-end: .5rem;
-    color: var(--muted-foreground);
-    font-size: .82rem;
-    font-weight: 650;
+  .management-side {
+    display: grid;
+    gap: .1rem;
+    min-inline-size: 0;
+    padding-block-end: .35rem;
+    overflow-x: auto;
+    scrollbar-width: thin;
   }
   .management-nav {
     display: flex;
-    gap: .3rem;
+    gap: .12rem;
     overflow: auto;
-    padding: .18rem;
+    padding: 0 0 .15rem;
   }
   .management-nav a {
     display: flex;
+    flex: none;
     align-items: center;
     gap: .6rem;
-    padding: .55rem .7rem;
-    border-radius: var(--radius);
-    font-size: .85rem;
+    min-block-size: 2.35rem;
+    padding-inline: .6rem;
+    border-radius: .4375rem;
+    font-size: .84rem;
     white-space: nowrap;
   }
-  .management-nav svg { inline-size: 1rem; block-size: 1rem; flex: none; }
   .management-nav a:hover { background: var(--muted); }
   .management-nav [aria-current="page"] {
     background: var(--workspace-tint);
     color: var(--primary);
     font-weight: 650;
   }
+  .management-context { margin-block-start: .55rem; }
+  .management-category-list { display: grid; gap: .125rem; }
+  .management-context-action {
+    padding: .25rem;
+    border-radius: .375rem;
+    font-size: .72rem;
+    font-weight: 500;
+  }
+  .management-context-action:hover { background: var(--muted); color: var(--foreground); }
+  .management-heading { margin-block-end: 1.15rem; }
+  .management-description {
+    margin-block-start: .4rem;
+    color: var(--background-custom-foreground, var(--muted-foreground));
+    font-size: .8125rem;
+  }
+  .management-section-heading { margin-block-end: .75rem; }
+  .management-section-heading .workspace-group-title { margin-block-end: .12rem; }
+  .management-section-note {
+    color: var(--background-custom-foreground, var(--muted-foreground));
+    font-size: .78rem;
+  }
+  .management-page-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem 1rem;
+    margin-block-end: .25rem;
+  }
+  @media (max-width: 47.999rem) {
+    .management-side[data-mobile-navigation="true"] > .workspace-side-heading,
+    .management-side[data-mobile-navigation="true"] .management-nav { display: none; }
+    .management-side > .workspace-side-heading,
+    .management-context > .workspace-project-heading { display: none; }
+    .management-context { margin-block-start: .35rem; }
+    .management-category-list {
+      display: flex;
+      gap: .2rem;
+      overflow-x: auto;
+      padding-block-end: .1rem;
+      scrollbar-width: thin;
+    }
+    .management-context .workspace-project-item {
+      flex: none;
+      inline-size: auto;
+      max-inline-size: 14rem;
+    }
+  }
 
   .data-table-scroll {
     container: management-table / inline-size;
   }
   .management-table thead {
-    background: color-mix(in srgb, var(--muted) 50%, var(--card));
+    background: transparent;
+    color: var(--muted-foreground);
+    font-size: .74rem;
+  }
+  .management-table .management-table-address {
+    color: var(--muted-foreground);
   }
   .management-table-address-inline { display: none; }
   @container management-table (inline-size < 35rem) {
@@ -1291,6 +1362,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
   }
 
   @media (min-width: 48rem) {
+    .management-mobile-nav { display: none; }
     .changelog-layout:has(.changelog-years) {
       grid-template-columns: 7rem minmax(0, 1fr);
     }
@@ -1299,18 +1371,28 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
       inset-block-start: 4.75rem;
       flex-direction: column;
     }
-    .management-layout { grid-template-columns: 12rem minmax(0, 1fr); gap: clamp(1.25rem, 3vw, 2.75rem); }
+    .management-layout {
+      grid-template-columns: 14rem minmax(0, 1fr);
+      column-gap: clamp(1rem, 1.75vw, 2rem);
+    }
     .management-rail {
       position: sticky;
-      inset-block-start: 4.6rem;
-      padding: .75rem;
-      border: 1px solid var(--workspace-line);
-      border-radius: calc(var(--radius) + .45rem);
-      background: var(--card);
+      inset-block-start: calc(var(--workspace-header-size) + 1rem);
     }
-    .management-rail > p { padding-inline: .7rem; margin-block-start: .3rem; }
-    .management-nav { flex-direction: column; max-block-size: calc(100dvh - 8rem); }
-
+    .management-side {
+      max-block-size: calc(100dvb - var(--workspace-header-size) - 2rem);
+      padding: .5rem;
+      overflow-y: auto;
+      scrollbar-gutter: stable;
+      overscroll-behavior: contain;
+    }
+    .management-nav {
+      display: grid;
+      overflow: visible;
+      padding: 0;
+    }
+    .management-context { margin-block-start: 1.15rem; }
+    .management-category-list { display: grid; }
   }
   @media (min-width: 48rem) {
     .workspace-rail { display: block; }

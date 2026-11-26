@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TARGET_OS="${TARGET_OS:-linux}"
+TARGET_ARCH="${TARGET_ARCH:-amd64}"
+FFMPEG_FLAVOR="${FFMPEG_FLAVOR:-gpl}"
+OUT_DIR="${OUT_DIR:-$ROOT/release}"
+CACHE_DIR="${FFMPEG_CACHE_DIR:-$ROOT/tmp/ffmpeg-cache}"
+
+VERSION="${PACKAGE_VERSION:-}"
+if [[ -z "$VERSION" ]]; then
+  VERSION="$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || date +%Y%m%d-%H%M%S)"
+fi
+VERSION="$(printf '%s' "$VERSION" | tr '/ ' '__')"
+
+case "$TARGET_OS/$TARGET_ARCH" in
+  linux/amd64) FFMPEG_ASSET="linux64" ; FFMPEG_EXT="tar.xz" ; FFMPEG_FILE="ffmpeg" ;;
+  linux/arm64) FFMPEG_ASSET="linuxarm64" ; FFMPEG_EXT="tar.xz" ; FFMPEG_FILE="ffmpeg" ;;
+  windows/amd64) FFMPEG_ASSET="win64" ; FFMPEG_EXT="zip" ; FFMPEG_FILE="ffmpeg.exe" ;;
+  windows/arm64) FFMPEG_ASSET="winarm64" ; FFMPEG_EXT="zip" ; FFMPEG_FILE="ffmpeg.exe" ;;
+  *) FFMPEG_ASSET="" ; FFMPEG_EXT="" ; FFMPEG_FILE="ffmpeg" ;;
+esac
+
+if [[ -z "${FFMPEG_BIN:-}" && -z "$FFMPEG_ASSET" ]]; then
+  echo "没有可用于 $TARGET_OS/$TARGET_ARCH 的内置 FFmpeg 下载。" >&2
+  echo "请设置 FFMPEG_BIN=/absolute/path/to/ffmpeg 后再打包。" >&2
+  exit 1
+fi
+
+for command in go pnpm curl tar unzip; do
+  command -v "$command" >/dev/null 2>&1 || {
+    echo "缺少依赖命令：$command" >&2
+    exit 1
+  }
+done
+
+STAGE_NAME="isee-navigation-${VERSION}-${TARGET_OS}-${TARGET_ARCH}"
+STAGE="$OUT_DIR/$STAGE_NAME"
+mkdir -p "$OUT_DIR"
+rm -rf "$STAGE"
+mkdir -p "$STAGE"
+
+echo "构建前端..."
+pnpm --dir "$ROOT/web" install --frozen-lockfile
+pnpm --dir "$ROOT/web" build
+rm -rf "$ROOT/internal/static/dist"
+mkdir -p "$ROOT/internal/static/dist"
+cp -R "$ROOT/web/dist/." "$ROOT/internal/static/dist/"
+
+echo "编译 $TARGET_OS/$TARGET_ARCH..."
+APP_NAME="navigation"
+if [[ "$TARGET_OS" == "windows" ]]; then
+  APP_NAME="navigation.exe"
+fi
+CGO_ENABLED=0 GOOS="$TARGET_OS" GOARCH="$TARGET_ARCH" \
+  go -C "$ROOT" build -tags embeddist -trimpath -ldflags="-s -w" \
+  -o "$STAGE/$APP_NAME" ./cmd/server
+
+if [[ -n "${FFMPEG_BIN:-}" ]]; then
+  if [[ ! -f "$FFMPEG_BIN" ]]; then
+    echo "FFMPEG_BIN 不存在：$FFMPEG_BIN" >&2
+    exit 1
+  fi
+  echo "使用指定 FFmpeg：$FFMPEG_BIN"
+  cp "$FFMPEG_BIN" "$STAGE/$FFMPEG_FILE"
+else
+  mkdir -p "$CACHE_DIR"
+  ASSET_NAME="ffmpeg-master-latest-${FFMPEG_ASSET}-${FFMPEG_FLAVOR}.${FFMPEG_EXT}"
+  ARCHIVE="$CACHE_DIR/$ASSET_NAME"
+  URL="${FFMPEG_URL:-https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/$ASSET_NAME}"
+  if [[ ! -f "$ARCHIVE" ]]; then
+    echo "下载 FFmpeg：$URL"
+    PART="$ARCHIVE.part"
+    curl -fL --retry 3 --connect-timeout 20 -o "$PART" "$URL"
+    mv "$PART" "$ARCHIVE"
+  fi
+
+  if [[ -n "${FFMPEG_SHA256:-}" ]]; then
+    if command -v shasum >/dev/null 2>&1; then
+      ACTUAL_SHA="$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')"
+    else
+      ACTUAL_SHA="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+    fi
+    if [[ "$ACTUAL_SHA" != "$FFMPEG_SHA256" ]]; then
+      echo "FFmpeg 校验失败：$ACTUAL_SHA" >&2
+      exit 1
+    fi
+  fi
+
+  echo "提取 FFmpeg..."
+  EXTRACT_DIR="$CACHE_DIR/extract-${FFMPEG_ASSET}"
+  rm -rf "$EXTRACT_DIR"
+  mkdir -p "$EXTRACT_DIR"
+  if [[ "$FFMPEG_EXT" == "tar.xz" ]]; then
+    ENTRY="$(tar -tJf "$ARCHIVE" | awk '/\/bin\/ffmpeg$/ { print; exit }')"
+    if [[ -z "$ENTRY" ]]; then
+      echo "FFmpeg 压缩包中没有 bin/ffmpeg：$ARCHIVE" >&2
+      exit 1
+    fi
+    tar -xJf "$ARCHIVE" -C "$EXTRACT_DIR" --strip-components=2 "$ENTRY"
+    cp "$EXTRACT_DIR/ffmpeg" "$STAGE/$FFMPEG_FILE"
+  else
+    unzip -p "$ARCHIVE" "*/bin/ffmpeg.exe" > "$STAGE/$FFMPEG_FILE"
+  fi
+fi
+
+chmod 0755 "$STAGE/$APP_NAME" "$STAGE/$FFMPEG_FILE"
+cp "$ROOT/.env.example" "$STAGE/.env.example"
+cp "$ROOT/README.md" "$STAGE/README.md"
+if [[ "$TARGET_OS" == "windows" ]]; then
+  cp "$ROOT/delopy.md" "$STAGE/DEPLOYMENT-WINDOWS.md"
+  cp "$ROOT/ecosystem.windows.config.cjs" "$STAGE/ecosystem.windows.config.cjs"
+else
+  cp "$ROOT/ecosystem.config.cjs" "$STAGE/ecosystem.config.cjs"
+fi
+if [[ -f "$ROOT/THIRD_PARTY_NOTICES.md" ]]; then
+  cp "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/THIRD_PARTY_NOTICES.md"
+fi
+
+echo "生成发布压缩包..."
+ARCHIVE_PATH="$OUT_DIR/$STAGE_NAME"
+if [[ "$TARGET_OS" == "windows" ]]; then
+  command -v zip >/dev/null 2>&1 || {
+    echo "Windows 发布包需要 zip 命令。" >&2
+    exit 1
+  }
+  ARCHIVE_PATH="$ARCHIVE_PATH.zip"
+  rm -f "$ARCHIVE_PATH"
+  (cd "$OUT_DIR" && zip -qr "$(basename "$ARCHIVE_PATH")" "$STAGE_NAME")
+else
+  ARCHIVE_PATH="$ARCHIVE_PATH.tar.gz"
+  rm -f "$ARCHIVE_PATH"
+  tar -C "$OUT_DIR" -czf "$ARCHIVE_PATH" "$STAGE_NAME"
+fi
+
+ARCHIVE_BASENAME="$(basename "$ARCHIVE_PATH")"
+if command -v shasum >/dev/null 2>&1; then
+  (cd "$OUT_DIR" && shasum -a 256 "$ARCHIVE_BASENAME" > "$ARCHIVE_BASENAME.sha256")
+else
+  (cd "$OUT_DIR" && sha256sum "$ARCHIVE_BASENAME" > "$ARCHIVE_BASENAME.sha256")
+fi
+
+echo
+echo "发布包：$ARCHIVE_PATH"
+echo "校验值：$ARCHIVE_PATH.sha256"
+du -sh "$ARCHIVE_PATH" "$STAGE/$APP_NAME" "$STAGE/$FFMPEG_FILE"

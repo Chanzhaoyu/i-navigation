@@ -4,6 +4,8 @@ package router
 
 import (
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/Chanzhaoyu/i-navigation/internal/config"
 	"github.com/Chanzhaoyu/i-navigation/internal/handler"
@@ -27,10 +29,12 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	r.Use(gin.Recovery())
 	r.Use(middleware.AccessLog())
 	r.Use(cors.New(cors.Config{
-		AllowOrigins: cfg.CORSOrigins,
 		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowHeaders: []string{"Authorization", "Content-Type"},
 		MaxAge:       12 * 60 * 60,
+		AllowOriginFunc: func(origin string) bool {
+			return originAllowed(cfg, origin)
+		},
 	}))
 
 	authSvc := service.NewAuthService(db, cfg)
@@ -45,6 +49,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	transfer := service.NewTransferService(db)
 	widgets := service.NewWidgetService(db)
 	changelogSvc := service.NewChangelogService(db)
+	compressSvc := service.NewCompressService()
 
 	authH := handler.NewAuthHandler(authSvc)
 	sessionH := handler.NewSessionHandler(authSvc)
@@ -54,6 +59,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	transferH := handler.NewTransferHandler(transfer)
 	widgetH := handler.NewWidgetHandler(widgets)
 	changelogH := handler.NewChangelogHandler(changelogSvc)
+	compressH := handler.NewCompressHandler(compressSvc)
 	portal := handler.NewPortal(authSvc, settings, categories, links, tags, hides, events, feeds, quotes)
 
 	api := r.Group("/api")
@@ -118,6 +124,8 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			me.GET("/widgets/data", widgetH.Data)
 			me.GET("/widgets/weather/search", widgetH.SearchWeather)
 			me.POST("/visits", widgetH.Visit)
+			me.DELETE("/visits", widgetH.ClearVisits)
+			me.DELETE("/visits/:id", widgetH.DeleteVisit)
 			me.GET("/preferences", portal.Preferences)
 			me.PUT("/preferences", portal.SavePreferences)
 			me.PUT("/profile", portal.UpdateProfile)
@@ -186,6 +194,13 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		}
 	}
 
+	// 视频压缩单独挂载，绕开普通 JSON API 的 8MB 限制；仍要求登录，避免匿名消耗 CPU。
+	tools := r.Group("/api/tools", middleware.RequireAuth(authSvc))
+	{
+		tools.GET("/compress/status", compressH.Status)
+		tools.POST("/compress/video", compressH.Video)
+	}
+
 	mountSwagger(r)
 
 	dist, err := static.Dist()
@@ -203,4 +218,32 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		return brand.Name
 	}))
 	return r
+}
+
+// originAllowed 精确匹配配置的源；开发环境额外允许本机回环地址的任意端口，
+// 这样 Vite 在 4317 被占用时顺延到 4318、4319 也不会突然返回 403。
+func originAllowed(cfg *config.Config, origin string) bool {
+	for _, allowed := range cfg.CORSOrigins {
+		if origin == allowed {
+			return true
+		}
+	}
+	if cfg.Env != "development" {
+		return false
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil ||
+		(parsed.Scheme != "http" && parsed.Scheme != "https") ||
+		parsed.User != nil ||
+		parsed.Path != "" ||
+		parsed.RawQuery != "" ||
+		parsed.Fragment != "" {
+		return false
+	}
+	switch strings.ToLower(parsed.Hostname()) {
+	case "localhost", "127.0.0.1", "::1":
+		return true
+	default:
+		return false
+	}
 }

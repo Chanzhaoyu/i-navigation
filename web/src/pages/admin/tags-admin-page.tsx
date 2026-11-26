@@ -35,8 +35,8 @@ export function TagsAdminPage() {
   const nameOf = (id: string | number) => rows.find((tag) => tag.id === id)?.name ?? '标签'
   const positionOf = (id: string | number) => rows.findIndex((tag) => tag.id === id) + 1
   return (
-    <div className="max-w-3xl space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="max-w-5xl space-y-4">
+      <div className="management-page-toolbar">
         <p className="text-sm text-muted-foreground">拖动标签调整首页常用入口的顺序。</p>
         <Button
           onClick={() => {
@@ -76,7 +76,7 @@ export function TagsAdminPage() {
         }}
       >
         <SortableContext items={rows.map((tag) => tag.id)} strategy={verticalListSortingStrategy}>
-          <ul hidden={!rows.length} className="divide-y rounded-2xl border bg-card text-sm" aria-label="公开标签" aria-busy={saveOrder.isPending}>
+          <ul hidden={!rows.length} className="interior-panel divide-y text-sm" aria-label="公开标签" aria-busy={saveOrder.isPending}>
             {rows.map((tag) => (
               <SortableTag
                 key={tag.id}

@@ -15,6 +15,7 @@ import { z } from 'zod'
 
 import { Field } from '@/components/field'
 import { IconPicker, keepIconPickerOpen } from '@/components/icon-picker'
+import { ManagementRowActions } from '@/components/management-row-actions'
 import { AppIcon } from '@/components/site-icon'
 import { reorderById, useSortableSensors } from '@/components/sortable'
 import {
@@ -137,7 +138,7 @@ export function CategoriesPage() {
 
   return (
     <div className="max-w-5xl">
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="management-page-toolbar">
         <p className="text-sm text-muted-foreground">拖动手柄调整首页上的分类顺序。</p>
         <Button
           onClick={() => {
@@ -166,7 +167,7 @@ export function CategoriesPage() {
         </div>
       )}
       {rows.length > 0 && (
-        <div className="rounded-xl border bg-card">
+        <div className="interior-panel overflow-hidden">
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <Table label="公开分类" className="management-table table-fixed">
               <TableHeader>
@@ -281,10 +282,13 @@ function CategoryRow({
         />
       </TableCell>
       <TableCell>
-        <div className="flex justify-end">
-          <Button variant="ghost" size="icon-sm" aria-label={`编辑 ${category.name}`} onClick={onEdit}><Pencil /></Button>
-          <Button variant="ghost" size="icon-sm" aria-label={`删除 ${category.name}`} onClick={onDelete}><Trash2 /></Button>
-        </div>
+        <ManagementRowActions
+          label={category.name}
+          actions={[
+            { label: '编辑', icon: Pencil, onSelect: onEdit },
+            { label: '删除', icon: Trash2, onSelect: onDelete, destructive: true },
+          ]}
+        />
       </TableCell>
     </TableRow>
   )

@@ -43,7 +43,7 @@ export function AppsPage() {
                     {pinned(tool.id) ? '已固定' : '固定到快捷工具'}
                   </Button>
                 </header>
-                <div className="interior-panel max-w-5xl p-4 sm:p-6">
+                <div className="interior-panel w-full p-4 sm:p-6">
                   <Suspense fallback={<Skeleton className="h-36" />}>
                     <tool.component key={tool.id} />
                   </Suspense>

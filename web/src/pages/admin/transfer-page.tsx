@@ -67,8 +67,8 @@ export function TransferPage() {
   }
 
   return (
-    <div className="max-w-4xl space-y-6">
-      <section className="rounded-2xl border bg-card p-5">
+    <div className="max-w-5xl space-y-6">
+      <section className="interior-panel p-5">
         <div className="flex items-start gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
             <ShieldCheck className="size-5" />
@@ -82,7 +82,7 @@ export function TransferPage() {
         </div>
       </section>
 
-      <section className="space-y-4 rounded-2xl border bg-card p-5">
+      <section className="interior-panel space-y-4 p-5">
         <div>
           <h2 className="font-medium">导出</h2>
           <p className="mt-1 text-sm text-muted-foreground">JSON 可完整恢复本站结构；HTML 可导入 Chrome、Safari 等浏览器。</p>
@@ -121,7 +121,7 @@ export function TransferPage() {
         </div>
       </section>
 
-      <section className="space-y-4 rounded-2xl border bg-card p-5">
+      <section className="interior-panel space-y-4 p-5">
         <div>
           <h2 className="font-medium">导入</h2>
           <p className="mt-1 text-sm text-muted-foreground">
