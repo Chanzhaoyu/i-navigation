@@ -85,8 +85,9 @@ export function MePage() {
           search={{ section: item.id }}
           activeOptions={{ exact: true, includeSearch: true }}
           inactiveProps={{ 'aria-current': current.id === item.id ? 'page' : undefined }}
+          className="workspace-side-item"
         >
-          <item.icon aria-hidden />{item.label}
+          <item.icon aria-hidden className="workspace-side-symbol" /><span>{item.label}</span>
         </Link>
       ))}
     >

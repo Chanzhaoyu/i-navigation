@@ -98,7 +98,10 @@ export function LinksPage() {
     categoryId: null,
     ids: new Set(),
   })
-  const [bulkCategory, setBulkCategory] = useState('')
+  const [bulkCategory, setBulkCategory] = useState<{ categoryId: number | null; value: string }>({
+    categoryId: null,
+    value: '',
+  })
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
 
   const selectedCategoryId = search.category != null && categories.data?.some((item) => item.id === search.category)
@@ -117,6 +120,7 @@ export function LinksPage() {
 
   const order = orderedLinks?.categoryId === selectedCategoryId ? orderedLinks.ids : null
   const selectedLinkIds = linkSelection.categoryId === selectedCategoryId ? linkSelection.ids : emptyLinkSelection
+  const activeBulkCategory = bulkCategory.categoryId === selectedCategoryId ? bulkCategory.value : ''
 
   const links = useQuery({
     queryKey: queryKeys.linksByCategory(selectedCategoryId ?? 0),
@@ -212,7 +216,7 @@ export function LinksPage() {
           : `已更新 ${result.updated} 条链接`,
       )
       setLinkSelection({ categoryId: selectedCategoryId, ids: new Set() })
-      setBulkCategory('')
+      setBulkCategory({ categoryId: selectedCategoryId, value: '' })
       setBulkDeleteOpen(false)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.links }),
@@ -224,6 +228,9 @@ export function LinksPage() {
   })
 
   function toggleSelected(id: number, checked: boolean) {
+    if (linkSelection.categoryId !== selectedCategoryId) {
+      setBulkCategory({ categoryId: selectedCategoryId, value: '' })
+    }
     setLinkSelection((current) => {
       const next = new Set(current.categoryId === selectedCategoryId ? current.ids : [])
       if (checked) next.add(id)
@@ -233,6 +240,9 @@ export function LinksPage() {
   }
 
   function toggleAll(checked: boolean) {
+    if (linkSelection.categoryId !== selectedCategoryId) {
+      setBulkCategory({ categoryId: selectedCategoryId, value: '' })
+    }
     setLinkSelection({
       categoryId: selectedCategoryId,
       ids: checked ? new Set(rows.map((row) => row.id)) : new Set(),
@@ -345,7 +355,10 @@ export function LinksPage() {
                 >
                   停用
                 </Button>
-                <Select value={bulkCategory} onValueChange={setBulkCategory}>
+                <Select
+                  value={activeBulkCategory}
+                  onValueChange={(value) => setBulkCategory({ categoryId: selectedCategoryId, value })}
+                >
                   <SelectTrigger className="h-8 w-36" aria-label="移动到分类">
                     <SelectValue placeholder="移动到…" />
                   </SelectTrigger>
@@ -360,8 +373,8 @@ export function LinksPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={bulk.isPending || !bulkCategory}
-                  onClick={() => bulk.mutate({ action: 'move', categoryId: Number(bulkCategory) })}
+                  disabled={bulk.isPending || !activeBulkCategory}
+                  onClick={() => bulk.mutate({ action: 'move', categoryId: Number(activeBulkCategory) })}
                 >
                   移动
                 </Button>

@@ -1240,7 +1240,8 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
   }
   @media (max-width: 47.999rem) {
     .management-side[data-mobile-navigation="true"] > .workspace-side-heading,
-    .management-side[data-mobile-navigation="true"] .management-nav { display: none; }
+    .management-side[data-mobile-navigation="true"] .management-nav,
+    .management-side[data-mobile-navigation="true"] .management-context { display: none; }
     .management-side > .workspace-side-heading,
     .management-context > .workspace-project-heading { display: none; }
     .management-context { margin-block-start: .35rem; }

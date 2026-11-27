@@ -22,6 +22,7 @@ func TestOriginAllowed(t *testing.T) {
 		want   bool
 	}{
 		{"configured origin", development, "https://nav.example.com", true},
+		{"configured origin ignores case", development, "HTTPS://NAV.EXAMPLE.COM", true},
 		{"dev localhost auto port", development, "http://localhost:4318", true},
 		{"dev loopback auto port", development, "http://127.0.0.1:4319", true},
 		{"dev ipv6 loopback", development, "http://[::1]:4320", true},

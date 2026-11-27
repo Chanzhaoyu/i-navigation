@@ -216,15 +216,20 @@ function outputDimensions(
     maxHeight > 0 ? maxHeight / sourceHeight : 1,
   )
   return {
-    width: Math.max(2, Math.round((sourceWidth * scale) / 2) * 2),
-    height: Math.max(2, Math.round((sourceHeight * scale) / 2) * 2),
+    width: Math.max(1, Math.min(sourceWidth, Math.round((sourceWidth * scale) / 2) * 2)),
+    height: Math.max(1, Math.min(sourceHeight, Math.round((sourceHeight * scale) / 2) * 2)),
   }
 }
 
-function dimensionFromInput(value: string, minimum = 1) {
+function dimensionFromInput(value: string) {
   const number = Math.round(Number(value))
   if (!Number.isFinite(number) || number <= 0) return 0
-  return Math.min(7680, Math.max(minimum, number))
+  return Math.min(7680, number)
+}
+
+function clampDimension(value: number, minimum: number) {
+  if (value <= 0) return 0
+  return Math.min(7680, Math.max(minimum, value))
 }
 
 function secondsFromInput(value: string) {
@@ -405,7 +410,11 @@ export function MediaCompressTool() {
     enabled: loggedIn,
     staleTime: 60_000,
   })
-  const videoUnavailable = !loggedIn || status.data?.video !== true
+  const videoFormatAvailable = videoFormat === 'mp4'
+    ? status.data?.encoders?.h264 !== false
+    : status.data?.encoders?.vp9 !== false
+  const videoUnavailable = !loggedIn || status.data?.video !== true || !videoFormatAvailable
+  const maxVideoBytes = status.data?.maxUploadBytes || maxVideoSize
 
   useEffect(() => {
     imagesRef.current = images
@@ -593,8 +602,8 @@ export function MediaCompressTool() {
       toast.error('请选择视频文件')
       return
     }
-    if (file.size > maxVideoSize) {
-      toast.error('视频不能超过 500MB')
+    if (file.size > maxVideoBytes) {
+      toast.error(`视频不能超过 ${formatBytes(maxVideoBytes)}`)
       return
     }
 
@@ -646,12 +655,20 @@ export function MediaCompressTool() {
     const sourceDuration = videoMeta?.duration ?? 0
     const start = secondsFromInput(trimStart)
     const end = trimEnd.trim() ? secondsFromInput(trimEnd) : sourceDuration
-    if (videoMeta && trimEnd.trim() && end <= start) {
+    if (sourceDuration > 0 && trimEnd.trim() && end <= start) {
       setVideoError('结束时间必须晚于开始时间')
       return
     }
-    if (videoMeta && start >= sourceDuration) {
+    if (sourceDuration > 0 && start >= sourceDuration) {
       setVideoError('开始时间不能超过视频时长')
+      return
+    }
+    if (sourceDuration > 0 && end > sourceDuration + 0.05) {
+      setVideoError('结束时间不能超过视频时长')
+      return
+    }
+    if (videoDimensionInvalid) {
+      setVideoError('宽度和高度需要留空，或填写 64–7680 之间的值')
       return
     }
     const duration = end > start ? end - start : 0
@@ -688,8 +705,8 @@ export function MediaCompressTool() {
       setVideoResult({
         blob: response.blob,
         url: URL.createObjectURL(response.blob),
-        size: response.blob.size,
-        filename: `${outputBase(videoFile.name)}.${extension}`,
+        size: response.compressedSize || response.blob.size,
+        filename: response.filename || `${outputBase(videoFile.name)}.${extension}`,
         width: dimensions.width,
         height: dimensions.height,
         duration: duration > 0 ? duration : sourceDuration,
@@ -739,11 +756,14 @@ export function MediaCompressTool() {
   const trimEndValue = trimEnd.trim()
     ? secondsFromInput(trimEnd)
     : videoMeta?.duration ?? 0
-  const trimInvalid = Boolean(videoMeta && trimEnd.trim() && trimEndValue <= trimStartValue)
-  const trimStartInvalid = Boolean(videoMeta && trimStartValue >= videoMeta.duration)
+  const trimAvailable = Boolean(videoMeta && videoMeta.duration > 0)
+  const trimInvalid = Boolean(trimAvailable && trimEnd.trim() && trimEndValue <= trimStartValue)
+  const trimStartInvalid = Boolean(trimAvailable && trimStartValue >= (videoMeta?.duration ?? 0))
+  const trimEndInvalid = Boolean(trimAvailable && trimEnd.trim() && trimEndValue > (videoMeta?.duration ?? 0) + 0.05)
   const videoSizePresetId = videoSizePresets.find((preset) => (
     preset.width === videoWidth && preset.height === videoHeight
   ))?.id
+  const videoDimensionInvalid = (videoWidth > 0 && videoWidth < 64) || (videoHeight > 0 && videoHeight < 64)
   const settingsDisabled = mode === 'image' ? imageBusy : videoBusy
   const videoProcessingLabel = videoStage === 'processing'
     ? 'FFmpeg 转码中…'
@@ -976,8 +996,8 @@ export function MediaCompressTool() {
                       >
                         <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="mp4">MP4 · H.264</SelectItem>
-                          <SelectItem value="webm">WebM · VP9</SelectItem>
+                          <SelectItem value="mp4" disabled={status.data?.encoders?.h264 === false}>MP4 · H.264</SelectItem>
+                          <SelectItem value="webm" disabled={status.data?.encoders?.vp9 === false}>WebM · VP9</SelectItem>
                         </SelectContent>
                       </Select>
                     </Field>
@@ -1019,7 +1039,8 @@ export function MediaCompressTool() {
                             max={7680}
                             placeholder="自动"
                             value={videoWidth || ''}
-                            onChange={(event) => setVideoWidth(dimensionFromInput(event.target.value, 64))}
+                            onChange={(event) => setVideoWidth(dimensionFromInput(event.target.value))}
+                            onBlur={() => setVideoWidth((value) => clampDimension(value, 64))}
                           />
                         </div>
                         <div className="grid gap-1">
@@ -1032,7 +1053,8 @@ export function MediaCompressTool() {
                             max={7680}
                             placeholder="自动"
                             value={videoHeight || ''}
-                            onChange={(event) => setVideoHeight(dimensionFromInput(event.target.value, 64))}
+                            onChange={(event) => setVideoHeight(dimensionFromInput(event.target.value))}
+                            onBlur={() => setVideoHeight((value) => clampDimension(value, 64))}
                           />
                         </div>
                       </div>
@@ -1088,7 +1110,7 @@ export function MediaCompressTool() {
                             step={0.1}
                             placeholder="0"
                             value={trimStart}
-                            disabled={!videoMeta}
+                            disabled={!trimAvailable}
                             onChange={(event) => setTrimStart(event.target.value)}
                           />
                         </div>
@@ -1102,19 +1124,23 @@ export function MediaCompressTool() {
                             step={0.1}
                             placeholder={videoMeta?.duration ? videoMeta.duration.toFixed(1) : '自动'}
                             value={trimEnd}
-                            disabled={!videoMeta}
+                            disabled={!trimAvailable}
                             onChange={(event) => setTrimEnd(event.target.value)}
                           />
                         </div>
                       </div>
-                      <FieldDescription className={cn((trimInvalid || trimStartInvalid) && 'text-destructive')}>
-                        {!videoMeta
-                          ? '选择视频后可以按秒裁剪。'
+                      <FieldDescription className={cn((trimInvalid || trimStartInvalid || trimEndInvalid) && 'text-destructive')}>
+                        {!trimAvailable
+                          ? videoMeta
+                            ? '无法读取可裁剪时长，将处理整段视频。'
+                            : '选择视频后可以按秒裁剪。'
                           : trimInvalid
                             ? '结束时间必须晚于开始时间。'
                             : trimStartInvalid
                               ? '开始时间不能超过视频时长。'
-                              : `原视频时长 ${formatDuration(videoMeta.duration)}，留空表示处理整段。`}
+                              : trimEndInvalid
+                                ? '结束时间不能超过视频时长。'
+                              : `原视频时长 ${formatDuration(videoMeta?.duration ?? 0)}，留空表示处理整段。`}
                       </FieldDescription>
                     </Field>
                   </>
@@ -1163,7 +1189,7 @@ export function MediaCompressTool() {
                     type="button"
                     variant="outline"
                     className="flex-1"
-                    disabled={!videoFile || videoUnavailable || trimInvalid || trimStartInvalid}
+                    disabled={!videoFile || videoUnavailable || trimInvalid || trimStartInvalid || trimEndInvalid || videoDimensionInvalid}
                     onClick={() => void compressVideo()}
                   >
                     <RefreshCw />
@@ -1389,12 +1415,14 @@ export function MediaCompressTool() {
                 </EmptyMedia>
                 <EmptyTitle className="text-base">{videoFile ? '更换视频' : '拖拽或点击选择视频'}</EmptyTitle>
                 <EmptyDescription className="text-xs">
-                  最大 500MB
+                  最大 {formatBytes(maxVideoBytes)}
                   <span className="mt-1 block">
                     {!loggedIn
                       ? '视频压缩需要登录后使用'
-                      : status.data?.video === false
-                        ? '服务器尚未安装 FFmpeg'
+                      : status.isError
+                        ? '无法确认服务器 FFmpeg 状态'
+                        : status.data?.video === false
+                          ? status.data.message || '服务器尚未安装可用的 FFmpeg'
                         : '支持裁剪、缩放、帧率、音轨和 MP4 / WebM 输出'}
                   </span>
                 </EmptyDescription>
@@ -1423,11 +1451,32 @@ export function MediaCompressTool() {
           )}
           {loggedIn && status.data?.video === false && (
             <Alert className="mt-3">
-              <ShieldCheck />
-              <AlertTitle>未找到 FFmpeg</AlertTitle>
+              <CircleAlert />
+              <AlertTitle>视频压缩不可用</AlertTitle>
               <AlertDescription>
-                安装后重启服务即可使用：<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">brew install ffmpeg</code>
+                {status.data.message || '请安装 FFmpeg 4.4+（需要 libx264 或 libvpx-vp9），或使用带内置 FFmpeg 的发布包。'}
               </AlertDescription>
+            </Alert>
+          )}
+          {loggedIn && status.data?.video === true && !videoFormatAvailable && (
+            <Alert className="mt-3">
+              <CircleAlert />
+              <AlertTitle>当前格式不可用</AlertTitle>
+              <AlertDescription>
+                {videoFormat === 'mp4'
+                  ? '服务器 FFmpeg 未启用 libx264，请切换到 WebM。'
+                  : '服务器 FFmpeg 未启用 libvpx-vp9，请切换到 MP4。'}
+              </AlertDescription>
+            </Alert>
+          )}
+          {loggedIn && status.isError && (
+            <Alert className="mt-3" variant="destructive">
+              <CircleAlert />
+              <AlertTitle>无法读取压缩服务状态</AlertTitle>
+              <AlertDescription>请检查网络或服务端日志。</AlertDescription>
+              <AlertAction>
+                <Button size="sm" variant="outline" onClick={() => void status.refetch()}>重试</Button>
+              </AlertAction>
             </Alert>
           )}
 

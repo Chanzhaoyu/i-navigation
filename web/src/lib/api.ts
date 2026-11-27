@@ -97,13 +97,34 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body.data
 }
 
+type BlobResult = {
+  blob: Blob
+  filename: string
+  originalSize: number
+  compressedSize: number
+}
+
+function filenameFromDisposition(value: string | null) {
+  if (!value) return ''
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(value)
+  if (encoded?.[1]) {
+    try {
+      return decodeURIComponent(encoded[1])
+    } catch {
+      return encoded[1]
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(value)
+  return plain?.[1] ?? ''
+}
+
 function requestBlobWithProgress(
   path: string,
   body: FormData,
   signal: AbortSignal | undefined,
   onUploadProgress?: (percent: number) => void,
 ) {
-  return new Promise<{ blob: Blob }>((resolve, reject) => {
+  return new Promise<BlobResult>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', apiUrl(path))
     xhr.responseType = 'blob'
@@ -133,7 +154,14 @@ function requestBlobWithProgress(
     xhr.onload = async () => {
       cleanup()
       if (xhr.status >= 200 && xhr.status < 300) {
-        resolve({ blob: xhr.response as Blob })
+        const originalSize = Number(xhr.getResponseHeader('X-Original-Size'))
+        const compressedSize = Number(xhr.getResponseHeader('X-Compressed-Size'))
+        resolve({
+          blob: xhr.response as Blob,
+          filename: filenameFromDisposition(xhr.getResponseHeader('Content-Disposition')),
+          originalSize: Number.isFinite(originalSize) ? originalSize : 0,
+          compressedSize: Number.isFinite(compressedSize) ? compressedSize : 0,
+        })
         return
       }
       let body: Envelope<unknown> | null = null
@@ -440,7 +468,13 @@ export const api = {
     return request<WeatherPlace[]>(`/api/me/widgets/weather/search?q=${encodeURIComponent(query)}`)
   },
   compressStatus() {
-    return request<{ video: boolean }>('/api/tools/compress/status')
+    return request<{
+      video: boolean
+      version?: string
+      encoders?: { h264: boolean; vp9: boolean }
+      maxUploadBytes?: number
+      message?: string
+    }>('/api/tools/compress/status')
   },
   compressVideo(input: {
     file: File

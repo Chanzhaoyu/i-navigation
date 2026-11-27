@@ -13,12 +13,14 @@ export function ConfirmDelete({
   open,
   title,
   description,
+  confirmLabel = '删除',
   onOpenChange,
   onConfirm,
 }: {
   open: boolean
   title: string
   description: string
+  confirmLabel?: string
   onOpenChange: (open: boolean) => void
   onConfirm: () => void
 }) {
@@ -32,7 +34,7 @@ export function ConfirmDelete({
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={onConfirm}>
-            删除
+            {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

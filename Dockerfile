@@ -42,6 +42,7 @@ RUN apt-get update \
     && chown nav:nav /data
 WORKDIR /app
 COPY --from=build /out/navigation /app/navigation
+COPY THIRD_PARTY_NOTICES.md /app/THIRD_PARTY_NOTICES.md
 USER nav
 ENV APP_PORT=8080 \
     APP_ENV=production \

@@ -19,4 +19,5 @@ var (
 	ErrUnsafeFeedURL       = errors.New("订阅地址不能指向本机或内网")
 	ErrSessionInvalid      = errors.New("登录状态已失效，请重新登录")
 	ErrCompressUnavailable = errors.New("视频压缩需要服务器安装 FFmpeg")
+	ErrCompressBusy        = errors.New("视频压缩任务已满，请稍后再试")
 )

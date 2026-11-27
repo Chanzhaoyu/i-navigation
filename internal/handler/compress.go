@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"errors"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"strconv"
@@ -11,7 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const maxVideoUploadSize = 500 << 20
+const maxVideoUploadSize = service.MaxVideoUploadBytes
 
 type CompressHandler struct {
 	compress *service.CompressService
@@ -30,7 +32,7 @@ func NewCompressHandler(compress *service.CompressService) *CompressHandler {
 //	@Success		200	{object}	response.Envelope
 //	@Router			/api/tools/compress/status [get]
 func (h *CompressHandler) Status(c *gin.Context) {
-	response.OK(c, gin.H{"video": h.compress.VideoAvailable()})
+	response.OK(c, h.compress.Status(c.Request.Context()))
 }
 
 // Video 上传视频并返回压缩后的 MP4/WebM。临时文件在响应后删除。
@@ -51,13 +53,20 @@ func (h *CompressHandler) Status(c *gin.Context) {
 //	@Param			duration formData	number	false	"裁剪时长（秒）"
 //	@Success		200		{file}		file
 //	@Failure		400		{object}	response.Envelope
+//	@Failure		413		{object}	response.Envelope
 //	@Failure		401		{object}	response.Envelope
+//	@Failure		429		{object}	response.Envelope
 //	@Failure		503		{object}	response.Envelope
 //	@Router			/api/tools/compress/video [post]
 func (h *CompressHandler) Video(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxVideoUploadSize+1<<20)
 	if err := c.Request.ParseMultipartForm(32 << 20); err != nil {
-		response.Fail(c, http.StatusRequestEntityTooLarge, "视频不能超过 500 MB")
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) || errors.Is(err, multipart.ErrMessageTooLarge) {
+			response.Fail(c, http.StatusRequestEntityTooLarge, "视频不能超过 500 MB")
+			return
+		}
+		response.Fail(c, http.StatusBadRequest, "上传内容格式不正确")
 		return
 	}
 	if c.Request.MultipartForm != nil {
@@ -103,7 +112,7 @@ func (h *CompressHandler) Video(c *gin.Context) {
 		response.Fail(c, http.StatusBadRequest, "裁剪时长不合法")
 		return
 	}
-	result, err := h.compress.CompressVideo(c.Request.Context(), file, header.Filename, service.VideoCompressOptions{
+	options := service.VideoCompressOptions{
 		Quality:      quality,
 		Width:        width,
 		Height:       height,
@@ -112,7 +121,25 @@ func (h *CompressHandler) Video(c *gin.Context) {
 		Audio:        c.DefaultPostForm("audio", "compressed"),
 		TrimStart:    start,
 		TrimDuration: duration,
-	})
+	}
+
+	// ParseMultipartForm 已经把大文件落到临时目录；直接把它交给 ffmpeg 服务，
+	// 优先 rename，避免同一份 500MB 输入被复制两遍。
+	if diskFile, ok := file.(*os.File); ok {
+		inputPath := diskFile.Name()
+		if err := diskFile.Close(); err != nil {
+			response.Fail(c, http.StatusBadRequest, "读取上传视频失败")
+			return
+		}
+		result, err := h.compress.CompressVideoFromPath(c.Request.Context(), inputPath, header.Filename, options)
+		h.writeVideo(c, result, err)
+		return
+	}
+	result, err := h.compress.CompressVideo(c.Request.Context(), file, header.Filename, options)
+	h.writeVideo(c, result, err)
+}
+
+func (h *CompressHandler) writeVideo(c *gin.Context, result *service.CompressedVideo, err error) {
 	if err != nil {
 		writeServiceError(c, err)
 		return

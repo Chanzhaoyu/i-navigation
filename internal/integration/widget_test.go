@@ -81,6 +81,10 @@ func TestWidgetPreferencesAndRecentVisit(t *testing.T) {
 	}
 
 	do(t, engine, http.MethodPost, "/api/me/visits", login.Token, `{"linkId":`+id(link.ID)+`}`)
+	_, _, data = do(t, engine, http.MethodPost, "/api/auth/register", "", `{"username":"reader","password":"secret1"}`)
+	var reader model.LoginResult
+	mustJSON(t, data, &reader)
+	do(t, engine, http.MethodPost, "/api/me/visits", reader.Token, `{"linkId":`+id(link.ID)+`}`)
 	_, _, data = do(t, engine, http.MethodDelete, "/api/me/visits", login.Token, "")
 	var cleared struct {
 		Deleted int64 `json:"deleted"`
@@ -93,6 +97,11 @@ func TestWidgetPreferencesAndRecentVisit(t *testing.T) {
 	mustJSON(t, data, &widgetData)
 	if len(widgetData.Visits) != 0 || len(widgetData.Recent) != 0 {
 		t.Fatalf("visits were not cleared: %#v", widgetData)
+	}
+	_, _, data = do(t, engine, http.MethodGet, "/api/me/widgets/data", reader.Token, "")
+	mustJSON(t, data, &widgetData)
+	if len(widgetData.Visits) != 1 || widgetData.Visits[0].LinkID != link.ID {
+		t.Fatalf("clearing admin visits removed another user's visit: %#v", widgetData.Visits)
 	}
 	if missing := request(t, engine, http.MethodDelete, "/api/me/visits/"+id(link.ID), login.Token, ""); missing.Code != http.StatusNotFound {
 		t.Fatalf("removing an absent visit should return 404: %d %s", missing.Code, missing.Body.String())

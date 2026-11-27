@@ -390,6 +390,7 @@ export function HomePage() {
         open={clearingVisits}
         title="清除最近访问记录？"
         description="会清空全部访问时间和次数，但不会删除链接或收藏。此操作无法撤销。"
+        confirmLabel="清除"
         onOpenChange={setClearingVisits}
         onConfirm={() => {
           setClearingVisits(false)

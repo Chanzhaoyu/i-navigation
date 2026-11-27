@@ -103,7 +103,7 @@ docker:
 	docker build -t navigation:local .
 
 # 发布包会同时放入 navigation 和同目录 ffmpeg，服务器不需要额外安装。
-# 默认从 FFmpeg-Builds 下载对应平台的 GPL 静态构建；也可以指定 FFMPEG_BIN。
+# 默认从 FFmpeg-Builds 下载对应平台的 GPL 构建并校验 SHA256；也可以指定 FFMPEG_BIN。
 package: package-linux
 
 package-linux:

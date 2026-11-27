@@ -126,6 +126,8 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 | `ADMIN_PASSWORD` | `admin123` | 初始密码，仅首次 |
 | `CORS_ORIGINS` | Vite 的两个本地源 | 逗号分隔。开发环境会自动放行本机 localhost 任意端口；生产环境只按此列表放行 |
 | `FFMPEG_PATH` | 空 | 视频压缩使用的 FFmpeg 二进制。空值时先找主程序同目录的 `ffmpeg(.exe)`，再回退到 PATH |
+| `COMPRESS_TMP_DIR` | 空 | 视频转码临时目录。空值使用系统临时目录；大文件建议指向容量足够的磁盘 |
+| `COMPRESS_MAX_CONCURRENCY` | `1` | 同时执行的视频转码任务数，范围 1–8 |
 
 `ADMIN_USERNAME` 对应的账号始终是超级管理员。注册开关存在数据库里，默认打开，可在管理页关掉。
 
@@ -154,7 +156,7 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 
 没有前缀的旧数据仍然能显示：`http` 开头当图片，其余当表情。
 
-应用中心在 `/apps`，单个工具在 `/apps/<id>`。首页的应用按钮只打开钉住的快捷启动。登记表在 `web/src/tools/registry.tsx`。每个工具有 `id`、`name`、`category`、`icon`、`description` 和一个 `lazy()` 组件。现在有 JSON 转 TypeScript、二维码、URL 编解码、Base64、随机密码、常用正则、计算器，以及图片/视频压缩。图片压缩在浏览器内批量完成，不上传文件，支持质量、最大宽高、WebP/JPEG/PNG 输出、单张裁剪、原图对比、单张下载和 ZIP 打包下载。下载文件保留原文件主名，只有输出格式变化时替换扩展名，方便直接覆盖原文件。视频压缩要求登录，并由后端调用 FFmpeg，最大 500MB，支持 MP4/WebM、质量、宽高上限、帧率、音轨策略和按秒裁剪；临时文件在响应后删除，页面可以取消正在进行的任务。本地开发可以安装 FFmpeg（macOS 可执行 `brew install ffmpeg`）；正式发布使用 `make package` 或 `make package-windows`，压缩包里已经带同目录 ffmpeg，Docker 镜像也已包含。`FFMPEG_PATH` 可以覆盖自动查找。要给某个工具加后端时：在 `internal/router` 加 `/api/tools/<id>`，在 `web/src/lib/api.ts` 加方法，组件里调用它。收藏的链接走 `GET/POST/DELETE /api/me/favorites`。新增链接只需分类、名称和链接地址。「标识」选填，例如「测试版」；填写后会显示在卡片上，不参与选择地址。旧环境记录仍可随 JSON 备份保留。地址里可以写 `{{变量}}`，变量定义在 `link_params`。打开时填一次，登录用户的上次填写记在 `link_param_memories`。公开备注在链接上，私人备注在 `link_notes`，只有本人能读写。
+应用中心在 `/apps`，单个工具在 `/apps/<id>`。首页的应用按钮只打开钉住的快捷启动。登记表在 `web/src/tools/registry.tsx`。每个工具有 `id`、`name`、`category`、`icon`、`description` 和一个 `lazy()` 组件。现在有 JSON 转 TypeScript、二维码、URL 编解码、Base64、随机密码、常用正则、计算器，以及图片/视频压缩。图片压缩在浏览器内批量完成，不上传文件，支持质量、最大宽高、WebP/JPEG/PNG 输出、单张裁剪、原图对比、单张下载和 ZIP 打包下载。下载文件保留原文件主名，只有输出格式变化时替换扩展名，方便直接覆盖原文件。视频压缩要求登录，并由后端调用 FFmpeg，最大 500MB，支持 MP4/WebM、质量、宽高上限、帧率、音轨策略和按秒裁剪；状态接口会检查 FFmpeg 版本和实际可用的编码器，临时文件在响应后删除，页面可以取消正在进行的任务。本地开发需要 FFmpeg 4.4+，MP4 需要 `libx264`、WebM 需要 `libvpx-vp9`（macOS 可执行 `brew install ffmpeg`）；正式发布使用 `make package` 或 `make package-windows`，压缩包里已经带同目录 ffmpeg，Docker 镜像也已包含。`FFMPEG_PATH` 可以覆盖自动查找。视频转码默认单任务串行，临时目录和并发数可用 `COMPRESS_TMP_DIR`、`COMPRESS_MAX_CONCURRENCY` 调整。要给某个工具加后端时：在 `internal/router` 加 `/api/tools/<id>`，在 `web/src/lib/api.ts` 加方法，组件里调用它。收藏的链接走 `GET/POST/DELETE /api/me/favorites`。新增链接只需分类、名称和链接地址。「标识」选填，例如「测试版」；填写后会显示在卡片上，不参与选择地址。旧环境记录仍可随 JSON 备份保留。地址里可以写 `{{变量}}`，变量定义在 `link_params`。打开时填一次，登录用户的上次填写记在 `link_param_memories`。公开备注在链接上，私人备注在 `link_notes`，只有本人能读写。
 
 管理后台的「导入导出」只处理公开导航数据。JSON 备份包含分类、链接、标识和模板参数，可在另一套实例里恢复；HTML 使用浏览器通用的 Netscape Bookmark 格式。导入是合并模式：同名分类复用，同一分类中地址相同的链接和同地址标签跳过，不覆盖现有数据。用户、密码、私人链接和私人备注不会导出。
 
@@ -201,7 +203,7 @@ Vite 把 `/api` 和 `/swagger` 代理到 Go，所以浏览器里请求的是同�
 | POST | `/api/me/visits` | 记录最近打开的链接 |
 | DELETE | `/api/me/visits` | 清空当前用户的最近访问记录 |
 | DELETE | `/api/me/visits/:id` | 从最近访问中移除指定链接 |
-| GET | `/api/tools/compress/status` | 登录用户查看视频压缩是否可用 |
+| GET | `/api/tools/compress/status` | 登录用户查看 FFmpeg 版本、编码器、上传上限和视频压缩可用状态 |
 | POST | `/api/tools/compress/video` | 登录用户上传并压缩视频 |
 | GET | `/api/me/sessions` | 当前用户的登录设备 |
 | DELETE | `/api/me/sessions` | 下线除当前设备外的所有会话 |
@@ -246,14 +248,15 @@ make package PACKAGE_ARCH=arm64              # Linux arm64
 make package PACKAGE_VERSION=v1.2.3          # 指定发布版本号
 ```
 
-默认从 BtbN/FFmpeg-Builds 下载对应平台的 GPL 静态构建，缓存在 `tmp/ffmpeg-cache/`。如果需要使用公司审核过的 FFmpeg：
+默认固定使用 BtbN/FFmpeg-Builds `autobuild-2026-11-25-12-41` 中的 `N-129288-gc81e35cf2b` GPL 构建，并自动读取该发布的 `checksums.sha256` 校验下载文件；缓存位于 `tmp/ffmpeg-cache/`。升级 FFmpeg 时同时更新 `FFMPEG_RELEASE_TAG` 和 `FFMPEG_BUILD`。Linux 构建仍依赖宿主系统的 glibc，Alpine/musl 环境请使用 `FFMPEG_BIN` 指定自编译版本。如果需要使用公司审核过的 FFmpeg：
 
 ```bash
 FFMPEG_BIN=/absolute/path/to/ffmpeg make package
 FFMPEG_BIN=/absolute/path/to/ffmpeg.exe make package-windows
+FFMPEG_RELEASE_TAG=<release-tag> FFMPEG_BUILD=<build-id> make package
 ```
 
-也可以设置 `FFMPEG_SHA256` 校验下载压缩包。FFmpeg 的许可证和源码说明随包放在 `THIRD_PARTY_NOTICES.md`。`release/` 已被 Git 忽略。
+也可以设置 `FFMPEG_URL` 和 `FFMPEG_SHA256` 指向固定版本并校验。FFmpeg 的许可证和源码说明随包放在 `THIRD_PARTY_NOTICES.md`，Docker 镜像也会带上这份说明。`release/` 已被 Git 忽略。
 
 Windows + IIS 的完整目录、PM2、500MB 上传和反代设置见 [`delopy.md`](delopy.md)。
 
@@ -265,7 +268,7 @@ tar -tzf release/*linux-amd64.tar.gz       # Linux
 (cd release && shasum -a 256 -c *.sha256) # 校验（Linux 可用 sha256sum）
 ```
 
-部署并登录后打开 `/apps/compress` 的视频压缩页；没有出现「服务器尚未安装 FFmpeg」即表示同目录 FFmpeg 已被发现。
+部署并登录后打开 `/apps/compress` 的视频压缩页；状态接口显示 FFmpeg 版本和编码器可用即表示同目录 FFmpeg 已被正确识别。
 
 Docker（多阶段：Node 构建前端，Go 编译，运行镜像只保留应用和系统 FFmpeg）：
 

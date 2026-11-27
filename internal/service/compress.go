@@ -6,13 +6,18 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
+
+const MaxVideoUploadBytes int64 = 500 << 20
 
 type VideoCompressOptions struct {
 	Quality      int
@@ -42,6 +47,10 @@ func (result *CompressedVideo) Cleanup() {
 
 type CompressService struct {
 	ffmpegPath string
+	slots      chan struct{}
+	probeMu    sync.Mutex
+	probe      CompressStatus
+	probeAt    time.Time
 }
 
 func NewCompressService() *CompressService {
@@ -49,7 +58,11 @@ func NewCompressService() *CompressService {
 	if path == "" {
 		path = bundledFFmpegPath()
 	}
-	return &CompressService{ffmpegPath: path}
+	cleanupStaleCompressTempDirs(compressTempDir(), 24*time.Hour)
+	return &CompressService{
+		ffmpegPath: path,
+		slots:      make(chan struct{}, compressConcurrency()),
+	}
 }
 
 // bundledFFmpegPath 优先使用与主程序同目录的 ffmpeg，未找到时回退到 PATH。
@@ -75,22 +88,123 @@ func ffmpegPathBeside(executable, goos string) string {
 	return "ffmpeg"
 }
 
-func (s *CompressService) VideoAvailable() bool {
-	_, err := exec.LookPath(s.ffmpegPath)
-	return err == nil
+type CompressEncoders struct {
+	H264 bool `json:"h264"`
+	VP9  bool `json:"vp9"`
+}
+
+type CompressStatus struct {
+	Video          bool             `json:"video"`
+	Version        string           `json:"version,omitempty"`
+	Encoders       CompressEncoders `json:"encoders"`
+	MaxUploadBytes int64            `json:"maxUploadBytes"`
+	Message        string           `json:"message,omitempty"`
+}
+
+// Status 检查 FFmpeg 可执行文件、版本和实际可用的编码器。
+// 结果缓存 30 秒，避免每次页面加载都启动两个 FFmpeg 进程。
+func (s *CompressService) Status(ctx context.Context) CompressStatus {
+	s.probeMu.Lock()
+	if s.probeAt.After(time.Now().Add(-30 * time.Second)) {
+		status := s.probe
+		s.probeMu.Unlock()
+		return status
+	}
+	s.probeMu.Unlock()
+
+	status := s.probeFFmpeg(ctx)
+	if ctx.Err() == nil {
+		s.probeMu.Lock()
+		s.probe = status
+		s.probeAt = time.Now()
+		s.probeMu.Unlock()
+	}
+	return status
 }
 
 // CompressVideo 把上传内容写成临时文件，调用 FFmpeg 转码后返回临时输出。
 // 调用方负责在响应发送完成后执行 Cleanup。
 func (s *CompressService) CompressVideo(ctx context.Context, src io.Reader, inputName string, options VideoCompressOptions) (*CompressedVideo, error) {
-	if !s.VideoAvailable() {
+	return s.compressVideo(ctx, inputName, options, func(inputPath string) (int64, error) {
+		input, err := os.Create(inputPath)
+		if err != nil {
+			return 0, fmt.Errorf("创建视频临时文件: %w", err)
+		}
+		size, copyErr := io.Copy(input, src)
+		closeErr := input.Close()
+		if copyErr != nil {
+			return 0, fmt.Errorf("保存上传视频: %w", copyErr)
+		}
+		if closeErr != nil {
+			return 0, fmt.Errorf("关闭上传视频: %w", closeErr)
+		}
+		return size, nil
+	})
+}
+
+// CompressVideoFromPath 直接接管 multipart 已落盘的临时文件，优先 rename，
+// 避免 500MB 视频在系统临时目录里再复制一份。
+func (s *CompressService) CompressVideoFromPath(ctx context.Context, inputPath, inputName string, options VideoCompressOptions) (*CompressedVideo, error) {
+	return s.compressVideo(ctx, inputName, options, func(destination string) (int64, error) {
+		if err := os.Rename(inputPath, destination); err == nil {
+			info, statErr := os.Stat(destination)
+			if statErr != nil {
+				return 0, fmt.Errorf("读取视频临时文件: %w", statErr)
+			}
+			return info.Size(), nil
+		}
+		source, err := os.Open(inputPath)
+		if err != nil {
+			return 0, fmt.Errorf("打开上传的视频: %w", err)
+		}
+		defer source.Close()
+		input, err := os.Create(destination)
+		if err != nil {
+			return 0, fmt.Errorf("创建视频临时文件: %w", err)
+		}
+		size, copyErr := io.Copy(input, source)
+		closeErr := input.Close()
+		if copyErr != nil {
+			return 0, fmt.Errorf("保存上传视频: %w", copyErr)
+		}
+		if closeErr != nil {
+			return 0, fmt.Errorf("关闭上传视频: %w", closeErr)
+		}
+		return size, nil
+	})
+}
+
+func (s *CompressService) compressVideo(
+	ctx context.Context,
+	inputName string,
+	options VideoCompressOptions,
+	writeInput func(string) (int64, error),
+) (*CompressedVideo, error) {
+	if s.slots != nil {
+		select {
+		case s.slots <- struct{}{}:
+			defer func() { <-s.slots }()
+		default:
+			return nil, ErrCompressBusy
+		}
+	}
+
+	status := s.Status(ctx)
+	if !status.Video {
 		return nil, ErrCompressUnavailable
 	}
 	options, err := normalizeVideoOptions(options)
 	if err != nil {
 		return nil, err
 	}
-	tempDir, err := os.MkdirTemp("", "isee-compress-*")
+	if options.Format == "mp4" && !status.Encoders.H264 {
+		return nil, fmt.Errorf("%w: 当前 FFmpeg 未启用 libx264，无法输出 MP4", ErrCompressUnavailable)
+	}
+	if options.Format == "webm" && !status.Encoders.VP9 {
+		return nil, fmt.Errorf("%w: 当前 FFmpeg 未启用 libvpx-vp9，无法输出 WebM", ErrCompressUnavailable)
+	}
+
+	tempDir, err := os.MkdirTemp(compressTempDir(), "isee-compress-*")
 	if err != nil {
 		return nil, fmt.Errorf("创建压缩临时目录: %w", err)
 	}
@@ -102,17 +216,9 @@ func (s *CompressService) CompressVideo(ctx context.Context, src io.Reader, inpu
 	}()
 
 	inputPath := filepath.Join(tempDir, "input"+safeVideoExtension(inputName))
-	input, err := os.Create(inputPath)
+	originalSize, err := writeInput(inputPath)
 	if err != nil {
-		return nil, fmt.Errorf("创建视频临时文件: %w", err)
-	}
-	originalSize, copyErr := io.Copy(input, src)
-	closeErr := input.Close()
-	if copyErr != nil {
-		return nil, fmt.Errorf("保存上传视频: %w", copyErr)
-	}
-	if closeErr != nil {
-		return nil, fmt.Errorf("关闭上传视频: %w", closeErr)
+		return nil, err
 	}
 	if originalSize == 0 {
 		return nil, fmt.Errorf("%w: 视频文件为空", ErrBadRequest)
@@ -132,7 +238,7 @@ func (s *CompressService) CompressVideo(ctx context.Context, src io.Reader, inpu
 	if err != nil {
 		return nil, fmt.Errorf("读取压缩结果: %w", err)
 	}
-	filename := compressedVideoFilename(inputName, extension)
+	filename := videoDownloadFilename(inputName, extension)
 	cleanupOnError = false
 	return &CompressedVideo{
 		Path:         outputPath,
@@ -142,6 +248,124 @@ func (s *CompressService) CompressVideo(ctx context.Context, src io.Reader, inpu
 		Size:         info.Size(),
 		tempDir:      tempDir,
 	}, nil
+}
+
+func (s *CompressService) probeFFmpeg(ctx context.Context) CompressStatus {
+	status := CompressStatus{MaxUploadBytes: MaxVideoUploadBytes}
+	if _, err := exec.LookPath(s.ffmpegPath); err != nil {
+		status.Message = "服务器未找到 FFmpeg"
+		return status
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	versionOutput, err := exec.CommandContext(probeCtx, s.ffmpegPath, "-hide_banner", "-version").CombinedOutput()
+	if err != nil {
+		slog.Warn("读取 FFmpeg 版本失败", "err", err, "output", tail(string(versionOutput), 500))
+		status.Message = "FFmpeg 无法启动"
+		return status
+	}
+	status.Version = firstLine(string(versionOutput))
+	versionSupported := ffmpegVersionSupported(string(versionOutput))
+
+	encoderOutput, err := exec.CommandContext(probeCtx, s.ffmpegPath, "-hide_banner", "-encoders").CombinedOutput()
+	if err != nil {
+		slog.Warn("读取 FFmpeg 编码器失败", "err", err, "output", tail(string(encoderOutput), 500))
+		status.Message = "无法读取 FFmpeg 编码器"
+		return status
+	}
+	encoders := string(encoderOutput)
+	status.Encoders.H264 = strings.Contains(encoders, "libx264")
+	status.Encoders.VP9 = strings.Contains(encoders, "libvpx-vp9")
+	status.Video = versionSupported && (status.Encoders.H264 || status.Encoders.VP9)
+	switch {
+	case !versionSupported:
+		status.Message = "FFmpeg 版本过低，需要 4.4 或更新版本"
+	case !status.Encoders.H264 && !status.Encoders.VP9:
+		status.Message = "FFmpeg 未启用 libx264 或 libvpx-vp9"
+	case !status.Encoders.H264:
+		status.Message = "FFmpeg 未启用 libx264，暂时只能输出 WebM"
+	case !status.Encoders.VP9:
+		status.Message = "FFmpeg 未启用 libvpx-vp9，暂时只能输出 MP4"
+	default:
+		status.Message = ""
+	}
+	return status
+}
+
+func ffmpegVersionSupported(output string) bool {
+	fields := strings.Fields(output)
+	for i, field := range fields {
+		if field != "version" || i+1 >= len(fields) {
+			continue
+		}
+		token := strings.TrimPrefix(strings.TrimPrefix(fields[i+1], "n"), "N-")
+		parts := strings.Split(token, ".")
+		if len(parts) < 2 {
+			return true
+		}
+		major, err := strconv.Atoi(parts[0])
+		if err != nil {
+			return true
+		}
+		minor, err := strconv.Atoi(parts[1])
+		if err != nil {
+			return true
+		}
+		return major > 4 || (major == 4 && minor >= 4)
+	}
+	return false
+}
+
+func firstLine(value string) string {
+	value = strings.TrimSpace(value)
+	if index := strings.IndexByte(value, '\n'); index >= 0 {
+		return strings.TrimSpace(value[:index])
+	}
+	return value
+}
+
+func compressConcurrency() int {
+	value, err := strconv.Atoi(strings.TrimSpace(os.Getenv("COMPRESS_MAX_CONCURRENCY")))
+	if err != nil || value < 1 {
+		return 1
+	}
+	if value > 8 {
+		return 8
+	}
+	return value
+}
+
+func compressTempDir() string {
+	dir := strings.TrimSpace(os.Getenv("COMPRESS_TMP_DIR"))
+	if dir == "" {
+		return ""
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		slog.Warn("无法创建压缩临时目录", "dir", dir, "err", err)
+		return ""
+	}
+	return dir
+}
+
+func cleanupStaleCompressTempDirs(base string, maxAge time.Duration) {
+	if base == "" {
+		base = os.TempDir()
+	}
+	entries, err := os.ReadDir(base)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-maxAge)
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "isee-compress-") {
+			continue
+		}
+		info, err := entry.Info()
+		if err == nil && info.ModTime().Before(cutoff) {
+			_ = os.RemoveAll(filepath.Join(base, entry.Name()))
+		}
+	}
 }
 
 func normalizeVideoOptions(options VideoCompressOptions) (VideoCompressOptions, error) {
@@ -179,22 +403,26 @@ func normalizeVideoOptions(options VideoCompressOptions) (VideoCompressOptions, 
 	if options.TrimDuration < 0 || options.TrimDuration > 24*60*60 {
 		return options, fmt.Errorf("%w: 裁剪时长不合法", ErrBadRequest)
 	}
+	if math.IsNaN(options.TrimStart) || math.IsInf(options.TrimStart, 0) ||
+		math.IsNaN(options.TrimDuration) || math.IsInf(options.TrimDuration, 0) {
+		return options, fmt.Errorf("%w: 裁剪时间不合法", ErrBadRequest)
+	}
 	return options, nil
 }
 
 func videoCompressArgs(inputPath, outputPath string, options VideoCompressOptions) []string {
-	args := []string{
-		"-y",
+	args := []string{"-y"}
+	if options.TrimStart > 0 {
+		args = append(args, "-ss", formatVideoSeconds(options.TrimStart))
+	}
+	args = append(args,
 		"-i", inputPath,
 		"-map", "0:v:0",
 		"-map", "0:a?",
 		"-sn",
 		"-dn",
 		"-map_metadata", "-1",
-	}
-	if options.TrimStart > 0 {
-		args = append(args, "-ss", formatVideoSeconds(options.TrimStart))
-	}
+	)
 	if options.TrimDuration > 0 {
 		args = append(args, "-t", formatVideoSeconds(options.TrimDuration))
 	}
@@ -267,9 +495,10 @@ func formatVideoSeconds(seconds float64) string {
 }
 
 func safeVideoExtension(name string) string {
-	switch strings.ToLower(filepath.Ext(name)) {
+	extension := strings.ToLower(filepath.Ext(strings.ReplaceAll(name, "\\", "/")))
+	switch extension {
 	case ".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi":
-		return strings.ToLower(filepath.Ext(name))
+		return extension
 	default:
 		return ".mp4"
 	}
@@ -282,12 +511,13 @@ func videoOutputType(format string) (extension, contentType string) {
 	return "mp4", "video/mp4"
 }
 
-func compressedVideoFilename(inputName, extension string) string {
-	base := strings.TrimSuffix(filepath.Base(inputName), filepath.Ext(inputName))
+func videoDownloadFilename(inputName, extension string) string {
+	name := strings.ReplaceAll(inputName, "\\", "/")
+	base := strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
 	if strings.TrimSpace(base) == "" || base == "." {
 		base = "video"
 	}
-	return base + "-compressed." + extension
+	return base + "." + extension
 }
 
 func tail(value string, max int) string {

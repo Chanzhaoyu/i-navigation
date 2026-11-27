@@ -5,6 +5,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET_OS="${TARGET_OS:-linux}"
 TARGET_ARCH="${TARGET_ARCH:-amd64}"
 FFMPEG_FLAVOR="${FFMPEG_FLAVOR:-gpl}"
+FFMPEG_RELEASE_TAG="${FFMPEG_RELEASE_TAG:-autobuild-2026-11-25-12-41}"
+FFMPEG_BUILD="${FFMPEG_BUILD:-N-129288-gc81e35cf2b}"
 OUT_DIR="${OUT_DIR:-$ROOT/release}"
 CACHE_DIR="${FFMPEG_CACHE_DIR:-$ROOT/tmp/ffmpeg-cache}"
 
@@ -28,7 +30,23 @@ if [[ -z "${FFMPEG_BIN:-}" && -z "$FFMPEG_ASSET" ]]; then
   exit 1
 fi
 
-for command in go pnpm curl tar unzip; do
+REQUIRED_COMMANDS=(go pnpm)
+if [[ -z "${FFMPEG_BIN:-}" ]]; then
+  REQUIRED_COMMANDS+=(curl)
+  if [[ "$FFMPEG_EXT" == "tar.xz" ]]; then
+    REQUIRED_COMMANDS+=(tar)
+  else
+    REQUIRED_COMMANDS+=(unzip)
+  fi
+fi
+if [[ "$TARGET_OS" == "linux" ]]; then
+  REQUIRED_COMMANDS+=(tar)
+fi
+if [[ "$TARGET_OS" == "windows" ]]; then
+  REQUIRED_COMMANDS+=(zip)
+fi
+
+for command in "${REQUIRED_COMMANDS[@]}"; do
   command -v "$command" >/dev/null 2>&1 || {
     echo "缺少依赖命令：$command" >&2
     exit 1
@@ -66,9 +84,32 @@ if [[ -n "${FFMPEG_BIN:-}" ]]; then
   cp "$FFMPEG_BIN" "$STAGE/$FFMPEG_FILE"
 else
   mkdir -p "$CACHE_DIR"
-  ASSET_NAME="ffmpeg-master-latest-${FFMPEG_ASSET}-${FFMPEG_FLAVOR}.${FFMPEG_EXT}"
+  ASSET_NAME="ffmpeg-${FFMPEG_BUILD}-${FFMPEG_ASSET}-${FFMPEG_FLAVOR}.${FFMPEG_EXT}"
   ARCHIVE="$CACHE_DIR/$ASSET_NAME"
-  URL="${FFMPEG_URL:-https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/$ASSET_NAME}"
+  URL="${FFMPEG_URL:-https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/${FFMPEG_RELEASE_TAG}/$ASSET_NAME}"
+  EXPECTED_SHA="${FFMPEG_SHA256:-}"
+  if [[ -z "$EXPECTED_SHA" && -z "${FFMPEG_URL:-}" ]]; then
+    CHECKSUMS_URL="${FFMPEG_CHECKSUMS_URL:-https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/${FFMPEG_RELEASE_TAG}/checksums.sha256}"
+    CHECKSUMS="$(curl -fsSL --retry 3 --connect-timeout 20 "$CHECKSUMS_URL")"
+    EXPECTED_SHA="$(printf '%s\n' "$CHECKSUMS" | awk -v name="$ASSET_NAME" '$2 == name { print $1; exit }')"
+    if [[ -z "$EXPECTED_SHA" ]]; then
+      echo "没有在 checksums.sha256 中找到 $ASSET_NAME。" >&2
+      exit 1
+    fi
+  fi
+
+  sha256_of() {
+    if command -v shasum >/dev/null 2>&1; then
+      shasum -a 256 "$1" | awk '{print $1}'
+    else
+      sha256sum "$1" | awk '{print $1}'
+    fi
+  }
+
+  if [[ -f "$ARCHIVE" && -n "$EXPECTED_SHA" ]] && [[ "$(sha256_of "$ARCHIVE")" != "$EXPECTED_SHA" ]]; then
+    echo "缓存的 FFmpeg 校验失败，重新下载。"
+    rm -f "$ARCHIVE"
+  fi
   if [[ ! -f "$ARCHIVE" ]]; then
     echo "下载 FFmpeg：$URL"
     PART="$ARCHIVE.part"
@@ -76,23 +117,19 @@ else
     mv "$PART" "$ARCHIVE"
   fi
 
-  if [[ -n "${FFMPEG_SHA256:-}" ]]; then
-    if command -v shasum >/dev/null 2>&1; then
-      ACTUAL_SHA="$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')"
-    else
-      ACTUAL_SHA="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
-    fi
-    if [[ "$ACTUAL_SHA" != "$FFMPEG_SHA256" ]]; then
+  if [[ -n "$EXPECTED_SHA" ]]; then
+    ACTUAL_SHA="$(sha256_of "$ARCHIVE")"
+    if [[ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
       echo "FFmpeg 校验失败：$ACTUAL_SHA" >&2
       exit 1
     fi
   fi
 
   echo "提取 FFmpeg..."
-  EXTRACT_DIR="$CACHE_DIR/extract-${FFMPEG_ASSET}"
-  rm -rf "$EXTRACT_DIR"
-  mkdir -p "$EXTRACT_DIR"
   if [[ "$FFMPEG_EXT" == "tar.xz" ]]; then
+    EXTRACT_DIR="$CACHE_DIR/extract-${FFMPEG_ASSET}"
+    rm -rf "$EXTRACT_DIR"
+    mkdir -p "$EXTRACT_DIR"
     ENTRY="$(tar -tJf "$ARCHIVE" | awk '/\/bin\/ffmpeg$/ { print; exit }')"
     if [[ -z "$ENTRY" ]]; then
       echo "FFmpeg 压缩包中没有 bin/ffmpeg：$ARCHIVE" >&2
@@ -100,6 +137,7 @@ else
     fi
     tar -xJf "$ARCHIVE" -C "$EXTRACT_DIR" --strip-components=2 "$ENTRY"
     cp "$EXTRACT_DIR/ffmpeg" "$STAGE/$FFMPEG_FILE"
+    rm -rf "$EXTRACT_DIR"
   else
     unzip -p "$ARCHIVE" "*/bin/ffmpeg.exe" > "$STAGE/$FFMPEG_FILE"
   fi
@@ -121,10 +159,6 @@ fi
 echo "生成发布压缩包..."
 ARCHIVE_PATH="$OUT_DIR/$STAGE_NAME"
 if [[ "$TARGET_OS" == "windows" ]]; then
-  command -v zip >/dev/null 2>&1 || {
-    echo "Windows 发布包需要 zip 命令。" >&2
-    exit 1
-  }
   ARCHIVE_PATH="$ARCHIVE_PATH.zip"
   rm -f "$ARCHIVE_PATH"
   (cd "$OUT_DIR" && zip -qr "$(basename "$ARCHIVE_PATH")" "$STAGE_NAME")

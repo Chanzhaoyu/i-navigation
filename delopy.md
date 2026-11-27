@@ -86,6 +86,10 @@ ADMIN_PASSWORD=替换成强密码
 CORS_ORIGINS=http://nav.iseeteam.top
 # 一般不需要填；留空会自动使用同目录 ffmpeg.exe
 FFMPEG_PATH=
+# 转码临时目录；建议指向数据盘，避免系统临时目录被大视频占满
+COMPRESS_TMP_DIR=D:/Apps/iSee.Navigation.Next/tmp
+# 默认单任务串行，避免占满 CPU；可按机器配置调整到 1–8
+COMPRESS_MAX_CONCURRENCY=1
 ```
 
 请替换 JWT 密钥和管理员初始密码。初始管理员只在数据库为空时创建；以后修改 `.env` 中的 `ADMIN_PASSWORD` 不会重置已有账号的密码。运行 PM2 的 Windows 用户必须能读写项目目录。
@@ -107,7 +111,7 @@ Invoke-WebRequest http://127.0.0.1:3333/api/health
 
 `.env` 中的 `APP_PORT=3333` 和 PM2 环境变量都设为 3333，确保服务监听该端口。PM2 保持单实例，不要增加 `instances` 或执行 `pm2 scale`。
 
-登录后打开 `/apps/compress` 并切到「视频压缩」。页面没有出现「服务器尚未安装 FFmpeg」提示，就说明同目录 `ffmpeg.exe` 已被程序发现。
+登录后打开 `/apps/compress` 并切到「视频压缩」。状态接口能显示 FFmpeg 版本和编码器信息，就说明同目录 `ffmpeg.exe` 已被程序发现。
 
 ## 四、开放端口并访问
 
@@ -262,7 +266,8 @@ pm2 logs isee-navigation --lines 100
 - **本机健康检查失败**：运行 `pm2 status` 和 `pm2 logs isee-navigation --lines 100`；确认 `.env` 和 PM2 配置里的端口是 `3333`。
 - **服务器本机可访问，外网打不开**：检查 Windows 防火墙和云安全组是否都开放 TCP `3333`。
 - **页面打开但 `/api/...` 失败**：确认服务器上运行的是 `make package-windows` 生成的 `navigation.exe`，不是普通 `go build` 的纯 API 产物。
-- **视频页提示服务器未安装 FFmpeg**：确认 `ffmpeg.exe` 与 `navigation.exe` 在同一目录；如果仍不可用，在 `.env` 里显式设置 `FFMPEG_PATH=D:/Apps/iSee.Navigation.Next/ffmpeg.exe` 后重启 PM2。
+- **视频页提示视频压缩不可用**：确认 `ffmpeg.exe` 与 `navigation.exe` 在同一目录；如果仍不可用，在 `.env` 里显式设置 `FFMPEG_PATH=D:/Apps/iSee.Navigation.Next/ffmpeg.exe` 后重启 PM2。当前版本要求 FFmpeg 4.4+；MP4 需要 `libx264`，WebM 需要 `libvpx-vp9`。
+- **转码时磁盘占满**：把 `COMPRESS_TMP_DIR` 指向容量足够的数据盘；单个 500MB 输入在转码期间还会生成输出文件。
 - **上传大视频返回 413**：IIS 的 `web.config` 必须使用新的 `maxAllowedContentLength="530000000"`；Nginx 使用 `client_max_body_size 520m`。
 - **转码到一半报 502/504**：IIS ARR 的超时改为 600 秒；Nginx 设置 `proxy_read_timeout 600s` 和 `proxy_send_timeout 600s`。
 - **重启后数据消失**：确认 `DATABASE_PATH` 指向固定的数据目录，更新时不要删除 `data\nav.db`。

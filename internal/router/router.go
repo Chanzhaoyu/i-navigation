@@ -29,9 +29,10 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	r.Use(gin.Recovery())
 	r.Use(middleware.AccessLog())
 	r.Use(cors.New(cors.Config{
-		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowHeaders: []string{"Authorization", "Content-Type"},
-		MaxAge:       12 * 60 * 60,
+		AllowMethods:  []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowHeaders:  []string{"Authorization", "Content-Type"},
+		ExposeHeaders: []string{"Content-Disposition", "X-Original-Size", "X-Compressed-Size"},
+		MaxAge:        12 * 60 * 60,
 		AllowOriginFunc: func(origin string) bool {
 			return originAllowed(cfg, origin)
 		},
@@ -224,7 +225,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 // 这样 Vite 在 4317 被占用时顺延到 4318、4319 也不会突然返回 403。
 func originAllowed(cfg *config.Config, origin string) bool {
 	for _, allowed := range cfg.CORSOrigins {
-		if origin == allowed {
+		if strings.EqualFold(origin, allowed) {
 			return true
 		}
 	}
