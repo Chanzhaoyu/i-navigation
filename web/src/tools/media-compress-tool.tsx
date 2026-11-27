@@ -16,6 +16,7 @@ import {
   Video,
   X,
 } from 'lucide-react'
+import { nanoid } from 'nanoid'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import Cropper, { type Area } from 'react-easy-crop'
 import { cn } from 'cn'
@@ -521,7 +522,7 @@ export function MediaCompressTool() {
     if (unique.length > accepted.length) toast.warning(`一次最多处理 ${maxImages} 张图片`)
 
     const entries: ImageEntry[] = accepted.map((file) => ({
-      id: crypto.randomUUID(),
+      id: nanoid(),
       file,
       sourceUrl: URL.createObjectURL(file),
       status: 'ready',
