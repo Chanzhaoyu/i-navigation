@@ -33,7 +33,7 @@ export function CalendarAdminPage() {
   })
 
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="space-y-4">
       <section className="interior-panel space-y-3 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">公开日程</h2>

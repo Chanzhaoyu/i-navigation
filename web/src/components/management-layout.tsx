@@ -23,13 +23,15 @@ export function ManagementMobileSelect({ label, value, options, onChange }: {
   )
 }
 
-export function ManagementLayout({ label, title, description, navigation, mobileNavigation, sidebarExtra, children }: {
+export function ManagementLayout({ label, title, description, navigation, mobileNavigation, sidebarExtra, measure = 'max-w-5xl', children }: {
   label: string
   title: string
   description?: string
   navigation: ReactNode
   mobileNavigation?: ReactNode
   sidebarExtra?: ReactNode
+  /** 标题和内容共用的阅读宽度，保证左右边缘对齐。 */
+  measure?: string
   children: ReactNode
 }) {
   const navigationRef = useRef<HTMLElement>(null)
@@ -57,13 +59,15 @@ export function ManagementLayout({ label, title, description, navigation, mobile
           </nav>
         </aside>
         <main className="min-w-0 pb-12">
-          <header className="workspace-directory-heading management-heading">
-            <div className="min-w-0">
-              <h1 className="workspace-title">{title}</h1>
-              {description && <p className="management-description">{description}</p>}
-            </div>
-          </header>
-          {children}
+          <div className={measure}>
+            <header className="workspace-directory-heading management-heading">
+              <div className="min-w-0">
+                <h1 className="workspace-title">{title}</h1>
+                {description && <p className="management-description">{description}</p>}
+              </div>
+            </header>
+            {children}
+          </div>
         </main>
       </div>
     </div>

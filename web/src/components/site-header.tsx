@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { CalendarDays, History, LayoutGrid, Menu, Moon, PanelsTopLeft, Palette, Search, Settings2, Sun, Zap } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import { BrandLogo } from '@/components/branding-provider'
 import { useTheme } from '@/components/theme-provider'
@@ -28,10 +28,19 @@ export function SiteHeader({ onHome, onSearch, onTools }: {
   const navTrigger = useRef<HTMLButtonElement>(null)
   const appearanceTrigger = useRef<HTMLButtonElement>(null)
   const appearanceRequested = useRef(false)
+  const [scrolled, setScrolled] = useState(false)
   const mod = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
 
+  // 滚动后给顶栏一层分隔，避免内容从半透明栏下穿过去。
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
   return (
-    <header className="workspace-header border-b border-border/70 backdrop-blur-xl">
+    <header className="workspace-header border-b border-border/70 backdrop-blur-xl" data-scrolled={scrolled ? '' : undefined}>
       <div className="workspace-frame workspace-toolbar relative mx-auto flex items-center gap-2 sm:gap-4">
         <Link to="/" aria-label="返回首页" className="min-w-0" onClick={() => {
           setNavOpen(false)

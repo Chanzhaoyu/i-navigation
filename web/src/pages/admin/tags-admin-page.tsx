@@ -35,7 +35,7 @@ export function TagsAdminPage() {
   const nameOf = (id: string | number) => rows.find((tag) => tag.id === id)?.name ?? '标签'
   const positionOf = (id: string | number) => rows.findIndex((tag) => tag.id === id) + 1
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="space-y-4">
       <div className="management-page-toolbar">
         <p className="text-sm text-muted-foreground">拖动标签调整首页常用入口的顺序。</p>
         <Button

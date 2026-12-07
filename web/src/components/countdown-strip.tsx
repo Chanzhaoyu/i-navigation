@@ -56,7 +56,7 @@ export function CountdownStrip() {
         </span>
         <div className="min-w-0">
           <h2 className="text-sm font-semibold tracking-tight">正在靠近</h2>
-          <p className="text-[11px] text-muted-foreground">从最早一档出现，进入更近档位会强化提示</p>
+          <p className="text-[12.5px] text-muted-foreground">从最早一档出现，进入更近档位会强化提示</p>
         </div>
         <Link to="/calendar" className="ml-auto inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground">
           日历
@@ -81,7 +81,7 @@ export function CountdownStrip() {
                   {item.event.ownerId == null ? '公开' : '我的'}
                 </Badge>
               </div>
-              <p className="truncate text-[11px] text-muted-foreground">
+              <p className="truncate text-[12.5px] text-muted-foreground">
                 {item.due}
                 {item.level ? ` · ${item.level}` : ''}
               </p>

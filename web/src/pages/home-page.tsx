@@ -256,34 +256,26 @@ export function HomePage() {
           }}
         />
         <main className="workspace-main min-w-0 pb-12">
-          {isOverview && (
-            <>
-              {(bannerStyle !== 'off' || shortcuts.length > 0) && (
-                <div
-                  className="workspace-overview"
-                  data-style={bannerStyle}
-                  style={bannerStyle === 'image' && bannerImage ? { '--banner-image': `url(${JSON.stringify(bannerImage)})` } as CSSProperties : undefined}
-                >
-                  {bannerStyle !== 'off' && (
-                    <section className="workspace-today" aria-label="今日概览">
-                      <p className="workspace-greeting">{greeting(me.data?.displayName || me.data?.username)}</p>
-                      <div className="workspace-date">
-                        <span className="inline-flex items-center gap-2">
-                          <CalendarDays aria-hidden className="size-3.5 shrink-0" />
-                          {today}
-                        </span>
-                        {todayLunar && <span className="workspace-lunar">{todayLunar}</span>}
-                      </div>
-                      {loggedIn && bannerWeather && <BannerWeather />}
-                    </section>
-                  )}
-                  {shortcuts.length > 0 && <TagStrip tags={shortcuts} />}
-                </div>
-              )}
-              <CountdownStrip />
-            </>
-          )}
+          {isOverview && <CountdownStrip />}
           <section className="workspace-directory" aria-labelledby="directory-heading">
+            {isOverview && bannerStyle !== 'off' && (
+              <div
+                className="workspace-today"
+                data-style={bannerStyle}
+                aria-label="今日概览"
+                style={bannerStyle === 'image' && bannerImage ? { '--banner-image': `url(${JSON.stringify(bannerImage)})` } as CSSProperties : undefined}
+              >
+                <p className="workspace-greeting">{greeting(me.data?.displayName || me.data?.username)}</p>
+                <div className="workspace-date">
+                  <span className="inline-flex items-center gap-2">
+                    <CalendarDays aria-hidden className="size-3.5 shrink-0" />
+                    {today}
+                  </span>
+                  {todayLunar && <span className="workspace-lunar">{todayLunar}</span>}
+                </div>
+                {loggedIn && bannerWeather && <BannerWeather />}
+              </div>
+            )}
             <div className="workspace-directory-heading">
               <div className="min-w-0">
                 <h1 id="directory-heading" className="workspace-title">{title}</h1>
@@ -291,15 +283,16 @@ export function HomePage() {
                   <p className="workspace-directory-count" aria-live="polite">
                     {isOverview && `${sectionCount} 个分类 · `}{linkCount} 个链接
                   </p>
-                  <Select value={environment} onValueChange={selectEnvironment}>
-                    <SelectTrigger className="workspace-select" data-filtered={environment !== 'all'} aria-label="环境筛选"><SelectValue /></SelectTrigger>
-                    <SelectContent position="popper" align="start" className="workspace-select-content">
-                      {environments.map(({ id, label }) => <SelectItem key={id} value={id}><span className="wrap-anywhere">{label}</span></SelectItem>)}
-                    </SelectContent>
-                  </Select>
                 </div>
               </div>
               <div className="workspace-directory-controls" role="group" aria-label="链接目录设置">
+                <Select value={environment} onValueChange={selectEnvironment}>
+                  <SelectTrigger className="workspace-select" data-filtered={environment !== 'all'} aria-label="环境筛选"><SelectValue /></SelectTrigger>
+                  <SelectContent position="popper" align="start" className="workspace-select-content">
+                    {environments.map(({ id, label }) => <SelectItem key={id} value={id}><span className="wrap-anywhere">{label}</span></SelectItem>)}
+                  </SelectContent>
+                </Select>
+                {isOverview && shortcuts.length > 0 && <TagStrip tags={shortcuts} />}
                 {loggedIn && isOverview && (
                   <Select value={ownership} onValueChange={(next) => setOwnership(next as Ownership)}>
                     <SelectTrigger className="workspace-select" aria-label="链接来源"><SelectValue /></SelectTrigger>
@@ -358,7 +351,7 @@ export function HomePage() {
                       <h2 id={`cat-title-${category.id}`} className="workspace-group-title">
                         {category.icon && <AppIcon name={category.name} icon={category.icon} className="size-6 rounded-md" />}
                         <span className="workspace-group-name">{category.name}</span>
-                        {category.ownerId != null && <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">我的</Badge>}
+                        {category.ownerId != null && <Badge variant="secondary" className="h-4 px-1.5 text-[12.5px]">我的</Badge>}
                         <span className="workspace-group-count">{category.links.length}</span>
                       </h2>
                     )}

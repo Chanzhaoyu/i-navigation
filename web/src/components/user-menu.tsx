@@ -25,7 +25,7 @@ export function UserMenu({ prominent = false }: { prominent?: boolean }) {
 
   if (!loggedIn) {
     return (
-      <Button variant={prominent ? 'default' : 'outline'} size="sm" className={prominent ? 'ms-1 rounded-full bg-foreground px-3.5 text-background hover:bg-foreground/85' : undefined} asChild>
+      <Button variant={prominent ? 'default' : 'outline'} size="sm" className={prominent ? 'ms-1 h-9 rounded-full bg-foreground px-3.5 text-background hover:bg-foreground/85' : undefined} asChild>
         <Link to="/admin/login">登录</Link>
       </Button>
     )
@@ -63,7 +63,7 @@ export function UserMenu({ prominent = false }: { prominent?: boolean }) {
       <DropdownMenuContent align="end" className="w-44">
         <DropdownMenuLabel className="grid">
           <span className="truncate">{label}</span>
-          {label !== name && <span className="truncate text-[11px] font-normal text-muted-foreground">@{name}</span>}
+          {label !== name && <span className="truncate text-[12.5px] font-normal text-muted-foreground">@{name}</span>}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>

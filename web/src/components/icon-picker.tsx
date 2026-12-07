@@ -114,7 +114,7 @@ export function IconPicker({ value, onChange, url = '', allowFavicon = false, id
                 className="mb-2 h-8"
                 aria-label="搜索图标"
               />
-              <p className="mb-2 text-[11px] text-muted-foreground">{lucideHits.length} 个图标</p>
+              <p className="mb-2 text-[12.5px] text-muted-foreground">{lucideHits.length} 个图标</p>
               <div className="grid max-h-56 grid-cols-8 gap-1 overflow-auto">
                 {lucideHits.map((item) => (
                   <button
@@ -233,11 +233,11 @@ export function IconPicker({ value, onChange, url = '', allowFavicon = false, id
                   />
                 </label>
               </div>
-              <p className="text-[11px] text-muted-foreground">上传会缩到 64 像素再存成图片地址。</p>
+              <p className="text-[12.5px] text-muted-foreground">上传会缩到 64 像素再存成图片地址。</p>
             </div>
           )}
           <div className="mt-2 flex items-center justify-between border-t pt-2">
-            <span className="text-[11px] text-muted-foreground">{value ? '当前已选择图标' : '当前未选择图标'}</span>
+            <span className="text-[12.5px] text-muted-foreground">{value ? '当前已选择图标' : '当前未选择图标'}</span>
             <Button type="button" variant="ghost" size="sm" disabled={!value} onClick={() => choose('')}>
               清除图标
             </Button>

@@ -357,14 +357,14 @@ function DayCell({
       >
         <span className="flex items-start justify-between gap-1">
           <span className="calendar-date-number text-sm font-medium" aria-current={isToday ? 'date' : undefined}>{day}</span>
-          {off && <span className="rounded bg-primary px-1 text-[10px] text-primary-foreground">休</span>}
-          {work && !off && <span className="rounded bg-destructive px-1 text-[10px] text-white">班</span>}
+          {off && <span className="rounded bg-primary px-1 text-[12.5px] text-primary-foreground">休</span>}
+          {work && !off && <span className="rounded bg-destructive px-1 text-[12.5px] text-white">班</span>}
         </span>
-        <span className="block truncate text-[10px] text-muted-foreground">{lunar.getDayInChinese()}</span>
+        <span className="block truncate text-[12.5px] text-muted-foreground">{lunar.getDayInChinese()}</span>
       </button>
       <div className="mt-1 space-y-0.5">
         {marks.slice(0, 1).map((item) => (
-          <p key={item.id} className="truncate rounded bg-primary/10 px-1 text-[10px] text-primary">
+          <p key={item.id} className="truncate rounded bg-primary/10 px-1 text-[12.5px] text-primary">
             {item.title}
           </p>
         ))}
@@ -377,7 +377,7 @@ function DayCell({
                 {editable ? (
                   <button
                     type="button"
-                    className="block max-w-full truncate rounded bg-muted px-1 text-left text-[10px]"
+                    className="block max-w-full truncate rounded bg-muted px-1 text-left text-[12.5px]"
                     onClick={(click) => {
                       click.stopPropagation()
                       onEdit(event)
@@ -386,7 +386,7 @@ function DayCell({
                     {label}
                   </button>
                 ) : (
-                  <span className="block max-w-full truncate rounded bg-muted px-1 text-[10px]">{label}</span>
+                  <span className="block max-w-full truncate rounded bg-muted px-1 text-[12.5px]">{label}</span>
                 )}
               </ContextMenuTrigger>
               {editable && (
@@ -438,7 +438,7 @@ function YearGrid({
               <span className="font-medium">{month} 月</span>
               <span className="text-xs text-muted-foreground">{count} 项</span>
             </div>
-            <div className="mt-2 grid grid-cols-7 gap-0.5 text-center text-[10px] tabular-nums text-muted-foreground">
+            <div className="mt-2 grid grid-cols-7 gap-0.5 text-center text-[12.5px] tabular-nums text-muted-foreground">
               {Array.from({ length: lead }, (_, index) => <span key={`blank-${index}`} aria-hidden />)}
               {Array.from({ length: days }, (_, day) => (
                 <span key={day} className={count > 0 && occursAny(events, items, year, month, day + 1) ? 'text-primary' : ''}>

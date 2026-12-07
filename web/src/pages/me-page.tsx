@@ -105,7 +105,7 @@ export function MePage() {
           {current.id === 'tags' && <TagsSection />}
           {current.id === 'events' && <EventsSection />}
           {current.id === 'hidden' && <HiddenSection />}
-          {current.id === 'appearance' && <div className="interior-panel max-w-2xl p-5 sm:p-6"><AppearanceFields /></div>}
+          {current.id === 'appearance' && <div className="interior-panel p-5 sm:p-6"><AppearanceFields /></div>}
           {current.id === 'sessions' && <SessionsSection />}
           {current.id === 'account' && <AccountSection username={me.data?.username ?? ''} />}
         </>
@@ -230,7 +230,7 @@ function LibrarySection() {
   })
 
   return (
-    <div className="max-w-4xl space-y-8">
+    <div className="space-y-8">
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-medium">分类</h2>
@@ -645,7 +645,7 @@ function TagsSection() {
     },
   })
   return (
-    <div className="max-w-3xl space-y-3">
+    <div className="space-y-3">
       <div className="flex justify-end">
         <Button size="sm" onClick={() => { setEditing(null); setOpen(true) }}>
           <Plus />
@@ -768,7 +768,7 @@ function EventsSection() {
   const [editor, setEditor] = useState<{ event: CalendarEvent | null } | null>(null)
   const [pendingDelete, setPendingDelete] = useState<CalendarEvent | null>(null)
   return (
-    <div className="max-w-3xl space-y-3">
+    <div className="space-y-3">
       <div className="flex justify-end">
         <Button size="sm" onClick={() => setEditor({ event: null })}>
           <Plus />
@@ -945,7 +945,7 @@ function SessionsSection() {
   const others = (sessions.data ?? []).filter((session) => !session.current)
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="font-medium">登录设备</h2>
@@ -980,12 +980,12 @@ function SessionsSection() {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <p className="truncate text-sm font-medium">{sessionDevice(session.userAgent)}</p>
-                {session.current && <Badge className="h-4 px-1.5 text-[10px]">当前设备</Badge>}
+                {session.current && <Badge className="h-4 px-1.5 text-[12.5px]">当前设备</Badge>}
               </div>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
                 {session.ip ? `${session.ip} · ` : ''}最近活动 {formatSessionTime(session.lastSeenAt)}
               </p>
-              <p className="truncate text-[11px] text-muted-foreground">
+              <p className="truncate text-[12.5px] text-muted-foreground">
                 登录于 {formatSessionTime(session.createdAt)} · 有效至 {formatSessionTime(session.expiresAt)}
               </p>
             </div>
@@ -1038,7 +1038,7 @@ function formatSessionTime(value: string) {
 
 function AccountSection({ username }: { username: string }) {
   return (
-    <div className="mx-auto grid max-w-3xl gap-6">
+    <div className="grid gap-6">
       <ProfileBrandingSection />
       <section className="rounded-2xl border bg-card p-4">
         <h2 className="mb-3 font-medium">修改密码</h2>

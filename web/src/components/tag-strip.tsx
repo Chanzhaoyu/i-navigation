@@ -32,8 +32,8 @@ export function TagStrip({ tags }: { tags: Tag[] }) {
 
   return (
     <nav aria-label="常用入口" className="workspace-shortcuts">
-      <span aria-hidden="true" className="shrink-0 text-xs font-medium">常用入口</span>
-      <div ref={scroller} className="flex min-w-0 items-center gap-3 overflow-x-auto p-1">
+      <span aria-hidden="true" className="shrink-0 text-[12.5px] font-medium text-muted-foreground">常用</span>
+      <div ref={scroller} className="flex min-w-0 items-center gap-1.5 overflow-x-auto">
         <TagGroup label={mine.length > 0 ? '公共' : undefined} tags={publicTags} />
         <TagGroup label={publicTags.length > 0 ? '我的' : undefined} tags={mine} />
       </div>
@@ -64,8 +64,8 @@ export function TagStrip({ tags }: { tags: Tag[] }) {
 function TagGroup({ tags, label }: { tags: Tag[]; label?: string }) {
   if (!tags.length) return null
   return (
-    <div className="flex shrink-0 items-center gap-2">
-      {label && <span className="mr-1 text-xs">{label}</span>}
+    <div className="flex shrink-0 items-center gap-1.5">
+      {label && <span className="mr-0.5 text-[12.5px] text-muted-foreground">{label}</span>}
       {tags.map((tag) => (
         <a
           key={tag.id}

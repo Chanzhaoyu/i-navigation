@@ -182,7 +182,7 @@ function ProfileBrandingForm({ initial, site }: { initial: User; site: Branding 
 function Preview({ label, name, icon }: { label: string; name: string; icon: string }) {
   return (
     <div className="min-w-44 flex-1 rounded-xl border bg-background/70 p-3">
-      <p className="mb-2 text-[11px] text-muted-foreground">{label}</p>
+      <p className="mb-2 text-[12.5px] text-muted-foreground">{label}</p>
       <BrandPreview name={name} icon={icon} />
     </div>
   )

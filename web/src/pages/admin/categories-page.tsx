@@ -137,7 +137,7 @@ export function CategoriesPage() {
   }
 
   return (
-    <div className="max-w-5xl">
+    <div>
       <div className="management-page-toolbar">
         <p className="text-sm text-muted-foreground">拖动手柄调整首页上的分类顺序。</p>
         <Button

@@ -56,7 +56,7 @@ export function SettingsPage() {
   })
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="space-y-6">
       <SiteBrandingSection />
       <SiteThemeSection />
       <section className="interior-panel flex items-center justify-between p-4">

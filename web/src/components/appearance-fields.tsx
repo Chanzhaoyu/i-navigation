@@ -330,7 +330,7 @@ export function AppearanceFields({
                       }}
                     />
                   </label>
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-[12.5px] text-muted-foreground">
                     外链失效时，上传最稳。
                   </span>
                 </div>

@@ -488,19 +488,26 @@ html[data-custom-background] body { background-color: var(--background-custom); 
   border: 1px solid transparent;
   border-radius: min(var(--radius), 0.625rem);
   background: var(--nav-card-surface);
-  transition: border-color 140ms ease, background-color 140ms ease;
+  /* plain 卡片靠极轻投影和底色分开，白卡压在白底上时 1.05:1 的对比不够。 */
+  box-shadow: 0 1px 2px light-dark(rgb(15 23 42 / 0.05), rgb(0 0 0 / 0.28));
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
-html[data-card="outline"] .nav-card { border-color: var(--workspace-line); }
+html[data-card="outline"] .nav-card {
+  border-color: var(--workspace-line);
+  box-shadow: none;
+}
 html[data-card="glass"] .nav-card {
   --nav-card-surface: color-mix(in srgb, var(--card) 72%, transparent);
   border-color: var(--workspace-line);
   backdrop-filter: blur(10px);
+  box-shadow: none;
 }
 
 html[data-card] .nav-card:is(:hover, :focus-within) {
   border-color: color-mix(in srgb, var(--primary) 36%, var(--border));
   background: color-mix(in srgb, var(--nav-card-surface) 96%, light-dark(black, white));
+  box-shadow: 0 2px 6px light-dark(rgb(15 23 42 / 0.08), rgb(0 0 0 / 0.4));
 }
 
 .nav-card-icon {
@@ -516,7 +523,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
   border-color: var(--workspace-line);
   border-radius: .45rem;
   background: var(--card);
-  font-size: .82rem;
+  font-size: .8125rem;
 }
 .workspace-select[data-slot="select-trigger"]:is(:hover, [data-state="open"]) { border-color: var(--muted-foreground); }
 .workspace-select [data-slot="select-value"] { min-inline-size: 0; display: block; text-overflow: ellipsis; }
@@ -597,7 +604,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
 .workspace-palette-filter {
   padding: 0 1.25rem .5rem;
   color: var(--muted-foreground);
-  font-size: .8rem;
+  font-size: .78125rem;
   overflow-wrap: anywhere;
 }
 .workspace-palette-footer {
@@ -660,6 +667,11 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
   .workspace-header { position: sticky; inset-block-start: 0; z-index: 30; }
   .workspace-header, .workspace-mobile-nav {
     background: color-mix(in srgb, var(--card) 94%, transparent);
+    transition: background-color 160ms ease, box-shadow 160ms ease;
+  }
+  .workspace-header[data-scrolled] {
+    background: color-mix(in srgb, var(--card) 99%, transparent);
+    box-shadow: 0 1px 0 var(--border), 0 6px 20px -16px rgb(15 23 42 / 0.35);
   }
 
   .workspace-toolbar { min-block-size: 3.75rem; }
@@ -718,7 +730,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     border-radius: .5rem;
     color: var(--muted-foreground);
     background: var(--muted);
-    font-size: .84rem;
+    font-size: .8125rem;
   }
   .workspace-search:hover { color: var(--foreground); background: var(--workspace-tint); }
   .workspace-search-label, .workspace-search-key { display: none; }
@@ -737,96 +749,88 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
   .workspace-rail { display: none; min-inline-size: 0; }
   .workspace-layout { display: grid; padding-block-start: clamp(.85rem, 2vw, 1.5rem); }
   .workspace-main { container: workspace-main / inline-size; }
-  .workspace-overview {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: center;
-    gap: .45rem 1.5rem;
-    margin-block-end: .8rem;
-    padding: .6rem clamp(.7rem, 1.5vw, 1.125rem);
-    border: 1px solid var(--workspace-line);
-    border-radius: min(var(--radius), .75rem);
-  }
-  .workspace-overview[data-style="image"] {
-    color: white;
-    background: linear-gradient(90deg, #071b2beb, #0b273bc4 60%, #0a213cbd),
-      #183c4a var(--banner-image, url('/alpine-dawn.webp')) center 39% / cover no-repeat;
-  }
-  .workspace-overview[data-style="tint"] { background: linear-gradient(105deg, var(--workspace-tint), var(--card)); }
-  .workspace-overview[data-style="off"] { padding: 0; border: 0; }
   .workspace-today {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: .15rem .875rem;
+    gap: .1rem .75rem;
     min-inline-size: 0;
+    margin-block-end: .9rem;
+    padding: .5rem .85rem;
+    border: 1px solid var(--workspace-line);
+    border-radius: min(var(--radius), .75rem);
+    background: var(--card);
+    color: var(--muted-foreground);
+    font-size: .8125rem;
   }
+  .workspace-greeting {
+    color: var(--foreground);
+    font-size: 1.0625rem;
+    line-height: 1.25;
+    font-weight: 670;
+    letter-spacing: -.025em;
+    overflow-wrap: anywhere;
+  }
+  .workspace-today[data-style="tint"] {
+    background: linear-gradient(105deg, var(--workspace-tint), var(--card));
+  }
+  .workspace-today[data-style="image"] {
+    border-color: transparent;
+    color: white;
+    background: linear-gradient(90deg, #071b2beb, #0b273bc4 60%, #0a213cbd),
+      #183c4a var(--banner-image, url('/banners/alpine-preview.webp')) center 39% / cover no-repeat;
+  }
+  .workspace-today[data-style="image"] .workspace-greeting { color: white; }
+  .workspace-today[data-style="image"] .workspace-lunar { border-color: #ffffff40; }
   .workspace-date {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: .45rem;
-    font-size: .8rem;
+    font-size: .78125rem;
+    font-variant-numeric: tabular-nums;
   }
-  .workspace-overview[data-style="tint"] :is(.workspace-date, .workspace-weather) { color: var(--muted-foreground); }
-  .workspace-lunar { border-inline-start: 1px solid #ffffff70; padding-inline-start: .5rem; }
-  .workspace-greeting {
-    font-size: 1.0625rem;
-    line-height: 1.2;
-    font-weight: 670;
-    letter-spacing: -.025em;
-    overflow-wrap: anywhere;
+  .workspace-lunar {
+    border-inline-start: 1px solid var(--border);
+    padding-inline-start: .5rem;
   }
-  .workspace-shortcuts {
-    display: flex;
-    align-items: center;
-    min-inline-size: 0;
-    gap: .65rem;
-  }
-  @container workspace-main (min-width: 54rem) {
-    .workspace-overview { display: flex; }
-    .workspace-today { flex: 1 1 0%; }
-    .workspace-shortcuts { max-inline-size: 100%; }
-    .workspace-today + .workspace-shortcuts {
-      max-inline-size: 52%;
-      margin-inline-start: auto;
-    }
-  }
-  .workspace-shortcut {
-    display: inline-flex;
-    align-items: center;
-    gap: .6rem;
-    min-block-size: 1.9rem;
-    padding-inline: .8rem;
-    border: 1px solid #ffffff45;
-    border-radius: .5rem;
-    background: #183344d9;
-    font-size: .8rem;
-    font-weight: 550;
-  }
-  .workspace-shortcut:hover { background: #335467ee; }
   .workspace-weather {
     display: inline-flex;
     align-items: center;
     gap: .4rem;
-    min-block-size: 2.125rem;
+    min-block-size: 1.75rem;
     max-inline-size: 100%;
-    padding-inline: .45rem;
-    border-radius: .5rem;
-    font-size: .8rem;
+    padding-inline: .3rem;
+    border-radius: .4rem;
+    font-size: .78125rem;
     text-align: start;
     overflow-wrap: anywhere;
   }
-  .workspace-weather:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
-  .workspace-overview[data-style="tint"] .workspace-lunar { border-color: var(--border); }
-  .workspace-overview:not([data-style="image"]) .workspace-shortcut {
-    border-color: var(--workspace-line);
+  .workspace-weather:hover { background: var(--muted); color: var(--foreground); }
+  .workspace-today[data-style="image"] .workspace-weather { color: white; }
+  .workspace-today[data-style="image"] .workspace-weather:hover { background: #ffffff1f; color: white; }
+  .workspace-shortcuts {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    gap: .4rem;
+  }
+  .workspace-shortcut {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    min-block-size: 2rem;
+    padding-inline: .6rem;
+    border: 1px solid var(--workspace-line);
+    border-radius: .4rem;
     background: var(--card);
+    color: var(--foreground);
+    font-size: .78125rem;
+    font-weight: 550;
+    white-space: nowrap;
   }
-  .workspace-overview:not([data-style="image"]) .workspace-shortcut:hover {
-    background: var(--workspace-tint);
-  }
-  .workspace-overview[data-style="image"] .workspace-shortcuts > button:hover { background: #335467; color: white; }
+  .workspace-shortcut:hover { background: var(--workspace-tint); border-color: color-mix(in srgb, var(--primary) 30%, var(--workspace-line)); }
   .workspace-side {
     inset-block-start: calc(var(--workspace-header-size) + 1rem);
     max-block-size: calc(100dvb - var(--workspace-header-size) - 2rem);
@@ -856,7 +860,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     padding-inline: .55rem .15rem;
     min-block-size: 2rem;
     color: var(--muted-foreground);
-    font-size: .75rem;
+    font-size: .78125rem;
     font-weight: 630;
   }
   .workspace-side-heading { margin-block-end: .25rem; }
@@ -877,7 +881,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     padding-inline: .5rem;
     border-radius: .375rem;
     color: var(--muted-foreground);
-    font-size: .78rem;
+    font-size: .8125rem;
     font-weight: 560;
     list-style: none;
     cursor: pointer;
@@ -894,7 +898,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     min-block-size: 2.35rem;
     padding-inline: .6rem;
     border-radius: .4375rem;
-    font-size: .84rem;
+    font-size: .8125rem;
     text-align: start;
   }
   .workspace-project-item { min-block-size: 2.15rem; font-size: .8125rem; }
@@ -905,7 +909,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     font-weight: 650;
   }
   .workspace-side-symbol { inline-size: 1rem; block-size: 1rem; flex: none; }
-  .workspace-count { font-size: .73rem; font-variant-numeric: tabular-nums; }
+  .workspace-count { font-size: .78125rem; font-variant-numeric: tabular-nums; }
 
   .workspace-directory { container: directory / inline-size; }
   .workspace-title {
@@ -936,7 +940,9 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     gap: .8rem;
     margin-block-end: 1.2rem;
   }
-  .workspace-directory-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  .workspace-directory-heading > :first-child { flex: 0 0 auto; }
+  .workspace-directory-heading > .workspace-directory-controls { flex: 0 1 auto; min-inline-size: 0; }
+  .workspace-directory-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; min-inline-size: 0; }
   .workspace-display {
     display: inline-flex;
     gap: .15rem;
@@ -948,8 +954,8 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
   .workspace-display button {
     display: grid;
     place-items: center;
-    inline-size: 2rem;
-    block-size: 1.82rem;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
     border-radius: .3rem;
     color: var(--muted-foreground);
   }
@@ -971,14 +977,14 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     align-items: center;
     gap: .55rem;
     margin-block-end: .65rem;
-    font-size: 1.07rem;
+    font-size: 1.0625rem;
     font-weight: 650;
   }
   .workspace-group-name { min-inline-size: 0; overflow-wrap: anywhere; }
   .workspace-group-count {
     flex: none;
     color: var(--background-custom-foreground, var(--muted-foreground));
-    font-size: .75rem;
+    font-size: .78125rem;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
@@ -999,7 +1005,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     align-items: center;
     gap: .18rem .4rem;
     min-inline-size: 0;
-    font-size: .91rem;
+    font-size: .90625rem;
     line-height: 1.28;
     font-weight: 640;
   }
@@ -1017,7 +1023,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
   }
   .link-symbol { color: var(--muted-foreground); }
   .link-symbol svg { inline-size: 55%; block-size: 55%; stroke-width: 1.75; }
-  .nav-card-time { color: var(--muted-foreground); font-size: .74rem; }
+  .nav-card-time { color: var(--muted-foreground); font-size: .78125rem; }
   .nav-card-arrow { flex: none; inline-size: .85rem; block-size: .85rem; margin-block-start: .16rem; color: var(--muted-foreground); }
   .nav-card-link:is(:hover, :focus-visible) .nav-card-arrow { color: var(--primary); }
 
@@ -1048,7 +1054,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     border-radius: .25rem;
     color: var(--link-label-text, color-mix(in oklch, var(--link-label-color) 70%, var(--foreground)));
     background: var(--link-label-background, color-mix(in oklch, var(--link-label-color) 11%, var(--card)));
-    font-size: .73rem;
+    font-size: .78125rem;
     font-weight: 630;
   }
   .nav-link-label[data-environment="production"] {
@@ -1102,7 +1108,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     letter-spacing: -.045em;
   }
   .interior-heading h1 { overflow-wrap: anywhere; }
-  .interior-heading p { margin-block-start: .3rem; font-size: .875rem; color: var(--background-custom-foreground, var(--muted-foreground)); }
+  .interior-heading p { margin-block-start: .3rem; font-size: .8125rem; color: var(--background-custom-foreground, var(--muted-foreground)); }
   .interior-icon {
     --tile-color: var(--primary);
     display: grid;
@@ -1200,7 +1206,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     min-block-size: 2.35rem;
     padding-inline: .6rem;
     border-radius: .4375rem;
-    font-size: .84rem;
+    font-size: .8125rem;
     white-space: nowrap;
   }
   .management-nav a:hover { background: var(--muted); }
@@ -1332,7 +1338,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     border: 1px solid var(--workspace-line);
     border-radius: 999px;
     background: var(--card);
-    font-size: .875rem;
+    font-size: .8125rem;
     font-variant-numeric: tabular-nums;
   }
   .changelog-years a:hover {
@@ -1343,7 +1349,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
   .changelog-year > h2 { color: var(--background-custom-foreground, var(--foreground)); }
   .login-layout {
     display: grid;
-    align-items: center;
+    align-items: stretch;
     max-inline-size: 59rem;
     margin: clamp(1.5rem, 7vw, 6rem) auto;
   }
@@ -1352,7 +1358,8 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     min-block-size: 29rem;
     border-start-start-radius: inherit;
     border-end-start-radius: inherit;
-    background: #183c4a url('/alpine-dawn.webp') 73% center / cover no-repeat;
+    /* 登录页用独立图，避免和首页横幅重复。 */
+    background: #12283a url('/banners/coast.webp') 62% center / cover no-repeat;
   }
 
   @media (min-width: 56rem) {
@@ -1428,9 +1435,6 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
   @media (max-width: 40rem) {
     .workspace-toolbar { min-block-size: 3.25rem; }
     .workspace-utilities [data-size="icon"] { inline-size: 2rem; }
-    .workspace-overview[data-style="image"] { background-position: center, 60% center; }
-    .workspace-shortcuts { gap: .3rem; }
-    .workspace-shortcut { gap: .25rem; padding-inline: .6rem; }
   }
 }
 
@@ -1444,5 +1448,11 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
   .nav-card { transition: none; }
 }

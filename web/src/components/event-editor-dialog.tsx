@@ -234,7 +234,7 @@ export function EventEditorDialog({
                       )
                     })}
                   </div>
-                  <span className="text-[11px]">从最早一档开始显示，进入更近的档位时会强化提醒。</span>
+                  <span className="text-[12.5px]">从最早一档开始显示，进入更近的档位时会强化提醒。</span>
                 </div>
               )}
             </div>

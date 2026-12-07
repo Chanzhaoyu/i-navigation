@@ -55,7 +55,7 @@ export function ChangelogAdminPage() {
   })
 
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="space-y-4">
       <div className="management-page-toolbar">
         <div>
           <p className="text-sm text-muted-foreground">先保存草稿，确认内容后再发布到公开更新页。</p>
