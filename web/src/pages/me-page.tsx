@@ -19,6 +19,7 @@ import { Field } from '@/components/field'
 import { LinkLabel } from '@/components/link-label'
 import { AppIcon } from '@/components/site-icon'
 import { SortableTag } from '@/components/sortable-tag'
+import { TagDialog } from '@/components/tag-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -34,7 +35,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
-import { isHttpUrl, linkAddressError } from '@/lib/format'
+import { linkAddressError } from '@/lib/format'
 import { invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
 import type { CalendarEvent, Category, LinkRecord, Tag } from '@/lib/types'
 
@@ -126,7 +127,7 @@ function Overview({ name, onSelect }: { name: string; onSelect: (section: MeSect
     ['日程', events.data?.length, 'events', CalendarDays],
   ] as const
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       <h2 className="text-xl font-semibold">{name ? `${name} 的导航` : '我的导航'}</h2>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cards.map(([label, count, target, Icon]) => (
@@ -230,8 +231,8 @@ function LibrarySection() {
   })
 
   return (
-    <div className="space-y-8">
-      <section className="space-y-3">
+    <div className="flex flex-col gap-8">
+      <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h2 className="font-medium">分类</h2>
           <Button
@@ -281,7 +282,7 @@ function LibrarySection() {
         )}
       </section>
 
-      <section className="space-y-3">
+      <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h2 className="font-medium">链接</h2>
           <Button
@@ -645,7 +646,7 @@ function TagsSection() {
     },
   })
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       <div className="flex justify-end">
         <Button size="sm" onClick={() => { setEditing(null); setOpen(true) }}>
           <Plus />
@@ -709,66 +710,12 @@ function TagsSection() {
   )
 }
 
-export function TagDialog({
-  open,
-  tag,
-  onOpenChange,
-  mine,
-}: {
-  open: boolean
-  tag: Tag | null
-  onOpenChange: (open: boolean) => void
-  mine: boolean
-}) {
-  const [name, setName] = useState(tag?.name ?? '')
-  const [url, setUrl] = useState(tag?.url ?? 'https://')
-  const [icon, setIcon] = useState(tag?.icon || 'favicon')
-  const save = useMutation({
-    mutationFn: () => {
-      if (!isHttpUrl(url)) throw new Error('请填写以 http:// 或 https:// 开头的链接')
-      if (mine) {
-        return tag ? api.updateMyTag(tag.id, { name, url, icon }) : api.createMyTag({ name, url, icon })
-      }
-      return tag ? api.updateAdminTag(tag.id, { name, url, icon }) : api.createAdminTag({ name, url, icon })
-    },
-    onSuccess: async () => {
-      toast.success('已保存标签')
-      onOpenChange(false)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.adminTags })
-      await refreshMine()
-    },
-    onError: (error: Error) => toast.error(error.message),
-  })
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="sm:max-w-md"
-        onInteractOutside={keepIconPickerOpen}
-        onPointerDownOutside={keepIconPickerOpen}
-        onFocusOutside={keepIconPickerOpen}
-      >
-        <DialogHeader>
-          <DialogTitle>{tag ? '编辑标签' : '新建标签'}</DialogTitle>
-        </DialogHeader>
-        <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); save.mutate() }}>
-          <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="标签名" aria-label="标签名" />
-          <Input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" aria-label="链接" />
-          <IconPicker value={icon} onChange={setIcon} url={url} allowFavicon />
-          <DialogFooter>
-            <Button type="submit" disabled={save.isPending}>保存</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 function EventsSection() {
   const events = useQuery({ queryKey: queryKeys.meEvents, queryFn: api.myEvents })
   const [editor, setEditor] = useState<{ event: CalendarEvent | null } | null>(null)
   const [pendingDelete, setPendingDelete] = useState<CalendarEvent | null>(null)
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       <div className="flex justify-end">
         <Button size="sm" onClick={() => setEditor({ event: null })}>
           <Plus />
@@ -865,7 +812,7 @@ function HiddenSection() {
   if (!catalog.data || !hidden.data) return <Skeleton className="h-44 rounded-2xl" />
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">设置哪些公共分类和快捷标签显示在你的首页。</p>
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <VisibilityGroup
@@ -945,7 +892,7 @@ function SessionsSection() {
   const others = (sessions.data ?? []).filter((session) => !session.current)
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="font-medium">登录设备</h2>

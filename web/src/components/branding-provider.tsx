@@ -51,7 +51,6 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem('nav.siteTitle', siteName)
     } catch {
-      // 浏览器禁用存储时，仍可使用服务端返回的站点标题。
     }
   }, [siteName])
 
@@ -75,7 +74,7 @@ export function BrandLogo({
 }) {
   const { name, icon } = useBranding()
   return (
-    <span className={className ?? 'flex min-w-0 items-center gap-2'}>
+    <span className={className ?? 'flex min-w-0 items-center gap-2.5'}>
       {icon ? (
         <AppIcon name={name} icon={icon} className={iconClassName ?? 'size-8 rounded-lg text-base'} />
       ) : compassFallback ? (

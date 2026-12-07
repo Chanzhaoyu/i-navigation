@@ -192,7 +192,7 @@ export function EventEditorDialog({
             />
           )}
           {draft.kind === 'todo' && !yearly && (
-            <div className="space-y-2 rounded-xl border bg-muted/25 p-3">
+            <div className="flex flex-col gap-2 rounded-xl border bg-muted/25 p-3">
               <label className="flex items-center justify-between gap-3 text-sm">
                 <span>
                   <span className="block font-medium">在首页倒计时</span>

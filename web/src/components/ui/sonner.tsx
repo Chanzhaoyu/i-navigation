@@ -11,6 +11,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={resolvedTheme}
       className="toaster group"
+      position="top-center"
+      offset={{ top: "calc(env(safe-area-inset-top, 0px) + 0.85rem)" }}
+      mobileOffset={{ top: "calc(env(safe-area-inset-top, 0px) + 0.6rem)" }}
+      gap={8}
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />
@@ -33,7 +37,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
+          "--border-radius": "calc(var(--radius) * 0.9)",
         } as React.CSSProperties
       }
       toastOptions={{

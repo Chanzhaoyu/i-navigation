@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowUpRight, Copy, Ellipsis, Info, Pencil, Star, StickyNote, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -29,7 +29,18 @@ import { renderNote } from '@/lib/note'
 import type { PublicLink } from '@/lib/types'
 import { recordVisit } from '@/lib/visits'
 
-export function LinkCard({
+export type LinkCardProps = {
+  link: PublicLink
+  favorited: boolean
+  owned: boolean
+  favoritePending: boolean
+  visit?: { dateTime: string; label: string }
+  onToggleFavorite: (id: number) => void
+  onEdit: (link: PublicLink) => void
+  onForgetVisit?: (id: number) => void
+}
+
+function LinkCardImpl({
   link,
   favorited,
   owned,
@@ -38,16 +49,7 @@ export function LinkCard({
   onToggleFavorite,
   onEdit,
   onForgetVisit,
-}: {
-  link: PublicLink
-  favorited: boolean
-  owned: boolean
-  favoritePending: boolean
-  visit?: { dateTime: string; label: string }
-  onToggleFavorite: () => void
-  onEdit: () => void
-  onForgetVisit?: () => void
-}) {
+}: LinkCardProps) {
   const navigate = useNavigate()
   const [paramsOpen, setParamsOpen] = useState(false)
   const [drawer, setDrawer] = useState(false)
@@ -58,7 +60,7 @@ export function LinkCard({
       void navigate({ to: '/admin/login', search: { redirect: '/' } })
       return
     }
-    onToggleFavorite()
+    onToggleFavorite(link.id)
   }
 
   async function copy() {
@@ -84,8 +86,8 @@ export function LinkCard({
     { label: '复制链接', icon: Copy, run: () => void copy() },
     { label: favorited ? '取消收藏' : '收藏', icon: Star, run: favorite, disabled: favoritePending },
     { label: '查看详情', icon: Info, run: () => setDrawer(true) },
-    ...(onForgetVisit ? [{ label: '从最近访问中移除', icon: Trash2, run: onForgetVisit }] : []),
-    ...(owned ? [{ label: '编辑', icon: Pencil, run: onEdit }] : []),
+    ...(onForgetVisit ? [{ label: '从最近访问中移除', icon: Trash2, run: () => onForgetVisit(link.id) }] : []),
+    ...(owned ? [{ label: '编辑', icon: Pencil, run: () => onEdit(link) }] : []),
   ]
 
   return (
@@ -100,6 +102,7 @@ export function LinkCard({
                   target="_blank"
                   rel="noopener noreferrer"
                   className="nav-card-link"
+                  title={`打开 ${link.name}`}
                   onClick={(event) => {
                     if (event.metaKey || event.ctrlKey) {
                       event.preventDefault()
@@ -125,9 +128,11 @@ export function LinkCard({
                         {favorited && <Star className="size-3 shrink-0 fill-amber-400 text-amber-500" aria-label="已收藏" />}
                         {noted && <StickyNote className="size-3 shrink-0 text-muted-foreground" aria-label="有备注" />}
                       </span>
-                      <LinkLabel label={link.label} color={link.labelColor} />
                     </span>
-                    <span className="nav-card-description">{link.description || hostnameOf(link.url)}</span>
+                    <span className="nav-card-sub">
+                      <LinkLabel label={link.label} color={link.labelColor} />
+                      <span className="nav-card-description">{link.description || hostnameOf(link.url)}</span>
+                    </span>
                     {visit && (
                       <time className="nav-card-time" dateTime={visit.dateTime} title={new Date(visit.dateTime).toLocaleString('zh-CN')}>{visit.label}</time>
                     )}
@@ -135,10 +140,10 @@ export function LinkCard({
                   <ArrowUpRight className="nav-card-arrow" aria-hidden />
                 </a>
               </HoverCardTrigger>
-              <HoverCardContent align="start" className="w-72 text-sm">
+              <HoverCardContent align="start" sideOffset={8} className="w-72 rounded-xl p-3.5 text-sm shadow-[var(--shadow-2)]">
                 <p className="wrap-anywhere font-medium">{link.name}</p>
-                <p className="mt-1 wrap-anywhere text-xs text-muted-foreground">{link.description || hostnameOf(link.url)}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <p className="mt-1 wrap-anywhere text-xs leading-relaxed text-muted-foreground">{link.description || hostnameOf(link.url)}</p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                   <LinkLabel label={link.label} color={link.labelColor} />
                   {owned && <span className="text-xs text-muted-foreground">我的链接</span>}
                   {hasParams(link) && <span className="text-xs text-muted-foreground">打开时填写参数</span>}
@@ -182,9 +187,22 @@ export function LinkCard({
           link={link}
           onOpenChange={setDrawer}
           owned={owned}
-          onEdit={onEdit}
+          onEdit={() => onEdit(link)}
         />
       )}
     </>
   )
 }
+
+export const LinkCard = memo(LinkCardImpl, (prev, next) =>
+  prev.link === next.link &&
+  prev.favorited === next.favorited &&
+  prev.owned === next.owned &&
+  prev.favoritePending === next.favoritePending &&
+  prev.visit?.dateTime === next.visit?.dateTime &&
+  prev.visit?.label === next.visit?.label &&
+  Boolean(prev.onForgetVisit) === Boolean(next.onForgetVisit) &&
+  prev.onToggleFavorite === next.onToggleFavorite &&
+  prev.onEdit === next.onEdit &&
+  prev.onForgetVisit === next.onForgetVisit,
+)

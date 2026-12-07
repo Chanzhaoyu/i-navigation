@@ -1,25 +1,27 @@
-import { DndContext, closestCenter } from '@dnd-kit/core'
-import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { Plus, Tag as TagIcon, TriangleAlert } from 'lucide-react'
+import { lazy, Suspense, useState } from 'react'
 import { toast } from 'sonner'
 
-import { ConfirmDelete } from '@/components/confirm-delete'
-import { SortableTag } from '@/components/sortable-tag'
-import { reorderById, useSortableSensors } from '@/components/sortable'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
+import { TagDialog } from '@/components/tag-dialog'
+import { ConfirmDelete } from '@/components/confirm-delete'
+import { ManagementHeadingActions } from '@/components/management-layout'
 import { api } from '@/lib/api'
 import { queryClient, queryKeys } from '@/lib/query'
 import type { Tag } from '@/lib/types'
-import { TagDialog } from '@/pages/me-page'
+
+const SortableTagList = lazy(() => import('@/components/sortable-tag-list'))
 
 export function TagsAdminPage() {
-  const sensors = useSortableSensors()
   const tags = useQuery({ queryKey: queryKeys.adminTags, queryFn: api.adminTags })
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Tag | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Tag | null>(null)
+
   const saveOrder = useMutation({
     mutationFn: (next: Tag[]) => api.reorderAdminTags(next.map((tag) => tag.id)),
     onSuccess: async () => {
@@ -31,64 +33,55 @@ export function TagsAdminPage() {
     },
     onError: (error: Error) => toast.error(error.message),
   })
+
   const rows = saveOrder.isPending ? saveOrder.variables : (tags.data ?? [])
-  const nameOf = (id: string | number) => rows.find((tag) => tag.id === id)?.name ?? '标签'
-  const positionOf = (id: string | number) => rows.findIndex((tag) => tag.id === id) + 1
+
   return (
-    <div className="space-y-4">
-      <div className="management-page-toolbar">
-        <p className="text-sm text-muted-foreground">拖动标签调整首页常用入口的顺序。</p>
-        <Button
-          onClick={() => {
-            setEditing(null)
-            setOpen(true)
-          }}
-        >
-          新建公开标签
+    <div className="flex flex-col gap-4">
+      <ManagementHeadingActions>
+        <Button onClick={() => { setEditing(null); setOpen(true) }}>
+          <Plus data-icon="inline-start" />新建公开标签
         </Button>
-      </div>
+      </ManagementHeadingActions>
+
       {tags.isLoading && <Skeleton className="h-20 rounded-xl" />}
       {tags.isError && (
-        <div className="interior-panel flex flex-wrap items-center gap-2 p-4 text-sm" role="alert">
-          <p>暂时无法读取公开标签。</p>
-          <Button variant="outline" size="sm" onClick={() => void tags.refetch()}>重试</Button>
-        </div>
+        <Alert variant="destructive" role="alert">
+          <TriangleAlert aria-hidden />
+          <AlertTitle>公开标签没有加载出来</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center gap-2">
+            首页顶栏的常用入口会保持上一次的内容。
+            <Button variant="outline" size="sm" onClick={() => void tags.refetch()}>重试</Button>
+          </AlertDescription>
+        </Alert>
       )}
       {tags.isSuccess && rows.length === 0 && (
-        <p className="interior-panel p-5 text-sm text-muted-foreground">还没有公开标签。</p>
+        <div className="interior-panel">
+          <Empty className="border-0 py-14">
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><TagIcon aria-hidden /></EmptyMedia>
+              <EmptyTitle>还没有公开标签</EmptyTitle>
+              <EmptyDescription>公开标签会以胶囊形式出现在首页顶栏，适合放最常去的几个入口。</EmptyDescription>
+            </EmptyHeader>
+            <Button size="sm" onClick={() => { setEditing(null); setOpen(true) }}>
+              <Plus data-icon="inline-start" />新建公开标签
+            </Button>
+          </Empty>
+        </div>
       )}
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        accessibility={{
-          screenReaderInstructions: { draggable: '按空格拿起，使用上下方向键调整位置，再按空格放下；按 Escape 取消。' },
-          announcements: {
-            onDragStart: ({ active }) => `已拿起「${nameOf(active.id)}」。`,
-            onDragOver: ({ active, over }) => over ? `「${nameOf(active.id)}」移到第 ${positionOf(over.id)} 项。` : undefined,
-            onDragEnd: ({ active, over }) => over ? `「${nameOf(active.id)}」放在第 ${positionOf(over.id)} 项。` : '顺序未改变。',
-            onDragCancel: () => '已取消排序。',
-          },
-        }}
-        onDragEnd={(event) => {
-          if (saveOrder.isPending) return
-          const next = reorderById(rows, event)
-          if (next) saveOrder.mutate(next)
-        }}
-      >
-        <SortableContext items={rows.map((tag) => tag.id)} strategy={verticalListSortingStrategy}>
-          <ul hidden={!rows.length} className="interior-panel divide-y text-sm" aria-label="公开标签" aria-busy={saveOrder.isPending}>
-            {rows.map((tag) => (
-              <SortableTag
-                key={tag.id}
-                tag={tag}
-                disabled={rows.length < 2}
-                onEdit={() => { setEditing(tag); setOpen(true) }}
-                onDelete={() => setPendingDelete(tag)}
-              />
-            ))}
-          </ul>
-        </SortableContext>
-      </DndContext>
+
+      {rows.length > 0 && (
+        <Suspense fallback={<TagListSkeleton count={rows.length} />}>
+          <SortableTagList
+            rows={rows}
+            pending={saveOrder.isPending}
+            onReorder={(next) => saveOrder.mutate(next)}
+            onEdit={(tag) => { setEditing(tag); setOpen(true) }}
+            onDelete={setPendingDelete}
+          />
+        </Suspense>
+      )}
+
       {open && (
         <TagDialog
           key={editing?.id ?? 'new'}
@@ -117,5 +110,22 @@ export function TagsAdminPage() {
         }}
       />
     </div>
+  )
+}
+
+function TagListSkeleton({ count }: { count: number }) {
+  return (
+    <ul className="management-list interior-panel px-3 py-1" aria-hidden>
+      {Array.from({ length: Math.min(count, 6) }, (_, index) => (
+        <li key={index} className="management-list-row">
+          <Skeleton className="size-7 rounded-md" />
+          <Skeleton className="size-8 rounded-lg" />
+          <div className="flex flex-1 flex-col gap-1">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-2.5 w-40" />
+          </div>
+        </li>
+      ))}
+    </ul>
   )
 }

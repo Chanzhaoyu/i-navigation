@@ -1,6 +1,6 @@
 import * as React from "react"
 import { cn } from "cn"
-import { ContextMenu as ContextMenuPrimitive } from "radix-ui"
+import * as ContextMenuPrimitive from "radix-ui/context-menu"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
 
 function ContextMenu({

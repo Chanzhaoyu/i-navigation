@@ -22,10 +22,13 @@ type WorkspaceNavigationProps = {
   onSelect: (view: WorkspaceView) => void
 }
 
-export function WorkspaceSidebar({ groups, loggedIn, view, onSelect, counts, collapsed, onToggle }: WorkspaceNavigationProps & {
+export function WorkspaceSidebar({ groups, loggedIn, view, onSelect, counts, collapsed, onToggle, environment, environments, onEnvironmentChange }: WorkspaceNavigationProps & {
   counts: Record<'all' | 'saved' | 'recent', number>
   collapsed: boolean
   onToggle: () => void
+  environment: string
+  environments: { id: string; label: string }[]
+  onEnvironmentChange: (value: string) => void
 }) {
   const groupsId = useId()
   const groupList = useRef<HTMLDivElement>(null)
@@ -66,6 +69,17 @@ export function WorkspaceSidebar({ groups, loggedIn, view, onSelect, counts, col
           ))}
         </div>
         <div className="workspace-side-projects" id={groupsId} hidden={collapsed || visibleGroups.length === 0}>
+          <div className="workspace-side-environment">
+            <span>环境</span>
+            <Select value={environment} onValueChange={onEnvironmentChange}>
+              <SelectTrigger className="workspace-select" data-filtered={environment !== 'all'} aria-label="环境筛选">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start" className="workspace-select-content">
+                {environments.map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="workspace-project-heading">
             <span>项目分类</span>
             {visibleGroups.length > 1 && (

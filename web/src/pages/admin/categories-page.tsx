@@ -7,7 +7,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react'
+import { FolderTree, GripVertical, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -15,6 +15,7 @@ import { z } from 'zod'
 
 import { Field } from '@/components/field'
 import { IconPicker, keepIconPickerOpen } from '@/components/icon-picker'
+import { ManagementHeadingActions } from '@/components/management-layout'
 import { ManagementRowActions } from '@/components/management-row-actions'
 import { AppIcon } from '@/components/site-icon'
 import { reorderById, useSortableSensors } from '@/components/sortable'
@@ -28,7 +29,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import {
   Dialog,
   DialogContent,
@@ -138,8 +141,7 @@ export function CategoriesPage() {
 
   return (
     <div>
-      <div className="management-page-toolbar">
-        <p className="text-sm text-muted-foreground">拖动手柄调整首页上的分类顺序。</p>
+      <ManagementHeadingActions>
         <Button
           onClick={() => {
             setEditing(null)
@@ -149,21 +151,31 @@ export function CategoriesPage() {
           <Plus />
           新建分类
         </Button>
-      </div>
+      </ManagementHeadingActions>
 
       {categories.isLoading && <Skeleton className="h-64 rounded-xl" />}
       {categories.isError && (
-        <div className="rounded-xl border bg-card p-6">
-          <p>{(categories.error as Error).message}</p>
-          <Button className="mt-3" variant="outline" onClick={() => categories.refetch()}>
-            重试
-          </Button>
-        </div>
+        <Alert variant="destructive" role="alert">
+          <TriangleAlert aria-hidden />
+          <AlertTitle>分类没有加载出来</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center gap-2">
+            {(categories.error as Error).message}
+            <Button size="sm" variant="outline" onClick={() => void categories.refetch()}>重试</Button>
+          </AlertDescription>
+        </Alert>
       )}
       {categories.isSuccess && rows.length === 0 && (
-        <div className="rounded-xl border border-dashed bg-card p-10 text-center">
-          <p className="font-heading text-2xl">还没有分类</p>
-          <p className="mt-2 text-sm text-muted-foreground">先建一个，再往里面放链接。</p>
+        <div className="interior-panel">
+          <Empty className="border-0 py-14">
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><FolderTree aria-hidden /></EmptyMedia>
+              <EmptyTitle>还没有分类</EmptyTitle>
+              <EmptyDescription>先建一个分类，再往里面放链接。</EmptyDescription>
+            </EmptyHeader>
+            <Button size="sm" onClick={() => { setEditing(null); setOpen(true) }}>
+              <Plus data-icon="inline-start" />新建分类
+            </Button>
+          </Empty>
         </div>
       )}
       {rows.length > 0 && (
@@ -252,13 +264,13 @@ function CategoryRow({
     <TableRow
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={isDragging ? 'bg-muted' : undefined}
+      data-dragging={isDragging ? '' : undefined}
     >
       <TableCell>
         <button
           type="button"
-          className="cursor-grab rounded-md p-1 text-muted-foreground hover:bg-muted active:cursor-grabbing"
-          aria-label={`拖动 ${category.name}`}
+          className="management-drag-handle"
+          aria-label={`拖动 ${category.name} 调整顺序`}
           {...attributes}
           {...listeners}
         >

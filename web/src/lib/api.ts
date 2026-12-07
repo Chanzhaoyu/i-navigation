@@ -26,9 +26,6 @@ import type {
 const TOKEN_KEY = 'nav.token'
 export const AUTH_CHANGED_EVENT = 'nav:auth-changed'
 
-// 前后端分离部署时用 VITE_API_BASE 指向接口所在的源，例如 https://api.example.com；
-// 留空则请求同源的 /api（单二进制、nginx 同域反代、Vite 开发代理都走这条路）。
-// import.meta.env 只在 Vite 里存在，node --experimental-strip-types 跑测试时是 undefined。
 const API_BASE = (import.meta.env?.VITE_API_BASE ?? '').replace(/\/+$/, '')
 
 function apiUrl(path: string) {
@@ -84,7 +81,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       token && token === getToken() &&
       !path.endsWith('/api/auth/login') &&
       !path.endsWith('/api/auth/register') &&
-      // 此接口用 401 表示当前密码错误，不能把它当作会话过期。
       !path.endsWith('/api/me/password')
     ) {
       clearToken()
@@ -224,6 +220,11 @@ export const api = {
     return request<User>('/api/auth/me')
   },
   navigation() {
+    const prefetched = (globalThis as { __navigationPrefetch?: Promise<PublicCategory[] | null> }).__navigationPrefetch
+    if (prefetched) {
+      ;(globalThis as { __navigationPrefetch?: unknown }).__navigationPrefetch = undefined
+      return prefetched.then((data) => data ?? request<PublicCategory[]>('/api/navigation'))
+    }
     return request<PublicCategory[]>('/api/navigation')
   },
   categories() {

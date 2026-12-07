@@ -177,6 +177,8 @@ export const router = createRouter({
   routeTree,
   scrollRestoration: true,
   defaultPreload: 'intent',
+  defaultPreloadDelay: 20,
+  defaultViewTransition: false,
   defaultNotFoundComponent: NotFoundPage,
   defaultPendingComponent: () => (
     <div className="grid min-h-svh place-items-center text-sm text-muted-foreground">正在打开…</div>

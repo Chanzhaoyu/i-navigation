@@ -1,8 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { ChevronDown, KeyRound, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { AppearanceFields } from '@/components/appearance-fields'
+import { ManagementRowActions } from '@/components/management-row-actions'
 import { SiteBrandingSection } from '@/components/branding-settings'
 import { PasswordForm } from '@/components/password-form'
 import {
@@ -15,6 +17,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -56,7 +61,7 @@ export function SettingsPage() {
   })
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <SiteBrandingSection />
       <SiteThemeSection />
       <section className="interior-panel flex items-center justify-between p-4">
@@ -71,7 +76,7 @@ export function SettingsPage() {
           aria-label="允许自行注册"
         />
       </section>
-      <section className="interior-panel space-y-3 p-4">
+      <section className="interior-panel flex flex-col gap-3 p-4">
         <h2 className="font-medium">用户</h2>
         {users.isLoading && <p className="text-sm text-muted-foreground" role="status">正在加载用户…</p>}
         {users.isError && (
@@ -104,28 +109,34 @@ export function SettingsPage() {
           />
           <Button type="submit" disabled={!username.trim() || !password || create.isPending}>创建用户</Button>
         </form>
-        <ul className="text-sm">
+        <ul className="management-list">
           {(users.data ?? []).map((user) => (
-            <li key={user.id} className="flex flex-wrap items-center gap-2 border-b py-2">
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-medium">{user.displayName || user.username}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  @{user.username} · {user.role === 'admin' ? '超级管理员' : '普通用户'}
-                </span>
-              </span>
-              <div className="ml-auto flex items-center gap-3 text-sm">
-                {user.id !== me.data?.id && (
-                  <button type="button" className="text-primary" onClick={() => setResetting(user)}>
-                    重置密码
-                  </button>
-                )}
-                {user.id === me.data?.id && <span className="text-xs text-muted-foreground">当前账号</span>}
-                {user.role !== 'admin' && (
-                  <button type="button" className="text-destructive" onClick={() => setDeleting(user)}>
-                    删除
-                  </button>
-                )}
+            <li key={user.id} className="management-list-row">
+              <Avatar className="size-9 shrink-0">
+                <AvatarFallback className="bg-secondary text-xs font-semibold">
+                  {(user.displayName || user.username).slice(0, 1).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{user.displayName || user.username}</p>
+                <p className="truncate text-xs text-muted-foreground">@{user.username}</p>
               </div>
+              <Badge variant={user.role === 'admin' ? 'default' : 'secondary'} className="shrink-0">
+                {user.role === 'admin' ? '超级管理员' : '普通用户'}
+              </Badge>
+              {user.id === me.data?.id ? (
+                <span className="shrink-0 text-xs text-muted-foreground">当前账号</span>
+              ) : (
+                <ManagementRowActions
+                  label={user.username}
+                  actions={[
+                    { label: '重置密码', icon: KeyRound, onSelect: () => setResetting(user) },
+                    ...(user.role !== 'admin'
+                      ? [{ label: '删除用户', icon: Trash2, onSelect: () => setDeleting(user), destructive: true }]
+                      : []),
+                  ]}
+                />
+              )}
             </li>
           ))}
         </ul>
@@ -235,6 +246,35 @@ function ResetPasswordDialog({
 }
 
 function SiteThemeSection() {
+  const [opened, setOpened] = useState(false)
+  return (
+    <section className="interior-panel p-4 sm:p-5">
+      <details
+        className="group appearance-details"
+        onToggle={(event) => {
+          if (event.currentTarget.open) setOpened(true)
+        }}
+      >
+        <summary className="management-panel-heading cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold">站点默认外观</h2>
+            <p className="mt-1 text-[13px] text-muted-foreground">
+              未设置个人外观的访客会使用这套皮肤、明暗与横幅。展开后修改，点保存才生效。
+            </p>
+          </div>
+          <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <span className="group-open:hidden">展开</span>
+            <span className="hidden group-open:inline">收起</span>
+            <ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" />
+          </span>
+        </summary>
+        {opened ? <SiteThemeFields /> : null}
+      </details>
+    </section>
+  )
+}
+
+function SiteThemeFields() {
   const site = useQuery({ queryKey: queryKeys.siteTheme, queryFn: api.siteTheme })
   const [draft, setDraft] = useState<Appearance | null>(null)
   const look = normalizeAppearance(draft ?? site.data)
@@ -248,33 +288,39 @@ function SiteThemeSection() {
     onError: (error: Error) => toast.error(error.message),
   })
 
+  if (site.isLoading) {
+    return <Skeleton className="mt-4 h-56 rounded-xl" />
+  }
+  if (site.isError) {
+    return (
+      <div className="mt-4 flex flex-wrap items-center gap-2 text-sm" role="alert">
+        <p>暂时无法读取默认外观。</p>
+        <Button variant="outline" size="sm" onClick={() => void site.refetch()}>重试</Button>
+      </div>
+    )
+  }
   return (
-    <section className="interior-panel p-4">
-      <h2 className="font-semibold">站点默认外观</h2>
-      {site.isLoading ? (
-        <p className="mt-2 text-sm text-muted-foreground" role="status">正在加载默认外观…</p>
-      ) : site.isError ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm" role="alert">
-          <p>暂时无法读取默认外观。</p>
-          <Button variant="outline" size="sm" onClick={() => void site.refetch()}>重试</Button>
-        </div>
-      ) : (
-        <>
-          <p className="mt-1 mb-4 text-sm text-muted-foreground">保存后，未设置个人外观的访客会使用这套设置。</p>
-          <fieldset disabled={save.isPending}>
-            <legend className="sr-only">默认外观设置</legend>
-            <AppearanceFields
-              value={look}
-              onChange={(patch) => setDraft((current) => ({ ...(current ?? look), ...patch }))}
-            />
-          </fieldset>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button onClick={() => save.mutate(look)} disabled={!draft || save.isPending}>保存为全站默认</Button>
-            <Button variant="outline" onClick={() => setDraft(defaultAppearance)} disabled={save.isPending}>载入初始样式</Button>
-            {draft && <Button variant="ghost" onClick={() => setDraft(null)} disabled={save.isPending}>撤销未保存的更改</Button>}
-          </div>
-        </>
-      )}
-    </section>
+    <div className="mt-4 border-t border-border/70 pt-4">
+      <fieldset disabled={save.isPending} className="min-w-0">
+        <legend className="sr-only">默认外观设置</legend>
+        <AppearanceFields
+          value={look}
+          onChange={(patch) => setDraft((current) => ({ ...(current ?? look), ...patch }))}
+        />
+      </fieldset>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => save.mutate(look)} disabled={!draft || save.isPending}>
+          {save.isPending ? '保存中…' : '保存为全站默认'}
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setDraft(defaultAppearance)} disabled={save.isPending}>
+          载入初始样式
+        </Button>
+        {draft && (
+          <Button size="sm" variant="ghost" onClick={() => setDraft(null)} disabled={save.isPending}>
+            撤销未保存的更改
+          </Button>
+        )}
+      </div>
+    </div>
   )
 }

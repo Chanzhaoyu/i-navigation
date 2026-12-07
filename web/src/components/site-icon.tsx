@@ -1,9 +1,36 @@
 import { Braces, ChartNoAxesColumn, Link2, Monitor, PanelsTopLeft, Server, Smartphone } from 'lucide-react'
-import { createElement, useState } from 'react'
+import { createElement, useEffect, useState } from 'react'
 
 import { lucideIcon } from '@/components/lucide-catalog'
 import { letterTone } from '@/lib/format'
 import { cn } from '@/lib/utils'
+
+let remoteIconsAllowed = typeof window === 'undefined'
+const listeners = new Set<() => void>()
+
+function allowRemoteIcons() {
+  if (remoteIconsAllowed) return
+  remoteIconsAllowed = true
+  for (const notify of listeners) notify()
+  listeners.clear()
+}
+
+if (typeof window !== 'undefined' && !remoteIconsAllowed) {
+  if (document.readyState === 'complete') queueMicrotask(allowRemoteIcons)
+  else window.addEventListener('load', allowRemoteIcons, { once: true })
+}
+
+export function useRemoteIconsReady() {
+  const [ready, setReady] = useState(remoteIconsAllowed)
+  useEffect(() => {
+    if (ready) return
+    const notify = () => setReady(true)
+    listeners.add(notify)
+    if (remoteIconsAllowed) notify()
+    return () => { listeners.delete(notify) }
+  }, [ready])
+  return ready
+}
 
 export type ParsedIcon =
   | { kind: 'lucide'; name: string }
@@ -12,8 +39,6 @@ export type ParsedIcon =
   | { kind: 'image'; src: string }
   | { kind: 'empty' }
 
-// 存库格式：lucide:github、emoji:🚀、favicon、url:https://...
-// 旧数据没有前缀：http(s) 和 data: 当图片，其余符号当 emoji。
 export function parseIcon(raw: string | undefined | null): ParsedIcon {
   const value = (raw ?? '').trim()
   if (!value || value === 'favicon') return value === 'favicon' ? { kind: 'favicon' } : { kind: 'empty' }
@@ -50,6 +75,7 @@ type AppIconProps = {
 export function AppIcon({ name = '', icon = '', url, className, linkFallback }: AppIconProps) {
   const parsed = parseIcon(icon)
   const [failedSrc, setFailedSrc] = useState('')
+  const remoteReady = useRemoteIconsReady()
   const box = cn(
     'grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-secondary text-lg leading-none',
     className,
@@ -80,7 +106,8 @@ export function AppIcon({ name = '', icon = '', url, className, linkFallback }: 
   const src =
     parsed.kind === 'image' ? parsed.src : parsed.kind === 'favicon' || (parsed.kind === 'empty' && url) ? (url ? faviconSrc(url) : '') : ''
 
-  if (!src || failedSrc === src) {
+  const isRemote = /^https?:\/\//i.test(src)
+  if (!src || failedSrc === src || (isRemote && !remoteReady)) {
     const symbol = linkFallback && linkSymbols.find(({ match }) => match.test(name))
     if (linkFallback) {
       const Icon = symbol ? symbol.icon : Link2
@@ -97,6 +124,9 @@ export function AppIcon({ name = '', icon = '', url, className, linkFallback }: 
     <img
       src={src}
       alt=""
+      loading="lazy"
+      decoding="async"
+      fetchPriority="low"
       referrerPolicy="no-referrer"
       className={cn(box, 'object-contain p-1.5')}
       onError={() => setFailedSrc(src)}

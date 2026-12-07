@@ -81,7 +81,7 @@ function WeatherLocationForm({ preferences, onSave }: { preferences: WidgetPrefe
   }
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       {savedLocation && <p className="flex items-center gap-2 text-sm text-muted-foreground"><MapPin aria-hidden className="size-4 shrink-0" />{savedLocation}</p>}
       <form className="flex gap-2" onSubmit={submit}>
         <Input type="search" aria-label="搜索城市" value={query} maxLength={64} onChange={(event) => setQuery(event.target.value)} placeholder="例如上海" />

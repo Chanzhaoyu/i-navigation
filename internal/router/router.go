@@ -1,5 +1,3 @@
-// Package router 把路由装到 Gin 上。依赖从 New 传入，不在包里做全局单例，
-// 测试可以直接 new 一个 engine，不必监听端口。
 package router
 
 import (
@@ -13,21 +11,23 @@ import (
 	"github.com/Chanzhaoyu/i-navigation/internal/service"
 	"github.com/Chanzhaoyu/i-navigation/internal/static"
 	"github.com/gin-contrib/cors"
+	"github.com/gin-contrib/gzip"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
-// New 组装中间件、路由和静态文件；返回的 *gin.Engine 可直接交给 net/http.Server 或 httptest。
 func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	// gin.New 不自带日志和 Recovery；Recovery 兜住 panic 返回 500，进程不退出。
-	// 业务失败应返回 error，panic 只用于「不可能发生」的程序员错误。
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.Use(middleware.AccessLog())
+	r.Use(gzip.Gzip(gzip.DefaultCompression,
+		gzip.WithExcludedPathsRegexs([]string{`^/api/tools/compress/.*`}),
+		gzip.WithMinLength(512),
+	))
 	r.Use(cors.New(cors.Config{
 		AllowMethods:  []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowHeaders:  []string{"Authorization", "Content-Type"},
@@ -65,7 +65,6 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 
 	api := r.Group("/api")
 	api.Use(func(c *gin.Context) {
-		// 与备份导入的现有上限一致，在 JSON 解码和 GetRawData 分配内存前生效。
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8<<20)
 		c.Next()
 	})
@@ -85,7 +84,6 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			auth.POST("/logout", middleware.RequireAuth(authSvc), authH.Logout)
 		}
 
-		// 带了 token 就按登录用户合并私人数据；没有 token 只看公开的。
 		visible := api.Group("", middleware.OptionalAuth(authSvc))
 		{
 			visible.GET("/navigation", navH.List)
@@ -94,7 +92,6 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			visible.GET("/calendar/countdowns", portal.Countdowns)
 		}
 
-		// 普通用户的私人数据。公开记录在这里改会得到 403。
 		me := api.Group("/me", middleware.RequireAuth(authSvc))
 		{
 			me.GET("/categories", portal.MyCategories)
@@ -144,7 +141,6 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			me.DELETE("/hidden", portal.Unhide)
 		}
 
-		// 这一组只有超级管理员。普通用户打进来是 403，不是 404。
 		admin := api.Group("/admin", middleware.RequireAdmin(authSvc))
 		{
 			admin.GET("/categories", categoryH.List)
@@ -158,7 +154,6 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			admin.PUT("/links/:id", linkH.Update)
 			admin.DELETE("/links/:id", linkH.Delete)
 
-			// 排序不放在 /categories/reorder：和 /categories/:id 在同一段路径上会冲突。
 			admin.PUT("/reorder/categories", categoryH.Reorder)
 			admin.PUT("/reorder/links", linkH.Reorder)
 
@@ -195,7 +190,6 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		}
 	}
 
-	// 视频压缩单独挂载，绕开普通 JSON API 的 8MB 限制；仍要求登录，避免匿名消耗 CPU。
 	tools := r.Group("/api/tools", middleware.RequireAuth(authSvc))
 	{
 		tools.GET("/compress/status", compressH.Status)
@@ -206,8 +200,6 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 
 	dist, err := static.Dist()
 	if err != nil {
-		// 默认构建不带前端：开发时页面由 Vite 提供，分离部署时由 nginx 提供。
-		// 进程照常起来，API 和 /swagger 都能用。
 		r.NoRoute(static.NoFrontend())
 		return r
 	}
@@ -221,8 +213,6 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	return r
 }
 
-// originAllowed 精确匹配配置的源；开发环境额外允许本机回环地址的任意端口，
-// 这样 Vite 在 4317 被占用时顺延到 4318、4319 也不会突然返回 403。
 func originAllowed(cfg *config.Config, origin string) bool {
 	for _, allowed := range cfg.CORSOrigins {
 		if strings.EqualFold(origin, allowed) {

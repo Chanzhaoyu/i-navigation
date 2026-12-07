@@ -25,8 +25,6 @@ import { getToken } from "@/lib/api";
 import { isHttpUrl } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-// 这一组控件同时用在顶栏弹窗、「我的 → 外观」和后台的站点默认。
-// value / onChange 不传时，改的是当前正在看的外观。
 export function AppearanceFields({
   value,
   onChange,
@@ -42,7 +40,7 @@ export function AppearanceFields({
   const weatherSwitchId = useId();
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       <Block label="首页横幅">
         <Segment
           label="首页横幅"
@@ -147,7 +145,7 @@ export function AppearanceFields({
           layout === "modal" && "md:grid-cols-2 md:gap-6",
         )}
       >
-        <div className="min-w-0 space-y-5">
+        <div className="flex min-w-0 flex-col gap-5">
           <Block label="明暗">
             <Segment
               value={look.mode}
@@ -183,7 +181,7 @@ export function AppearanceFields({
             </div>
           </Block>
           <Block label="强调色">
-            <div className="space-y-2.5">
+            <div className="flex flex-col gap-2.5">
               <button
                 type="button"
                 onClick={() => update({ accent: "" })}
@@ -231,7 +229,7 @@ export function AppearanceFields({
             </div>
           </Block>
         </div>
-        <div className="min-w-0 space-y-5">
+        <div className="flex min-w-0 flex-col gap-5">
           <Block label="圆角">
             <Segment
               value={look.radius}
@@ -302,7 +300,7 @@ export function AppearanceFields({
               </div>
             )}
             {look.background === "image" && (
-              <div className="mt-2 space-y-2">
+              <div className="mt-2 flex flex-col gap-2">
                 <Input
                   value={look.backgroundImage}
                   placeholder="https:// 或粘贴图片地址"
@@ -386,7 +384,6 @@ function BannerImageFields({
       toast.error("请输入完整的 http:// 或 https:// 图片地址");
       return;
     }
-    // URL 规范化也统一了协议的大小写。
     onChange(new URL(address).href);
   }
 

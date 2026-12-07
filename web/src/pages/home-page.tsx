@@ -1,6 +1,6 @@
 import { useMutation, useMutationState, useQuery } from '@tanstack/react-query'
 import { ArrowDownWideNarrow, CalendarDays, LayoutGrid, List, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 
 import { BannerWeather } from '@/components/banner-weather'
@@ -69,7 +69,6 @@ function storeChoice(key: string, value: string) {
   try {
     localStorage.setItem(key, value)
   } catch {
-    // 存储不可用时，当前页面仍可调整。
   }
 }
 
@@ -118,7 +117,10 @@ export function HomePage() {
   const favorites = useQuery({ queryKey: queryKeys.favorites, queryFn: api.favorites, enabled: loggedIn })
   const activity = useQuery({ queryKey: queryKeys.widgetData, queryFn: api.widgetData, enabled: loggedIn })
   const [today] = useState(todayLabel)
-  const [todayLunar, setTodayLunar] = useState('')
+  const [todayLunar] = useState(() => {
+    const now = new Date()
+    return lunarLabel(now.getFullYear(), now.getMonth() + 1, now.getDate())
+  })
   const [view, setView] = useState<WorkspaceView>('all')
   const [ownership, setOwnership] = useState<Ownership>('all')
   const [environmentPreference, setEnvironmentPreference] = useState(() => readPreference('nav.workspaceEnvironment') ?? 'all')
@@ -127,16 +129,6 @@ export function HomePage() {
   const [sort, setSort] = useState<SortMode>('default')
   const [editing, setEditing] = useState<CatalogLink | null>(null)
   const [clearingVisits, setClearingVisits] = useState(false)
-
-  useEffect(() => {
-    if (bannerStyle === 'off') return
-    let cancelled = false
-    const now = new Date()
-    void lunarLabel(now.getFullYear(), now.getMonth() + 1, now.getDate()).then((lunar) => {
-      if (!cancelled) setTodayLunar(lunar)
-    })
-    return () => { cancelled = true }
-  }, [bannerStyle])
 
   const categories = useMemo(() => navigation.data ?? [], [navigation.data])
   const environments = useMemo(() => availableEnvironmentFilters(categories.flatMap(({ links }) => links)), [categories])
@@ -219,18 +211,48 @@ export function HomePage() {
   })
   const shortcuts = tags.data ?? []
 
-  function renderLink(link: PublicLink, categoryId: number, { showVisit = false } = {}) {
+  const pendingFavoriteIds = useMemo(() => new Set(pendingFavorites as number[]), [pendingFavorites])
+  const latest = useRef({ toggleFavorite, forgetVisit, favoriteIds, editLink: setEditing, categoryOfLink: new Map<number, number>() })
+  const categoryOfLink = useMemo(() => {
+    const map = new Map<number, number>()
+    for (const category of categories) for (const link of category.links) map.set(link.id, category.id)
+    return map
+  }, [categories])
+  useEffect(() => {
+    latest.current = { toggleFavorite, forgetVisit, favoriteIds, editLink: setEditing, categoryOfLink }
+  }, [toggleFavorite, forgetVisit, favoriteIds, categoryOfLink])
+  const ownedIds = useMemo(() => {
+    const ids = new Set<number>()
+    if (me.data) {
+      for (const category of categories) {
+        for (const link of category.links) if (link.ownerId === me.data.id) ids.add(link.id)
+      }
+    }
+    return ids
+  }, [categories, me.data])
+
+  const onToggleFavorite = useCallback((id: number) => {
+    void latest.current.toggleFavorite.mutateAsync(id).catch(() => {})
+  }, [])
+  const onForgetVisit = useCallback((id: number) => {
+    void latest.current.forgetVisit.mutateAsync(id).catch(() => {})
+  }, [])
+  const onEditLink = useCallback((link: PublicLink) => {
+    latest.current.editLink({ ...link, categoryId: latest.current.categoryOfLink.get(link.id) ?? 0 })
+  }, [])
+
+  function renderLink(link: PublicLink, _categoryId: number, { showVisit = false } = {}) {
     const visitedAt = showVisit ? visits.get(link.id)?.lastVisitedAt : undefined
     return (
       <LinkCard
         key={link.id}
         link={link}
         favorited={favoriteIds.has(link.id)}
-        owned={me.data != null && link.ownerId === me.data.id}
-        favoritePending={pendingFavorites.includes(link.id)}
-        onToggleFavorite={() => toggleFavorite.mutate(link.id)}
-        onEdit={() => setEditing({ ...link, categoryId })}
-        onForgetVisit={activeView === 'recent' ? () => forgetVisit.mutate(link.id) : undefined}
+        owned={ownedIds.has(link.id)}
+        favoritePending={pendingFavoriteIds.has(link.id)}
+        onToggleFavorite={onToggleFavorite}
+        onEdit={onEditLink}
+        onForgetVisit={activeView === 'recent' ? onForgetVisit : undefined}
         visit={visitedAt ? { dateTime: visitedAt, label: visitTime(visitedAt) } : undefined}
       />
     )
@@ -249,6 +271,9 @@ export function HomePage() {
           view={activeView}
           onSelect={selectView}
           counts={counts}
+          environment={environment}
+          environments={environments}
+          onEnvironmentChange={selectEnvironment}
           collapsed={collapsed}
           onToggle={() => {
             setCollapsed(!collapsed)
@@ -257,42 +282,62 @@ export function HomePage() {
         />
         <main className="workspace-main min-w-0 pb-12">
           {isOverview && <CountdownStrip />}
-          <section className="workspace-directory" aria-labelledby="directory-heading">
-            {isOverview && bannerStyle !== 'off' && (
-              <div
-                className="workspace-today"
-                data-style={bannerStyle}
-                aria-label="今日概览"
-                style={bannerStyle === 'image' && bannerImage ? { '--banner-image': `url(${JSON.stringify(bannerImage)})` } as CSSProperties : undefined}
-              >
-                <p className="workspace-greeting">{greeting(me.data?.displayName || me.data?.username)}</p>
-                <div className="workspace-date">
-                  <span className="inline-flex items-center gap-2">
+          {isOverview && bannerStyle !== 'off' && (
+            <section
+              className="hero"
+              data-style={bannerStyle}
+              aria-label="今日概览"
+              style={bannerStyle === 'image' && bannerImage ? { '--banner-image': `url(${JSON.stringify(bannerImage)})` } as CSSProperties : undefined}
+            >
+              <div className="hero-body min-w-0">
+                <p className="hero-eyebrow">今日工作台</p>
+                <p className="hero-title">{greeting(me.data?.displayName || me.data?.username)}</p>
+                <div className="hero-meta">
+                  <span className="inline-flex items-center gap-1.5">
                     <CalendarDays aria-hidden className="size-3.5 shrink-0" />
                     {today}
                   </span>
                   {todayLunar && <span className="workspace-lunar">{todayLunar}</span>}
+                  {loggedIn && bannerWeather && <BannerWeather />}
                 </div>
-                {loggedIn && bannerWeather && <BannerWeather />}
               </div>
-            )}
-            <div className="workspace-directory-heading">
-              <div className="min-w-0">
-                <h1 id="directory-heading" className="workspace-title">{title}</h1>
-                <div className="workspace-directory-summary">
-                  <p className="workspace-directory-count" aria-live="polite">
-                    {isOverview && `${sectionCount} 个分类 · `}{linkCount} 个链接
-                  </p>
+              <div className="hero-stats" role="list" aria-label="目录统计">
+                <div className="hero-stat" role="listitem">
+                  <span className="hero-stat-value">{counts.all}</span>
+                  <span className="hero-stat-label">个链接</span>
                 </div>
+                <div className="hero-stat" role="listitem">
+                  <span className="hero-stat-value">{sectionCount}</span>
+                  <span className="hero-stat-label">个分类</span>
+                </div>
+                {loggedIn && (
+                  <div className="hero-stat" role="listitem">
+                    <span className="hero-stat-value">{counts.saved}</span>
+                    <span className="hero-stat-label">个收藏</span>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+          <section className="workspace-directory" aria-labelledby="directory-heading">
+            <div className="workspace-directory-heading" data-compact={isOverview ? '' : undefined}>
+              <div className={isOverview ? 'workspace-directory-controls' : 'min-w-0'} role={isOverview ? 'group' : undefined} aria-label={isOverview ? '常用入口' : undefined}>
+                <h1 id="directory-heading" className={isOverview ? 'sr-only' : 'workspace-title'}>{title}</h1>
+                {isOverview ? (
+                  shortcuts.length > 0 && <TagStrip tags={shortcuts} />
+                ) : (
+                  <div className="workspace-directory-summary">
+                    <p className="workspace-directory-count" aria-live="polite">{linkCount} 个链接</p>
+                  </div>
+                )}
               </div>
               <div className="workspace-directory-controls" role="group" aria-label="链接目录设置">
                 <Select value={environment} onValueChange={selectEnvironment}>
-                  <SelectTrigger className="workspace-select" data-filtered={environment !== 'all'} aria-label="环境筛选"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="workspace-select workspace-environment-compact" data-filtered={environment !== 'all'} aria-label="环境筛选"><SelectValue /></SelectTrigger>
                   <SelectContent position="popper" align="start" className="workspace-select-content">
                     {environments.map(({ id, label }) => <SelectItem key={id} value={id}><span className="wrap-anywhere">{label}</span></SelectItem>)}
                   </SelectContent>
                 </Select>
-                {isOverview && shortcuts.length > 0 && <TagStrip tags={shortcuts} />}
                 {loggedIn && isOverview && (
                   <Select value={ownership} onValueChange={(next) => setOwnership(next as Ownership)}>
                     <SelectTrigger className="workspace-select" aria-label="链接来源"><SelectValue /></SelectTrigger>

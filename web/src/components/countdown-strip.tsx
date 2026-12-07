@@ -47,25 +47,25 @@ export function CountdownStrip() {
 
   return (
     <section
-      className="mb-4 overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/[0.09] via-card/90 to-card/80 p-3 shadow-sm backdrop-blur-sm"
+      className="countdown-strip"
       aria-label="首页倒计时提醒"
     >
       <div className="mb-2.5 flex items-center gap-2">
-        <span className="grid size-7 place-items-center rounded-lg bg-primary/12 text-primary">
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
           <CalendarClock className="size-4" />
         </span>
         <div className="min-w-0">
           <h2 className="text-sm font-semibold tracking-tight">正在靠近</h2>
           <p className="text-[12.5px] text-muted-foreground">从最早一档出现，进入更近档位会强化提示</p>
         </div>
-        <Link to="/calendar" className="ml-auto inline-flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground">
+        <Link to="/calendar" className="ms-auto inline-flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
           日历
           <ChevronRight className="size-3.5" />
         </Link>
       </div>
       <div className="grid gap-2 md:grid-cols-3">
         {active.map((item) => (
-          <div key={item.event.id} className="flex min-w-0 items-center gap-2.5 rounded-xl border bg-background/65 px-3 py-2.5">
+          <div key={item.event.id} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-border/70 bg-background/70 px-3 py-2.5">
             <span
               className={cn(
                 'grid size-8 shrink-0 place-items-center rounded-full',

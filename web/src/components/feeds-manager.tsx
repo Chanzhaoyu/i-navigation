@@ -43,7 +43,7 @@ export function FeedsManager({ help = false }: { help?: boolean }) {
   })
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       {help && (
         <p className="text-sm text-muted-foreground">
           中国节假日默认用 NateScarlet/holiday-cn。也可以再加 ICS 地址；新增后会立即同步。
@@ -74,7 +74,7 @@ export function FeedsManager({ help = false }: { help?: boolean }) {
           添加 ICS
         </Button>
       </form>
-      <ul className="space-y-2 text-sm">
+      <ul className="flex flex-col gap-2 text-sm">
         {(feeds.data ?? []).map((feed) => (
           <li key={feed.id} className="flex items-center gap-2 border-b py-2 last:border-0">
             <span className="min-w-0 flex-1 truncate">

@@ -35,7 +35,6 @@ export function UserMenu({ prominent = false }: { prominent?: boolean }) {
     try {
       await api.logout()
     } catch {
-      /* 服务端不可达时仍然清掉本地 token，不能把用户困在已失效的页面里。 */
     } finally {
       clearToken()
       queryClient.clear()
@@ -48,7 +47,7 @@ export function UserMenu({ prominent = false }: { prominent?: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="rounded-full outline-none" aria-label="账号菜单">
+        <button type="button" className="rounded-full outline-none ring-offset-2 ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring" aria-label="账号菜单">
           <Avatar>
             <AvatarFallback>
               {branding.profile.icon ? (
@@ -60,7 +59,7 @@ export function UserMenu({ prominent = false }: { prominent?: boolean }) {
           </Avatar>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-44">
+      <DropdownMenuContent align="end" className="w-48">
         <DropdownMenuLabel className="grid">
           <span className="truncate">{label}</span>
           {label !== name && <span className="truncate text-[12.5px] font-normal text-muted-foreground">@{name}</span>}

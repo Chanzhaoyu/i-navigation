@@ -33,7 +33,7 @@ export function ColorPicker({
           {label}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 space-y-3" align="start">
+      <PopoverContent className="w-64 flex flex-col gap-3" align="start">
         <div>
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">色板</p>
           <div className="grid grid-cols-8 gap-1.5">

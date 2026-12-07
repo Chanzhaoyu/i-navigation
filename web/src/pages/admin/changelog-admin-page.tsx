@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { ConfirmDelete } from '@/components/confirm-delete'
+import { ManagementHeadingActions } from '@/components/management-layout'
 import { Field } from '@/components/field'
 import { ManagementRowActions } from '@/components/management-row-actions'
 import { Badge } from '@/components/ui/badge'
@@ -55,22 +56,19 @@ export function ChangelogAdminPage() {
   })
 
   return (
-    <div className="space-y-4">
-      <div className="management-page-toolbar">
-        <div>
-          <p className="text-sm text-muted-foreground">先保存草稿，确认内容后再发布到公开更新页。</p>
-          <Button className="mt-2 px-0" variant="link" asChild>
-            <a href="/changelog" target="_blank" rel="noopener noreferrer">
-              <Eye />
-              查看公开更新页
-            </a>
-          </Button>
-        </div>
+    <div className="flex flex-col gap-4">
+      <ManagementHeadingActions>
+        <Button variant="ghost" size="sm" asChild>
+          <a href="/changelog" target="_blank" rel="noopener noreferrer">
+            <Eye />
+            查看公开页
+          </a>
+        </Button>
         <Button onClick={() => setEditor({ entry: null })}>
           <Plus />
           新建更新日志
         </Button>
-      </div>
+      </ManagementHeadingActions>
 
       {entries.isLoading && <Skeleton className="h-64 rounded-xl" />}
       {entries.isError && (
@@ -107,7 +105,7 @@ export function ChangelogAdminPage() {
                         </time>
                       )}
                     </div>
-                    <h2 className="mt-2 truncate font-heading text-xl">{entry.title}</h2>
+                    <h2 className="mt-2 truncate text-base font-semibold tracking-tight">{entry.title}</h2>
                     <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
                       {entry.summary || '没有摘要'}
                     </p>

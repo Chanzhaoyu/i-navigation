@@ -16,6 +16,10 @@ export function useSortableSensors() {
   )
 }
 
+export function moveItem<T>(items: T[], from: number, to: number) {
+  return arrayMove(items, from, to)
+}
+
 export function reorderById<T extends { id: number | string }>(items: T[], event: DragEndEvent) {
   const { active, over } = event
   if (!over || active.id === over.id) return null

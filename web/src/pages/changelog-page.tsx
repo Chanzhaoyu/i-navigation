@@ -4,6 +4,7 @@ import { History, Sparkles } from 'lucide-react'
 import { SiteHeader } from '@/components/site-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
 import { formatChangelogTime } from '@/lib/changelog-time'
@@ -28,9 +29,12 @@ export function ChangelogPage() {
       <SiteHeader />
       <main className="workspace-frame interior-main mx-auto">
         <header className="interior-heading">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <span className="interior-icon"><History aria-hidden /></span>
-            <h1>更新日志</h1>
+            <div>
+              <h1>更新日志</h1>
+              <p>每个版本改了什么，按年份归档。</p>
+            </div>
           </div>
         </header>
 
@@ -42,7 +46,7 @@ export function ChangelogPage() {
         )}
 
         {changelog.isError && (
-          <div className="rounded-2xl border bg-card p-6" role="alert">
+          <div className="interior-panel p-6" role="alert">
             <p className="font-medium">更新日志暂时无法加载</p>
             <p className="mt-1 text-sm text-muted-foreground">{(changelog.error as Error).message}</p>
             <Button className="mt-4" variant="outline" onClick={() => void changelog.refetch()}>
@@ -52,10 +56,14 @@ export function ChangelogPage() {
         )}
 
         {changelog.isSuccess && changelog.data.length === 0 && (
-          <div className="rounded-2xl border border-dashed bg-card px-6 py-14 text-center">
-            <Sparkles className="mx-auto size-6 text-muted-foreground" />
-            <p className="mt-3 font-medium">还没有公开更新</p>
-            <p className="mt-1 text-sm text-muted-foreground">新版本发布后会出现在这里。</p>
+          <div className="interior-panel">
+            <Empty className="border-0 py-16">
+              <EmptyHeader>
+                <EmptyMedia variant="icon"><Sparkles aria-hidden /></EmptyMedia>
+                <EmptyTitle>还没有公开更新</EmptyTitle>
+                <EmptyDescription>新版本发布后会出现在这里。</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           </div>
         )}
 
@@ -68,11 +76,11 @@ export function ChangelogPage() {
                 ))}
               </nav>
             )}
-            <div className="min-w-0 space-y-6">
+            <div className="flex min-w-0 flex-col gap-7">
               {[...byYear].map(([year, entries]) => (
                 <section key={year} id={`releases-${year}`} aria-labelledby={`year-${year}`} className="changelog-year">
                   <h2 id={`year-${year}`} className="mb-2 text-base font-semibold tracking-tight">{year}</h2>
-                  <div className="interior-panel divide-y">
+                  <div className="interior-panel divide-y divide-border/70">
                     {entries.map((entry) => <ReleaseEntry key={entry.id} entry={entry} />)}
                   </div>
                 </section>
@@ -89,12 +97,12 @@ function ReleaseEntry({ entry }: { entry: ChangelogEntry }) {
   const date = entry.releaseAt ?? entry.publishedAt
 
   return (
-    <article className="px-4 py-4 sm:px-6">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <article className="px-4 py-5 sm:px-6">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h3 className="min-w-0 wrap-anywhere font-semibold tracking-tight">{entry.title}</h3>
         {entry.version !== entry.title && <Badge variant="secondary">{entry.version}</Badge>}
+        {date && <time dateTime={date} className="ms-auto shrink-0 text-xs tabular-nums text-muted-foreground">{formatChangelogTime(date)}</time>}
       </div>
-      {date && <time dateTime={date} className="mt-1 block text-xs tabular-nums text-muted-foreground">{formatChangelogTime(date)}</time>}
       {entry.summary && <p className="mt-2 wrap-anywhere text-sm leading-6 text-muted-foreground">{entry.summary}</p>}
       {entry.body !== entry.title && (
         <div

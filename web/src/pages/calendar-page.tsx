@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Solar } from 'lunar-javascript'
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -19,6 +18,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, getToken } from '@/lib/api'
+import { isLunarMonthDay, lunarDayName } from '@/lib/lunar'
 import { queryClient, queryKeys } from '@/lib/query'
 import type { CalendarEvent, FeedItem } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -27,15 +27,10 @@ function iso(year: number, month: number, day: number) {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
-function lunarOf(year: number, month: number, day: number) {
-  return Solar.fromYmd(year, month, day).getLunar()
-}
-
 function occurs(event: CalendarEvent, year: number, month: number, day: number) {
   if (event.repeatYearly || event.kind === 'birthday') {
     if (event.calendar === 'lunar') {
-      const lunar = lunarOf(year, month, day)
-      return Math.abs(lunar.getMonth()) === event.month && lunar.getDay() === event.day
+      return isLunarMonthDay(year, month, day, event.month, event.day)
     }
     return event.month === month && event.day === day
   }
@@ -112,9 +107,12 @@ export function CalendarPage() {
       <SiteHeader />
       <main className="workspace-frame interior-main mx-auto">
         <header className="interior-heading">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <span className="interior-icon"><CalendarDays aria-hidden /></span>
-            <h1>日历</h1>
+            <div>
+              <h1>日历</h1>
+              <p>日程、节假日订阅与倒计时。</p>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {isAdmin && <Button variant="outline" onClick={() => setFeedsOpen(true)}>节假日订阅</Button>}
@@ -327,7 +325,7 @@ function DayCell({
   onDelete: (event: CalendarEvent) => void
 }) {
   if (!day) return <div className="calendar-day calendar-empty" />
-  const lunar = lunarOf(year, month, day)
+  const lunarDay = lunarDayName(year, month, day)
   const date = iso(year, month, day)
   const isToday = today.getFullYear() === year && today.getMonth() + 1 === month && today.getDate() === day
   const marks = items.filter((item) => item.date === date)
@@ -339,8 +337,6 @@ function DayCell({
       className={cn('calendar-day min-w-0', isToday && 'calendar-today', canCreate && 'cursor-pointer hover:border-primary/40')}
       onClick={(click) => {
         if (!canCreate) return
-        // Radix ContextMenu 通过 Portal 渲染，React 事件仍会沿组件树冒泡到这里。
-        // 只接受日期格子自身的点击，避免“编辑/删除”之后又触发新建。
         if (!click.currentTarget.contains(click.target as Node)) return
         onCreate(year, month, day)
       }}
@@ -360,9 +356,9 @@ function DayCell({
           {off && <span className="rounded bg-primary px-1 text-[12.5px] text-primary-foreground">休</span>}
           {work && !off && <span className="rounded bg-destructive px-1 text-[12.5px] text-white">班</span>}
         </span>
-        <span className="block truncate text-[12.5px] text-muted-foreground">{lunar.getDayInChinese()}</span>
+        <span className="block truncate text-[12.5px] text-muted-foreground">{lunarDay}</span>
       </button>
-      <div className="mt-1 space-y-0.5">
+      <div className="mt-1 flex flex-col gap-0.5">
         {marks.slice(0, 1).map((item) => (
           <p key={item.id} className="truncate rounded bg-primary/10 px-1 text-[12.5px] text-primary">
             {item.title}

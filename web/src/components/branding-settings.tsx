@@ -125,7 +125,7 @@ function ProfileBrandingForm({ initial, site }: { initial: User; site: Branding 
   }
 
   return (
-    <section className="space-y-4">
+    <section className="flex flex-col gap-4">
       <div className="rounded-2xl border bg-card p-4">
         <h2 className="font-medium">我的名称与图标</h2>
         <p className="mt-1 text-sm text-muted-foreground">

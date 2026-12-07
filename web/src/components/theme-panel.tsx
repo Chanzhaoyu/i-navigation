@@ -31,10 +31,10 @@ export function ThemePanel({ open, onOpenChange, restoreFocus }: {
           restoreFocus()
         }}
       >
-        <DialogHeader className="flex-row items-start justify-between gap-3 border-b px-4 py-4 sm:px-6">
-          <div className="min-w-0 space-y-1.5">
-            <DialogTitle className="font-sans text-xl leading-tight font-semibold">外观</DialogTitle>
-            <DialogDescription>改动即时生效。登录后同步到账号，访客设置保存在当前浏览器。</DialogDescription>
+        <DialogHeader className="flex-row items-start justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-6">
+          <div className="flex min-w-0 flex-col gap-1">
+            <DialogTitle className="text-lg leading-tight font-semibold tracking-tight">外观与配色</DialogTitle>
+            <DialogDescription className="text-[13px] leading-relaxed">改动即时生效。登录后同步到账号，访客设置保存在当前浏览器。</DialogDescription>
           </div>
           <DialogClose asChild>
             <Button type="button" variant="ghost" size="icon-lg" aria-label="关闭外观"><X aria-hidden /></Button>
@@ -43,9 +43,9 @@ export function ThemePanel({ open, onOpenChange, restoreFocus }: {
         <div data-slot="appearance-modal-body" className="min-h-0 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
           <AppearanceFields layout="modal" />
         </div>
-        <div className="flex items-center justify-between gap-3 border-t px-4 py-3 sm:px-6">
-          <Button type="button" variant="outline" size="lg" onClick={() => setAppearance(defaultAppearance)}>重置为默认</Button>
-          <DialogClose asChild><Button type="button" size="lg">完成</Button></DialogClose>
+        <div className="flex items-center justify-between gap-3 border-t border-border/70 bg-muted/30 px-4 py-3 sm:px-6">
+          <Button type="button" variant="outline" onClick={() => setAppearance(defaultAppearance)}>重置为默认</Button>
+          <DialogClose asChild><Button type="button">完成</Button></DialogClose>
         </div>
       </DialogContent>
     </Dialog>

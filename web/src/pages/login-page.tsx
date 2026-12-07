@@ -1,16 +1,23 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { Eye, EyeOff } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
 import { SiteHeader } from '@/components/site-header'
 import { BrandLogo } from '@/components/branding-provider'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { ApiError, api, setToken } from '@/lib/api'
 import { queryClient, queryKeys } from '@/lib/query'
 import { passwordError } from '@/lib/password'
@@ -56,63 +63,98 @@ export function LoginPage() {
     }
   }
 
+  const errors = form.formState.errors
+
   return (
     <div className="interior min-h-svh">
       <SiteHeader />
       <main className="workspace-frame mx-auto">
         <div className="login-layout interior-panel">
-          <div className="login-image hidden lg:block" aria-hidden="true" />
-          <form
-            className="grid w-full max-w-sm gap-4 justify-self-center p-5 sm:p-9"
-            onSubmit={form.handleSubmit(onSubmit)}
-          >
-            <div>
-              <BrandLogo compassFallback className="mb-5 flex items-center gap-2" textClassName="text-sm font-semibold" />
-              <h1 className="workspace-title">{mode === 'login' ? '登录' : '创建账号'}</h1>
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="username">用户名</Label>
-              <Input id="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!form.formState.errors.username} aria-describedby={form.formState.errors.username ? 'username-error' : undefined} {...form.register('username')} />
-              {form.formState.errors.username && <p id="username-error" className="text-xs text-destructive" role="alert">{form.formState.errors.username.message}</p>}
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="password">密码</Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                  aria-invalid={!!form.formState.errors.password}
-                  aria-describedby={form.formState.errors.password ? 'password-error' : undefined}
-                  className="pr-10"
-                  {...form.register('password')}
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="absolute top-1/2 right-1 -translate-y-1/2"
-                  aria-label={showPassword ? '隐藏密码' : '显示密码'}
-                  aria-pressed={showPassword}
-                  onClick={() => setShowPassword((value) => !value)}
-                >
-                  {showPassword ? <EyeOff /> : <Eye />}
-                </Button>
-              </div>
-              {form.formState.errors.password && <p id="password-error" className="text-xs text-destructive" role="alert">{form.formState.errors.password.message}</p>}
-            </div>
-            {formError && (
-              <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-                {formError}
+          <div className="login-image relative hidden lg:block" aria-hidden="true">
+            <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-8 text-white">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.02em] text-white/72">
+                <Sparkles className="size-3.5" /> 个人工作台
+              </span>
+              <p className="max-w-[22rem] text-[15px] leading-snug text-white/90">
+                链接、日程、应用与更新日志，都在同一个入口。
               </p>
+            </div>
+          </div>
+          <form
+            className="w-full max-w-sm justify-self-center p-6 sm:p-10"
+            onSubmit={form.handleSubmit(onSubmit)}
+            noValidate
+          >
+            <BrandLogo compassFallback className="mb-7 flex items-center gap-2.5" textClassName="text-sm font-semibold" />
+            <h1 className="workspace-title">{mode === 'login' ? '欢迎回来' : '创建账号'}</h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {mode === 'login' ? '登录后可以收藏、编辑自己的链接。' : '注册后即可保存自己的分类与书签。'}
+            </p>
+
+            <FieldGroup className="mt-7 gap-4">
+              <Field data-invalid={!!errors.username}>
+                <FieldLabel htmlFor="username">用户名</FieldLabel>
+                <Input
+                  id="username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  aria-invalid={!!errors.username}
+                  aria-describedby={errors.username ? 'username-error' : undefined}
+                  {...form.register('username')}
+                />
+                {errors.username && (
+                  <FieldDescription id="username-error" role="alert" className="text-destructive">
+                    {errors.username.message}
+                  </FieldDescription>
+                )}
+              </Field>
+              <Field data-invalid={!!errors.password}>
+                <FieldLabel htmlFor="password">密码</FieldLabel>
+                <InputGroup>
+                  <InputGroupInput
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    aria-invalid={!!errors.password}
+                    aria-describedby={errors.password ? 'password-error' : undefined}
+                    {...form.register('password')}
+                  />
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                      size="icon-xs"
+                      aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                      aria-pressed={showPassword}
+                      onClick={() => setShowPassword((value) => !value)}
+                    >
+                      {showPassword ? <EyeOff /> : <Eye />}
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                </InputGroup>
+                {errors.password && (
+                  <FieldDescription id="password-error" role="alert" className="text-destructive">
+                    {errors.password.message}
+                  </FieldDescription>
+                )}
+              </Field>
+            </FieldGroup>
+
+            {formError && (
+              <Alert variant="destructive" className="mt-4" role="alert">
+                <AlertDescription>{formError}</AlertDescription>
+              </Alert>
             )}
-            <Button type="submit" size="lg" disabled={form.formState.isSubmitting}>
+
+            <Button type="submit" size="lg" className="mt-6 h-11 w-full" disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting ? '请稍候…' : mode === 'register' ? '注册并进入' : '进入导航'}
+              {!form.formState.isSubmitting && <ArrowRight data-icon="inline-end" />}
             </Button>
+
             {registration.data?.enabled && (
               <button
                 type="button"
-                className="mx-auto text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                className="mx-auto mt-5 block text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                 onClick={() => {
                   setMode(mode === 'login' ? 'register' : 'login')
                   form.clearErrors()

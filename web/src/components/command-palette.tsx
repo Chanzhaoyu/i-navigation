@@ -108,12 +108,27 @@ export function CommandPalette({
   const suggestedLinks = hasQuery ? [] : (recentLinks.length > 0 ? recentLinks : categories.flatMap(({ links }) => links)).slice(0, 6)
 
   useEffect(() => {
-    if (open && !pinyin) {
-      void import('pinyin-pro').then((module) => setPinyin(() => module.pinyin)).catch(() => {
-        // 拼音字典加载失败时，仍可使用原文搜索。
-      })
-    }
+    if (!open || pinyin) return
+    void import('pinyin-pro').then((module) => setPinyin(() => module.pinyin)).catch(() => {})
   }, [open, pinyin])
+
+  useEffect(() => {
+    if (pinyin) return
+    const trigger = document.querySelector('[aria-keyshortcuts="Meta+K Control+K"]')
+    if (!trigger) return
+    let done = false
+    const load = () => {
+      if (done) return
+      done = true
+      void import('pinyin-pro').then((module) => setPinyin(() => module.pinyin)).catch(() => {})
+    }
+    trigger.addEventListener('pointerenter', load, { once: true, passive: true })
+    trigger.addEventListener('focus', load, { once: true, passive: true })
+    return () => {
+      trigger.removeEventListener('pointerenter', load)
+      trigger.removeEventListener('focus', load)
+    }
+  }, [pinyin])
 
   function changeOpen(next: boolean) {
     if (!next) setQuery('')

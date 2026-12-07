@@ -43,7 +43,7 @@ export function LinkDrawer({
         <SheetHeader>
           <SheetTitle className="wrap-anywhere">{link.name}</SheetTitle>
         </SheetHeader>
-        <div className="space-y-4 px-4 pb-6 text-sm">
+        <div className="flex flex-col gap-4 px-4 pb-6 text-sm">
           <div className="flex gap-2">
             <Badge variant={link.ownerId ? 'secondary' : 'outline'}>{link.ownerId ? '我的' : '公共'}</Badge>
             <LinkLabel label={link.label} color={link.labelColor} />
@@ -56,7 +56,7 @@ export function LinkDrawer({
           {(link.params ?? []).length > 0 && (
             <section>
               <h3 className="mb-1 font-medium">参数</h3>
-              <ul className="space-y-1 text-xs text-muted-foreground">
+              <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
                 {link.params.map((param) => (
                   <li key={param.key}>
                     {param.label || param.key} · {param.type}

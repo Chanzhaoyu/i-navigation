@@ -17,6 +17,8 @@ import { z } from 'zod'
 import { Field } from '@/components/field'
 import { LinkLabel } from '@/components/link-label'
 import { LinkParamsEditor, type ParamDraft } from '@/components/link-params-editor'
+import { ManagementBulkBar } from '@/components/management-bulk-bar'
+import { ManagementHeadingActions } from '@/components/management-layout'
 import { ManagementRowActions } from '@/components/management-row-actions'
 import { AppIcon } from '@/components/site-icon'
 import { IconPicker, keepIconPickerOpen } from '@/components/icon-picker'
@@ -256,8 +258,6 @@ export function LinksPage() {
     saveOrder.mutate(next.map((item) => item.id))
   }
 
-  const selected = categories.data?.find((item) => item.id === selectedCategoryId) ?? null
-
   function setEditorOpen(next: boolean) {
     setOpen(next)
     if (!next && search.new) {
@@ -272,19 +272,7 @@ export function LinksPage() {
   return (
     <div className="min-w-0">
       <section className="min-w-0">
-        <div className="workspace-directory-heading management-section-heading">
-          <div className="min-w-0">
-            <h2 className="workspace-group-title">
-              {selected && <AppIcon name={selected.name} icon={selected.icon} className="size-5 rounded-sm p-0" />}
-              <span className="workspace-group-name">{selected?.name ?? '分类链接'}</span>
-              <span className="workspace-group-count">{rows.length}</span>
-            </h2>
-            <p className="management-section-note">
-              {categories.data?.length === 0
-                ? <>还没有分类。<Link to="/admin/categories" className="text-primary underline-offset-4 hover:underline">去创建分类</Link></>
-                : '拖动左侧手柄调整首页顺序。'}
-            </p>
-          </div>
+        <ManagementHeadingActions>
           <div className="workspace-directory-controls">
             <Select
               value={selectedCategoryId ? String(selectedCategoryId) : ''}
@@ -293,7 +281,7 @@ export function LinksPage() {
                 search: { ...search, category: Number(value) },
               })}
             >
-              <SelectTrigger className="workspace-select" aria-label="链接分类">
+              <SelectTrigger className="workspace-select management-only-narrow md:hidden" aria-label="链接分类">
                 <SelectValue placeholder="选择分类" />
               </SelectTrigger>
               <SelectContent position="popper" align="start" className="workspace-select-content">
@@ -317,8 +305,13 @@ export function LinksPage() {
               新建链接
             </Button>
           </div>
-        </div>
+        </ManagementHeadingActions>
 
+        {categories.data?.length === 0 && (
+          <p className="mb-3 text-sm text-muted-foreground">
+            还没有分类。<Link to="/admin/categories" className="text-primary underline-offset-4 hover:underline">去创建分类</Link>
+          </p>
+        )}
         {links.isLoading && <Skeleton className="h-64 rounded-xl" />}
         {links.isError && (
           <div className="interior-panel p-6">
@@ -330,65 +323,28 @@ export function LinksPage() {
         )}
         {links.isSuccess && rows.length === 0 && (
           <div className="workspace-empty">
-            <p className="font-heading text-2xl">这个分类还是空的</p>
+            <p className="text-lg font-semibold tracking-tight">这个分类还是空的</p>
             <p className="mt-2 text-sm text-muted-foreground">添加第一条常去的链接。</p>
           </div>
         )}
         {rows.length > 0 && (
           <div className="interior-panel overflow-hidden">
-            {activeSelectedIds.size > 0 && (
-              <div className="flex flex-wrap items-center gap-2 border-b bg-muted/25 px-3 py-2">
-                <span className="text-sm font-medium">已选 {activeSelectedIds.size} 条</span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={bulk.isPending}
-                  onClick={() => bulk.mutate({ action: 'enable' })}
-                >
-                  启用
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={bulk.isPending}
-                  onClick={() => bulk.mutate({ action: 'disable' })}
-                >
-                  停用
-                </Button>
-                <Select
-                  value={activeBulkCategory}
-                  onValueChange={(value) => setBulkCategory({ categoryId: selectedCategoryId, value })}
-                >
-                  <SelectTrigger className="h-8 w-36" aria-label="移动到分类">
-                    <SelectValue placeholder="移动到…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(categories.data ?? []).map((category) => (
-                      <SelectItem key={category.id} value={String(category.id)}>
-                        {category.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={bulk.isPending || !activeBulkCategory}
-                  onClick={() => bulk.mutate({ action: 'move', categoryId: Number(activeBulkCategory) })}
-                >
-                  移动
-                </Button>
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  className="ml-auto"
-                  disabled={bulk.isPending}
-                  onClick={() => setBulkDeleteOpen(true)}
-                >
-                  删除
-                </Button>
-              </div>
-            )}
+            <ManagementBulkBar
+              total={rows.length}
+              selected={activeSelectedIds.size}
+              pending={bulk.isPending}
+              categories={(categories.data ?? []).map((category) => ({ id: category.id, name: category.name }))}
+              moveTarget={activeBulkCategory}
+              onMoveTargetChange={(value) => setBulkCategory({ categoryId: selectedCategoryId, value })}
+              onEnable={() => bulk.mutate({ action: 'enable' })}
+              onDisable={() => bulk.mutate({ action: 'disable' })}
+              onMove={() => bulk.mutate({ action: 'move', categoryId: Number(activeBulkCategory) })}
+              onDelete={() => setBulkDeleteOpen(true)}
+              onClear={() => {
+                setLinkSelection({ categoryId: selectedCategoryId, ids: new Set() })
+                setBulkCategory({ categoryId: selectedCategoryId, value: '' })
+              }}
+            />
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
               <Table label="当前分类的链接" className="management-table table-fixed">
                 <TableHeader>
@@ -509,7 +465,9 @@ function LinkRow({
     <TableRow
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={isDragging ? 'bg-muted' : selected ? 'bg-primary/5' : undefined}
+      data-selected={selected ? '' : undefined}
+      data-dragging={isDragging ? '' : undefined}
+      data-disabled={!link.enabled ? '' : undefined}
     >
       <TableCell>
         <input
@@ -523,8 +481,8 @@ function LinkRow({
       <TableCell>
         <button
           type="button"
-          className="cursor-grab rounded-md p-1 text-muted-foreground hover:bg-muted active:cursor-grabbing"
-          aria-label={`拖动 ${link.name}`}
+          className="management-drag-handle"
+          aria-label={`拖动 ${link.name} 调整顺序`}
           {...attributes}
           {...listeners}
         >
@@ -538,7 +496,7 @@ function LinkRow({
           </span>
           <span className="min-w-0">
             <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              <span className="min-w-0 wrap-anywhere font-medium">{link.name}</span>
+              <span className="management-table-title min-w-0 truncate font-medium">{link.name}</span>
               <LinkLabel label={link.label} color={link.labelColor} />
             </span>
             {link.description && <span className="block truncate text-xs text-muted-foreground">{link.description}</span>}

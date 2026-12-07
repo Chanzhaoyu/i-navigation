@@ -6,17 +6,81 @@
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="项目、应用和日程导航。" />
+    <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1b1c20" media="(prefers-color-scheme: dark)" />
+    <script>
+      ;(function () {
+        try {
+          window.__navigationPrefetch = fetch('/api/navigation', { headers: { accept: 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : null })
+            .then(function (body) { return body && body.code === 0 ? body.data : null })
+            .catch(function () { return null })
+        } catch (e) {}
+      })()
+    </script>
     <title data-site-title="fallback">拾贰</title>
+    <style>
+      html { background: oklch(0.988 0.002 265); }
+      html.dark { background: oklch(0.163 0.008 265); }
+      #app-shell {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        grid-template-rows: 3.9rem 1fr;
+        background: inherit;
+        pointer-events: none;
+        transition: opacity 180ms ease-out;
+      }
+      #app-shell-bar {
+        display: flex;
+        align-items: center;
+        gap: .75rem;
+        padding-inline: clamp(1rem, 2.4vw, 2.75rem);
+        border-block-end: 1px solid oklch(0.215 0.014 265 / 9%);
+        color: oklch(0.215 0.014 265);
+        font: 600 15px/1 -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
+        letter-spacing: -.01em;
+      }
+      html.dark #app-shell-bar { border-block-end-color: oklch(0.965 0.004 265 / 12%); color: oklch(0.965 0.004 265); }
+      #app-shell-bar svg { flex: none; }
+      #app-shell-brand { display: flex; align-items: center; gap: .625rem; min-inline-size: 0; }
+      #app-shell-brand > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #app-shell-body {
+        padding: clamp(1rem, 2vw, 1.6rem) clamp(1rem, 2.4vw, 2.75rem);
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        overflow: hidden;
+      }
+      .app-shell-skeleton {
+        border-radius: .85rem;
+        background: oklch(0.215 0.014 265 / 6%);
+      }
+      html.dark .app-shell-skeleton { background: oklch(0.965 0.004 265 / 7%); }
+      #app-shell-hero { block-size: clamp(6rem, 12vw, 9.5rem); }
+      #app-shell-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+        gap: .7rem;
+      }
+      .app-shell-card { block-size: 4.4rem; }
+      @keyframes app-shell-pulse { 50% { opacity: .6; } }
+      #app-shell-hero, .app-shell-card { animation: app-shell-pulse 1.8s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+        #app-shell-hero, .app-shell-card { animation: none; }
+      }
+      body.app-ready #app-shell { opacity: 0; visibility: hidden; }
+    </style>
     <script>
       try {
         const title = document.querySelector('title[data-site-title="fallback"]')
         const saved = localStorage.getItem('nav.siteTitle')
         if (title && saved) title.textContent = saved
+        const shellTitle = document.getElementById('app-shell-title')
+        if (shellTitle && title?.textContent) shellTitle.textContent = title.textContent
       } catch {}
     </script>
     <script>
-      // 在 React 启动前先把外观写到 <html>，避免先闪默认色再跳到用户的皮肤。
-      // 字段和 web/src/lib/appearance.ts 一致。这里不发请求。
       ;(function () {
         try {
           var stored = null
@@ -65,6 +129,28 @@
     </script>
   </head>
   <body>
+    <div id="app-shell" aria-hidden="true">
+      <div id="app-shell-bar">
+        <div id="app-shell-brand">
+          <span class="app-shell-skeleton" style="inline-size:2.1rem;block-size:2.1rem;border-radius:.7rem"></span>
+          <span id="app-shell-title">拾贰</span>
+        </div>
+        <span class="app-shell-skeleton" style="margin-inline-start:auto;inline-size:clamp(6rem,26vw,26rem);block-size:2.35rem;border-radius:.6rem"></span>
+      </div>
+      <div id="app-shell-body">
+        <div id="app-shell-hero" class="app-shell-skeleton"></div>
+        <div id="app-shell-grid">
+          <div class="app-shell-skeleton app-shell-card"></div>
+          <div class="app-shell-skeleton app-shell-card"></div>
+          <div class="app-shell-skeleton app-shell-card"></div>
+          <div class="app-shell-skeleton app-shell-card"></div>
+          <div class="app-shell-skeleton app-shell-card"></div>
+          <div class="app-shell-skeleton app-shell-card"></div>
+          <div class="app-shell-skeleton app-shell-card"></div>
+          <div class="app-shell-skeleton app-shell-card"></div>
+        </div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

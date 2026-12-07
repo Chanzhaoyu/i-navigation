@@ -24,7 +24,6 @@ function siteTitle(defaultTitle: string, apiBase: string): Plugin {
             }
           }
         } catch {
-          // 开发 API 尚未启动时，仍然返回正常的入口 HTML。
         }
       }
 
@@ -36,8 +35,6 @@ function siteTitle(defaultTitle: string, apiBase: string): Plugin {
   }
 }
 
-// 开发时 Vite 占 4317，把 /api 和 /swagger 转给 Go。
-// 构建只写 web/dist（git 忽略）：make build 会把它拷进 embed 目录，分离部署时 nginx 直接托管。
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   return {
@@ -58,6 +55,9 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       emptyOutDir: true,
+      chunkSizeWarningLimit: 700,
+      cssCodeSplit: true,
+      reportCompressedSize: true,
     },
   }
 })
