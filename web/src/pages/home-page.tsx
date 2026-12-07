@@ -1,5 +1,5 @@
 import { useMutation, useMutationState, useQuery } from '@tanstack/react-query'
-import { ArrowDownWideNarrow, CalendarDays, LayoutGrid, List, Trash2 } from 'lucide-react'
+import { CalendarDays, LayoutGrid, List, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 
@@ -18,9 +18,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { WorkspaceFilterButton } from '@/components/workspace-filter'
 import { WorkspaceMobileNavigation, WorkspaceSidebar, type WorkspaceView } from '@/components/workspace-sidebar'
 import { api, getToken } from '@/lib/api'
 import { linkAddressError } from '@/lib/format'
@@ -122,11 +122,11 @@ export function HomePage() {
     return lunarLabel(now.getFullYear(), now.getMonth() + 1, now.getDate())
   })
   const [view, setView] = useState<WorkspaceView>('all')
-  const [ownership, setOwnership] = useState<Ownership>('all')
+  const [ownership, setOwnership] = useState<Ownership>(() => readChoice('nav.workspaceOwnership', ownershipOptions.map(({ id }) => id), 'all'))
   const [environmentPreference, setEnvironmentPreference] = useState(() => readPreference('nav.workspaceEnvironment') ?? 'all')
   const [display, setDisplay] = useState<DisplayMode>(() => readChoice('nav.workspaceDisplay', ['card', 'list'], 'card'))
   const [collapsed, setCollapsed] = useState(() => readChoice('nav.workspaceSidebar', ['expanded', 'collapsed'], 'expanded') === 'collapsed')
-  const [sort, setSort] = useState<SortMode>('default')
+  const [sort, setSort] = useState<SortMode>(() => readChoice('nav.workspaceSort', sortOptions.map(({ id }) => id), 'default'))
   const [editing, setEditing] = useState<CatalogLink | null>(null)
   const [clearingVisits, setClearingVisits] = useState(false)
 
@@ -134,6 +134,9 @@ export function HomePage() {
   const environments = useMemo(() => availableEnvironmentFilters(categories.flatMap(({ links }) => links)), [categories])
   const selectedEnvironment = environments.find(({ id }) => id === environmentPreference) ?? environments[0]
   const environment = selectedEnvironment.id
+  const sortChoices = sortOptions.filter(({ id }) => loggedIn || id === 'name' || id === 'default')
+  const sortMode = sortChoices.some(({ id }) => id === sort) ? sort : 'default'
+  const ownershipMode = loggedIn ? ownership : 'all'
   const favoriteIds = useMemo(() => new Set(favorites.data?.ids ?? []), [favorites.data])
   const visits = useMemo(() => new Map((activity.data?.visits ?? []).map((visit) => [visit.linkId, visit])), [activity.data])
   const recentIds = activity.data?.visits?.map(({ linkId }) => linkId) ?? activity.data?.recent.map(({ id }) => id) ?? []
@@ -151,16 +154,17 @@ export function HomePage() {
   const project = typeof view === 'number' ? categories.find(({ id }) => id === view) : undefined
   const activeView = (typeof view === 'number' && !project) || (!loggedIn && (view === 'saved' || view === 'recent')) ? 'all' : view
   const isOverview = activeView === 'all'
+  const activeFilterCount = (environment !== 'all' ? 1 : 0) + (isOverview && ownershipMode !== 'all' ? 1 : 0) + (sortMode !== 'default' ? 1 : 0)
   const sections = activeView === 'recent' ? [] : filtered.flatMap((category) => {
     if (typeof activeView === 'number' && category.id !== activeView) return []
-    if (isOverview && ownership === 'public' && category.ownerId != null) return []
+    if (isOverview && ownershipMode === 'public' && category.ownerId != null) return []
     const links = category.links.filter((link) => {
       if (activeView === 'saved') return favoriteIds.has(link.id)
-      if (isOverview && ownership === 'mine') return link.ownerId != null
-      if (isOverview && ownership === 'public') return link.ownerId == null
+      if (isOverview && ownershipMode === 'mine') return link.ownerId != null
+      if (isOverview && ownershipMode === 'public') return link.ownerId == null
       return true
     })
-    const hideEmpty = environment !== 'all' || activeView === 'saved' || (isOverview && ownership === 'mine' && category.ownerId == null)
+    const hideEmpty = environment !== 'all' || activeView === 'saved' || (isOverview && ownershipMode === 'mine' && category.ownerId == null)
     return links.length || !hideEmpty ? [{ ...category, links }] : []
   })
   const sectionCount = sections.length
@@ -178,6 +182,16 @@ export function HomePage() {
   function selectEnvironment(next: string) {
     setEnvironmentPreference(next)
     storeChoice('nav.workspaceEnvironment', next)
+  }
+
+  function selectOwnership(next: Ownership) {
+    setOwnership(next)
+    storeChoice('nav.workspaceOwnership', next)
+  }
+
+  function selectSort(next: SortMode) {
+    setSort(next)
+    storeChoice('nav.workspaceSort', next)
   }
 
   const toggleFavorite = useMutation({
@@ -271,9 +285,6 @@ export function HomePage() {
           view={activeView}
           onSelect={selectView}
           counts={counts}
-          environment={environment}
-          environments={environments}
-          onEnvironmentChange={selectEnvironment}
           collapsed={collapsed}
           onToggle={() => {
             setCollapsed(!collapsed)
@@ -332,28 +343,31 @@ export function HomePage() {
                 )}
               </div>
               <div className="workspace-directory-controls" role="group" aria-label="链接目录设置">
-                <Select value={environment} onValueChange={selectEnvironment}>
-                  <SelectTrigger className="workspace-select workspace-environment-compact" data-filtered={environment !== 'all'} aria-label="环境筛选"><SelectValue /></SelectTrigger>
-                  <SelectContent position="popper" align="start" className="workspace-select-content">
-                    {environments.map(({ id, label }) => <SelectItem key={id} value={id}><span className="wrap-anywhere">{label}</span></SelectItem>)}
-                  </SelectContent>
-                </Select>
-                {loggedIn && isOverview && (
-                  <Select value={ownership} onValueChange={(next) => setOwnership(next as Ownership)}>
-                    <SelectTrigger className="workspace-select" aria-label="链接来源"><SelectValue /></SelectTrigger>
-                    <SelectContent position="popper" align="start" className="workspace-select-content">
-                      {ownershipOptions.map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                )}
-                <Select value={sort} onValueChange={(next) => setSort(next as SortMode)}>
-                  <SelectTrigger className="workspace-select" aria-label="排序"><ArrowDownWideNarrow aria-hidden className="size-4 text-muted-foreground" /><SelectValue /></SelectTrigger>
-                  <SelectContent position="popper" align="end" className="workspace-select-content">
-                    {sortOptions.filter(({ id }) => loggedIn || id === 'name' || id === 'default').map(({ id, label }) => (
-                      <SelectItem key={id} value={id}>{id === 'default' && activeView === 'recent' ? '默认（最近访问）' : label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <WorkspaceFilterButton
+                  activeCount={activeFilterCount}
+                  onReset={() => {
+                    selectEnvironment('all')
+                    selectOwnership('all')
+                    selectSort('default')
+                  }}
+                  groups={[
+                    { id: 'environment', label: '环境', value: environment, options: environments, onChange: selectEnvironment },
+                    ...(loggedIn && isOverview ? [{
+                      id: 'ownership',
+                      label: '来源',
+                      value: ownershipMode,
+                      options: ownershipOptions,
+                      onChange: (id: string) => selectOwnership(id as Ownership),
+                    }] : []),
+                    {
+                      id: 'sort',
+                      label: '排序',
+                      value: sortMode,
+                      options: sortChoices.map((option) => option.id === 'default' && activeView === 'recent' ? { ...option, label: '默认（最近访问）' } : option),
+                      onChange: (id: string) => selectSort(id as SortMode),
+                    },
+                  ]}
+                />
                 {activeView === 'recent' && recentLinks.length > 0 && (
                   <Button variant="outline" size="sm" disabled={clearVisits.isPending} onClick={() => setClearingVisits(true)}>
                     <Trash2 aria-hidden />清除记录
@@ -386,7 +400,7 @@ export function HomePage() {
               </div>
             ) : activeView === 'recent' ? (
               <div className="nav-grid" data-view={display}>
-                {(sort === 'default' ? recentLinks : sortLinks(recentLinks, sort, visits)).map((link) => renderLink(link, link.categoryId, { showVisit: true }))}
+                {(sortMode === 'default' ? recentLinks : sortLinks(recentLinks, sortMode, visits)).map((link) => renderLink(link, link.categoryId, { showVisit: true }))}
               </div>
             ) : (
               <div className="workspace-groups">
@@ -404,7 +418,7 @@ export function HomePage() {
                       <p className="text-sm text-muted-foreground">这个分类还没有启用的链接。</p>
                     ) : (
                       <div className="nav-grid" data-view={display}>
-                        {sortLinks(category.links, sort, visits).map((link) => renderLink(link, category.id))}
+                        {sortLinks(category.links, sortMode, visits).map((link) => renderLink(link, category.id))}
                       </div>
                     )}
                   </section>
