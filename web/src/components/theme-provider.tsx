@@ -133,7 +133,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const resolvedTheme = appearance.mode === 'system' ? (systemDark ? 'dark' : 'light') : appearance.mode
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', resolvedTheme === 'dark')
+    const root = document.documentElement
+    const next = resolvedTheme === 'dark'
+    if (root.classList.contains('dark') === next) return
+    // 明暗切换不要瞬跳：短暂开启一次颜色过渡，结束后再关掉，避免影响其它交互。
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!reduce) {
+      root.classList.add('theme-transition')
+      window.setTimeout(() => root.classList.remove('theme-transition'), 260)
+    }
+    root.classList.toggle('dark', next)
   }, [resolvedTheme])
 
   function setAppearance(patch: Partial<Appearance>) {

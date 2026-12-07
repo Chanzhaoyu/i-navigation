@@ -40,7 +40,7 @@ export function SiteHeader({ onHome, onSearch, onTools }: {
   }, [])
 
   return (
-    <header className="workspace-header border-b border-border/70 backdrop-blur-xl" data-scrolled={scrolled ? '' : undefined}>
+    <header className="workspace-header backdrop-blur-xl" data-scrolled={scrolled ? '' : undefined}>
       <div className="workspace-frame workspace-toolbar relative mx-auto flex items-center gap-2 sm:gap-4">
         <Link to="/" aria-label="返回首页" className="min-w-0" onClick={() => {
           setNavOpen(false)

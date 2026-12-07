@@ -490,8 +490,13 @@ html[data-custom-background] body { background-color: var(--background-custom); 
   background: var(--nav-card-surface);
   /* plain 卡片靠极轻投影和底色分开，白卡压在白底上时 1.05:1 的对比不够。 */
   box-shadow: 0 1px 2px light-dark(rgb(15 23 42 / 0.05), rgb(0 0 0 / 0.28));
-  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 160ms cubic-bezier(.22,1,.36,1),
+    background-color 160ms cubic-bezier(.22,1,.36,1),
+    box-shadow 160ms cubic-bezier(.22,1,.36,1),
+    transform 120ms cubic-bezier(.22,1,.36,1);
 }
+/* 按下即时反馈：在 pointer-down 就缩，而不是等到 click。 */
+.nav-card:active { transform: scale(.985); }
 
 html[data-card="outline"] .nav-card {
   border-color: var(--workspace-line);
@@ -665,13 +670,17 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
   }
 
   .workspace-header { position: sticky; inset-block-start: 0; z-index: 30; }
+  /* 材质：半透明层让内容从下方穿过，而不是被一条实心栏切掉。
+     层次靠模糊强度 + 阴影重量表达，不靠 1px 分隔线。 */
   .workspace-header, .workspace-mobile-nav {
-    background: color-mix(in srgb, var(--card) 94%, transparent);
-    transition: background-color 160ms ease, box-shadow 160ms ease;
+    background: color-mix(in srgb, var(--card) 72%, transparent);
+    backdrop-filter: blur(20px) saturate(180%);
+    transition: background-color 180ms cubic-bezier(.22,1,.36,1), box-shadow 180ms cubic-bezier(.22,1,.36,1);
   }
   .workspace-header[data-scrolled] {
-    background: color-mix(in srgb, var(--card) 99%, transparent);
-    box-shadow: 0 1px 0 var(--border), 0 6px 20px -16px rgb(15 23 42 / 0.35);
+    background: color-mix(in srgb, var(--card) 86%, transparent);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--foreground) 7%, transparent),
+      0 8px 24px -18px rgb(15 23 42 / 0.4);
   }
 
   .workspace-toolbar { min-block-size: 3.75rem; }
@@ -900,7 +909,9 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     border-radius: .4375rem;
     font-size: .8125rem;
     text-align: start;
+    transition: background-color 140ms cubic-bezier(.22,1,.36,1), color 140ms cubic-bezier(.22,1,.36,1), transform 120ms cubic-bezier(.22,1,.36,1);
   }
+  .workspace-side-item:active { transform: scale(.98); }
   .workspace-project-item { min-block-size: 2.15rem; font-size: .8125rem; }
   .workspace-side-item:hover { background: var(--muted); }
   .workspace-side-item[aria-current] {
@@ -917,7 +928,8 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     overflow-wrap: anywhere;
     font-size: clamp(1.5rem, 2.1vw, 1.75rem);
     line-height: 1.15;
-    letter-spacing: -.035em;
+    /* 字距随字号走：28px 标题收紧，正文回到接近 0。 */
+    letter-spacing: -.022em;
     font-weight: 680;
   }
   .workspace-directory-summary {
@@ -1105,7 +1117,7 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     font-size: clamp(1.5rem, 2.1vw, 1.75rem);
     line-height: 1.15;
     font-weight: 680;
-    letter-spacing: -.045em;
+    letter-spacing: -.022em;
   }
   .interior-heading h1 { overflow-wrap: anywhere; }
   .interior-heading p { margin-block-start: .3rem; font-size: .8125rem; color: var(--background-custom-foreground, var(--muted-foreground)); }
@@ -1455,4 +1467,36 @@ html[data-card] .nav-card:is(:hover, :focus-within) {
     scroll-behavior: auto !important;
   }
   .nav-card { transition: none; }
+}
+
+/* 明暗切换：短暂开启颜色过渡，避免整屏亮度瞬跳。 */
+html.theme-transition,
+html.theme-transition body,
+html.theme-transition :where(.workspace, .interior, header, main, aside, nav, section, article, .nav-card, .interior-panel) {
+  transition: background-color 220ms cubic-bezier(.22,1,.36,1),
+    border-color 220ms cubic-bezier(.22,1,.36,1),
+    color 220ms cubic-bezier(.22,1,.36,1) !important;
+}
+
+/* 降低透明度时把材质做实，模糊会让文字在噪声背景上发糊。 */
+@media (prefers-reduced-transparency: reduce) {
+  .workspace-header,
+  .workspace-mobile-nav {
+    background: var(--card);
+    backdrop-filter: none;
+  }
+  .workspace-header[data-scrolled] {
+    background: var(--card);
+    box-shadow: 0 1px 0 var(--border);
+  }
+}
+/* 更高对比度：给材质层补一条明确的边。 */
+@media (prefers-contrast: more) {
+  .workspace-header,
+  .workspace-mobile-nav {
+    background: var(--card);
+    backdrop-filter: none;
+  }
+  .workspace-header { border-block-end: 1px solid var(--border); }
+  .nav-card { border-color: var(--foreground); box-shadow: none; }
 }
