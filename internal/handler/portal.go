@@ -24,7 +24,6 @@ type Portal struct {
 	hides      *service.HideService
 	events     *service.CalendarService
 	feeds      *service.FeedService
-	quotes     *service.QuoteService
 }
 
 func NewPortal(
@@ -36,11 +35,10 @@ func NewPortal(
 	hides *service.HideService,
 	events *service.CalendarService,
 	feeds *service.FeedService,
-	quotes *service.QuoteService,
 ) *Portal {
 	return &Portal{
 		auth: auth, settings: settings, categories: categories, links: links,
-		tags: tags, hides: hides, events: events, feeds: feeds, quotes: quotes,
+		tags: tags, hides: hides, events: events, feeds: feeds,
 	}
 }
 
@@ -206,15 +204,6 @@ func (h *Portal) DeleteUser(c *gin.Context) {
 	response.OK(c, gin.H{"id": id})
 }
 
-func (h *Portal) Quote(c *gin.Context) {
-	quote, err := h.quotes.Today()
-	if err != nil {
-		writeServiceError(c, err)
-		return
-	}
-	response.OK(c, quote)
-}
-
 func (h *Portal) Tags(c *gin.Context) {
 	tags, err := h.tags.ListVisible(viewerID(c))
 	if err != nil {
@@ -363,19 +352,6 @@ func (h *Portal) ReorderMyCategories(c *gin.Context) {
 	response.OK(c, gin.H{"ids": req.IDs})
 }
 
-func (h *Portal) ReorderMyLinks(c *gin.Context) {
-	user, _ := middleware.CurrentUser(c)
-	var req ReorderRequest
-	if !bindJSON(c, &req) {
-		return
-	}
-	if err := h.links.ReorderOwned(user.ID, req.IDs); err != nil {
-		writeServiceError(c, err)
-		return
-	}
-	response.OK(c, gin.H{"ids": req.IDs})
-}
-
 func (h *Portal) SavePrivateNote(c *gin.Context) {
 	user, _ := middleware.CurrentUser(c)
 	id, ok := parseID(c)
@@ -412,31 +388,6 @@ func (h *Portal) SaveParamMemory(c *gin.Context) {
 		return
 	}
 	response.OK(c, gin.H{"id": id})
-}
-
-func (h *Portal) CurrentEnv(c *gin.Context) {
-	user, _ := middleware.CurrentUser(c)
-	name, err := h.auth.CurrentEnv(user.ID)
-	if err != nil {
-		writeServiceError(c, err)
-		return
-	}
-	response.OK(c, gin.H{"name": name})
-}
-
-func (h *Portal) SetCurrentEnv(c *gin.Context) {
-	user, _ := middleware.CurrentUser(c)
-	var req struct {
-		Name string `json:"name"`
-	}
-	if !bindJSON(c, &req) {
-		return
-	}
-	if err := h.auth.SetCurrentEnv(user.ID, req.Name); err != nil {
-		writeServiceError(c, err)
-		return
-	}
-	response.OK(c, gin.H{"name": strings.TrimSpace(req.Name)})
 }
 
 func (h *Portal) Favorites(c *gin.Context) {

@@ -1586,20 +1586,6 @@ html[data-card] .nav-card:focus-within { transform: none; }
     color: var(--background-custom-foreground, var(--muted-foreground));
     font-size: .8125rem;
   }
-  .management-section-heading { margin-block-end: .75rem; }
-  .management-section-heading .workspace-group-title { margin-block-end: .12rem; }
-  .management-section-note {
-    color: var(--background-custom-foreground, var(--muted-foreground));
-    font-size: .78rem;
-  }
-  .management-page-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: .75rem 1rem;
-    margin-block-end: .25rem;
-  }
   @media (max-width: 47.999rem) {
     .management-side[data-mobile-navigation="true"] > .workspace-side-heading,
     .management-side[data-mobile-navigation="true"] .management-nav,
@@ -1655,10 +1641,6 @@ html[data-card] .nav-card:focus-within { transform: none; }
     white-space: nowrap;
   }
   .management-bulk-bar[data-active] .management-bulk-count { color: var(--primary); }
-  .management-bulk-hint {
-    color: var(--muted-foreground);
-    font-size: .78rem;
-  }
   .management-bulk-actions {
     display: flex;
     flex-wrap: wrap;

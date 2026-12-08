@@ -22,10 +22,10 @@ PACKAGE_VERSION ?=
 # go:embed 的目录。整个在 .gitignore 里，只由 make build 写入。
 DIST := internal/static/dist
 
-.PHONY: dev dev-api dev-web build build-web build-windows embed-web package package-linux package-windows run test test-web vet lint check tidy swagger docker
+.PHONY: dev dev-api dev-web build build-web build-windows embed-web package package-linux package-windows run test test-web vet lint fmt fmt-check check tidy swagger docker
 
 dev:
-	@echo "API  http://127.0.0.1:8791  （air：改 .go 会自动重启，改 web/ 不会）"
+	@echo "API  http://127.0.0.1:3333  （air：改 .go 会自动重启，改 web/ 不会）"
 	@echo "页面 http://127.0.0.1:4317"
 	@echo "Ctrl+C 会把两边一起停掉"
 	@trap 'kill 0' INT TERM EXIT; \
@@ -76,7 +76,18 @@ vet:
 lint:
 	$(PNPM) --dir web lint
 
-check: vet test lint test-web
+fmt:
+	$(GO) fmt ./...
+
+fmt-check:
+	@files="$$(gofmt -l cmd internal docs)"; \
+	if [ -n "$$files" ]; then \
+		echo "以下文件未通过 gofmt，请运行 make fmt：" >&2; \
+		echo "$$files" >&2; \
+		exit 1; \
+	fi
+
+check: fmt-check vet test lint test-web
 	$(PNPM) --dir web build
 	CGO_ENABLED=0 $(GO) build -o tmp/server ./cmd/server
 

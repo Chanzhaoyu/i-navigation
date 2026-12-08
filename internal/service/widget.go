@@ -54,7 +54,6 @@ type WeatherWidget struct {
 	Temperature float64 `json:"temperature"`
 	High        float64 `json:"high"`
 	Low         float64 `json:"low"`
-	IsDay       bool    `json:"isDay"`
 	UpdatedAt   string  `json:"updatedAt"`
 }
 
@@ -445,8 +444,8 @@ func (s *WidgetService) weather(ctx context.Context, item WidgetPreference) (*We
 	}
 	row := WeatherWidget{
 		Location: item.Settings.Location, Condition: wttrCondition(payload.Current[0].Code),
-		Temperature: temperature, IsDay: true,
-		UpdatedAt: time.Now().Format(time.RFC3339),
+		Temperature: temperature,
+		UpdatedAt:   time.Now().Format(time.RFC3339),
 	}
 	if len(payload.Weather) > 0 {
 		row.High, _ = strconv.ParseFloat(payload.Weather[0].High, 64)

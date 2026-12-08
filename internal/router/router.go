@@ -46,7 +46,6 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	hides := service.NewHideService(db)
 	events := service.NewCalendarService(db)
 	feeds := service.NewFeedService(db)
-	quotes := service.NewQuoteService(db)
 	transfer := service.NewTransferService(db)
 	widgets := service.NewWidgetService(db)
 	changelogSvc := service.NewChangelogService(db)
@@ -61,7 +60,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	widgetH := handler.NewWidgetHandler(widgets)
 	changelogH := handler.NewChangelogHandler(changelogSvc)
 	compressH := handler.NewCompressHandler(compressSvc)
-	portal := handler.NewPortal(authSvc, settings, categories, links, tags, hides, events, feeds, quotes)
+	portal := handler.NewPortal(authSvc, settings, categories, links, tags, hides, events, feeds)
 
 	api := r.Group("/api")
 	api.Use(func(c *gin.Context) {
@@ -73,7 +72,6 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		api.GET("/settings/registration", portal.Registration)
 		api.GET("/settings/theme", portal.Theme)
 		api.GET("/settings/branding", portal.Branding)
-		api.GET("/quote/today", portal.Quote)
 		api.GET("/changelog", changelogH.PublicList)
 
 		auth := api.Group("/auth")
@@ -112,8 +110,6 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			me.DELETE("/events/:id", portal.DeleteMyEvent)
 			me.PUT("/links/:id/note", portal.SavePrivateNote)
 			me.PUT("/links/:id/params", portal.SaveParamMemory)
-			me.GET("/env", portal.CurrentEnv)
-			me.PUT("/env", portal.SetCurrentEnv)
 			me.GET("/favorites", portal.Favorites)
 			me.POST("/favorites", portal.AddFavorite)
 			me.DELETE("/favorites", portal.RemoveFavorite)
@@ -132,7 +128,6 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			me.DELETE("/sessions", sessionH.RevokeOthers)
 			me.DELETE("/sessions/:id", sessionH.Revoke)
 			me.PUT("/reorder/categories", portal.ReorderMyCategories)
-			me.PUT("/reorder/links", portal.ReorderMyLinks)
 			me.PUT("/reorder/tags", portal.ReorderMyTags)
 			me.PUT("/events/:id", portal.UpdateMyEvent)
 			me.GET("/hidden", portal.Hidden)

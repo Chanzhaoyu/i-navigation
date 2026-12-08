@@ -355,19 +355,3 @@ func attachPersonal(db *gorm.DB, userID uint, cats []model.NavCategory) error {
 	}
 	return nil
 }
-
-func (s *AuthService) CurrentEnv(id uint) (string, error) {
-	user, err := s.UserByID(id)
-	if err != nil {
-		return "", err
-	}
-	return user.CurrentEnv, nil
-}
-
-func (s *AuthService) SetCurrentEnv(id uint, name string) error {
-	name = strings.TrimSpace(name)
-	if len([]rune(name)) > 32 {
-		return ErrBadRequest
-	}
-	return s.db.Model(&model.User{}).Where("id = ?", id).Update("current_env", name).Error
-}

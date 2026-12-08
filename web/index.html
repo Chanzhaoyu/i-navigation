@@ -8,10 +8,16 @@
     <meta name="description" content="项目、应用和日程导航。" />
     <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1b1c20" media="(prefers-color-scheme: dark)" />
+    <script>window.__API_BASE__ = __API_BASE_VALUE__</script>
     <script>
       ;(function () {
         try {
-          window.__navigationPrefetch = fetch('/api/navigation', { headers: { accept: 'application/json' } })
+          var base = window.__API_BASE__ || ''
+          var token = localStorage.getItem('nav.token') || ''
+          var headers = { accept: 'application/json' }
+          if (token) headers.authorization = 'Bearer ' + token
+          window.__navigationPrefetchToken = token
+          window.__navigationPrefetch = fetch(base + '/api/navigation', { headers: headers })
             .then(function (r) { return r.ok ? r.json() : null })
             .then(function (body) { return body && body.code === 0 ? body.data : null })
             .catch(function () { return null })

@@ -97,13 +97,6 @@ export type Tag = {
   enabled: boolean
 }
 
-export type Quote = {
-  text: string
-  from: string
-  source: string
-  date: string
-}
-
 export type CalendarEvent = {
   id: number
   ownerId: number | null
@@ -220,7 +213,6 @@ export type WeatherWidget = {
   temperature: number
   high: number
   low: number
-  isDay: boolean
   updatedAt: string
 }
 

@@ -32,8 +32,7 @@
         "src/components/lucide-catalog.tsx",
         "src/components/theme-provider.tsx",
         "src/components/branding-provider.tsx",
-        "src/components/icon-picker.tsx",
-        "src/components/link-shape-editor.tsx"
+        "src/components/icon-picker.tsx"
       ],
       "rules": {
         "react/only-export-components": "off"

@@ -37,7 +37,6 @@ export const queryKeys = {
   favorites: ['favorites'] as const,
   widgets: ['widgets'] as const,
   widgetData: ['widgets', 'data'] as const,
-  quote: ['quote'] as const,
   countdowns: ['countdowns'] as const,
   changelog: ['changelog'] as const,
   adminChangelog: ['admin', 'changelog'] as const,

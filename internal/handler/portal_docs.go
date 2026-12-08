@@ -52,15 +52,6 @@ func swaggerThemeDoc() {}
 //	@Router			/api/settings/branding [get]
 func swaggerBrandingDoc() {}
 
-// swaggerQuoteDoc 每日一句。
-//
-//	@Summary		每日一句
-//	@Tags			portal
-//	@Produce		json
-//	@Success		200	{object}	response.Envelope
-//	@Router			/api/quote/today [get]
-func swaggerQuoteDoc() {}
-
 // swaggerTagsDoc 可见快捷标签。
 //
 //	@Summary		可见快捷标签
@@ -299,28 +290,6 @@ func swaggerSaveNoteDoc() {}
 //	@Router			/api/me/links/{id}/params [put]
 func swaggerSaveParamsDoc() {}
 
-// swaggerCurrentEnvDoc 当前环境。
-//
-//	@Summary		当前环境
-//	@Tags			me
-//	@Security		BearerAuth
-//	@Produce		json
-//	@Success		200	{object}	response.Envelope
-//	@Router			/api/me/env [get]
-func swaggerCurrentEnvDoc() {}
-
-// swaggerSetEnvDoc 设置当前环境。
-//
-//	@Summary		设置当前环境
-//	@Tags			me
-//	@Security		BearerAuth
-//	@Accept			json
-//	@Produce		json
-//	@Param			body	body		object	true	"环境名称"
-//	@Success		200		{object}	response.Envelope
-//	@Router			/api/me/env [put]
-func swaggerSetEnvDoc() {}
-
 // swaggerFavoritesDoc 收藏 ID。
 //
 //	@Summary		收藏 ID
@@ -412,18 +381,6 @@ func swaggerPasswordDoc() {}
 //	@Success		200		{object}	response.Envelope
 //	@Router			/api/me/reorder/categories [put]
 func swaggerReorderMyCategoriesDoc() {}
-
-// swaggerReorderMyLinksDoc 私人链接排序。
-//
-//	@Summary		私人链接排序
-//	@Tags			me
-//	@Security		BearerAuth
-//	@Accept			json
-//	@Produce		json
-//	@Param			body	body		object	true	"新顺序"
-//	@Success		200		{object}	response.Envelope
-//	@Router			/api/me/reorder/links [put]
-func swaggerReorderMyLinksDoc() {}
 
 // swaggerReorderMyTagsDoc 私人标签排序。
 //

@@ -128,11 +128,6 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 		t.Fatalf("created %#v", created)
 	}
 
-	code, _, quote := do(t, engine, http.MethodGet, "/api/quote/today", "", "")
-	if code != 0 || len(quote) == 0 {
-		t.Fatal("quote empty")
-	}
-
 	_, _, data = do(t, engine, http.MethodPost, "/api/me/tags", user.Token, `{"name":"火箭","url":"https://example.org/rocket","icon":"emoji:🚀"}`)
 	var tagged model.Tag
 	mustJSON(t, data, &tagged)

@@ -67,14 +67,6 @@ type Setting struct {
 	Value string `gorm:"type:text;not null"`
 }
 
-// DailyQuote 按日期缓存一句文案，避免每次打开首页都打外部接口。
-type DailyQuote struct {
-	Date   string `gorm:"primaryKey;size:10"`
-	Text   string `gorm:"size:512;not null"`
-	From   string `gorm:"size:128"`
-	Source string `gorm:"size:32"`
-}
-
 // CalendarEvent 是日程。公开事件 OwnerID 为空。
 // 生日用 Month/Day 加 RepeatYearly，农历生日的月日是农历。
 type CalendarEvent struct {

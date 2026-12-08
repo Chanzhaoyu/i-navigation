@@ -21,7 +21,7 @@ import (
 //	@title			拾贰导航 API
 //	@version		1.0
 //	@description	个人书签导航。GET /api/navigation 公开可读；/api/admin 下的接口需要登录后拿到的 JWT。
-//	@host			localhost:8791
+//	@host			localhost:3333
 //	@BasePath		/
 
 //	@securityDefinitions.apikey	BearerAuth

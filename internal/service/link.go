@@ -253,37 +253,6 @@ func (s *LinkService) Reorder(ids []uint) error {
 	})
 }
 
-func (s *LinkService) ReorderOwned(userID uint, ids []uint) error {
-	if err := uniqueIDs(ids); err != nil {
-		return err
-	}
-	return s.db.Transaction(func(tx *gorm.DB) error {
-		var count int64
-		if err := tx.Model(&model.Link{}).Where("owner_id = ? AND id IN ?", userID, ids).Count(&count).Error; err != nil {
-			return err
-		}
-		if count != int64(len(ids)) {
-			return ErrNotFound
-		}
-		var categories []uint
-		if err := tx.Model(&model.Link{}).
-			Where("owner_id = ? AND id IN ?", userID, ids).
-			Distinct("category_id").
-			Pluck("category_id", &categories).Error; err != nil {
-			return err
-		}
-		if len(categories) != 1 {
-			return ErrBadRequest
-		}
-		for i, id := range ids {
-			if err := tx.Model(&model.Link{}).Where("id = ?", id).UpdateColumn("sort", i).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
 func (s *LinkService) normalizeNew(in LinkInput, ownerID *uint) (model.Link, model.Category, error) {
 	name, err := cleanName(in.Name, 128)
 	if err != nil {

@@ -24,7 +24,7 @@ import {
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { getToken } from '@/lib/api'
 import { hostnameOf } from '@/lib/format'
-import { fillTemplate, hasParams, mergedValues } from '@/lib/link-template'
+import { fillTemplate, hasParams, mergedValues, missingRequired } from '@/lib/link-template'
 import { renderNote } from '@/lib/note'
 import type { PublicLink } from '@/lib/types'
 import { recordVisit } from '@/lib/visits'
@@ -64,8 +64,10 @@ function LinkCardImpl({
   }
 
   async function copy() {
+    const values = mergedValues(link)
+    const url = missingRequired(link, values).length ? link.url : fillTemplate(link.url, values)
     try {
-      await navigator.clipboard.writeText(link.url)
+      await navigator.clipboard.writeText(url)
       toast.success('已复制链接')
     } catch {
       toast.error('复制失败')

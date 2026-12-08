@@ -1981,66 +1981,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/me/env": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "me"
-                ],
-                "summary": "当前环境",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/response.Envelope"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "me"
-                ],
-                "summary": "设置当前环境",
-                "parameters": [
-                    {
-                        "description": "环境名称",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/response.Envelope"
-                        }
-                    }
-                }
-            }
-        },
         "/api/me/events": {
             "get": {
                 "security": [
@@ -2825,44 +2765,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/me/reorder/links": {
-            "put": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "me"
-                ],
-                "summary": "私人链接排序",
-                "parameters": [
-                    {
-                        "description": "新顺序",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/response.Envelope"
-                        }
-                    }
-                }
-            }
-        },
         "/api/me/reorder/tags": {
             "put": {
                 "security": [
@@ -3342,25 +3244,6 @@ const docTemplate = `{
                     "navigation"
                 ],
                 "summary": "公开导航",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/response.Envelope"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/quote/today": {
-            "get": {
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "portal"
-                ],
-                "summary": "每日一句",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -3954,7 +3837,7 @@ const docTemplate = `{
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
 	Version:          "1.0",
-	Host:             "localhost:8791",
+	Host:             "localhost:3333",
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "拾贰导航 API",

@@ -15,12 +15,12 @@ import (
 
 // Config 是整个进程的配置。调用方拿到指针，约定只读。
 type Config struct {
-	// Port 不带冒号，例如 "8791"。监听地址在 main 里拼成 ":8791"。
-	Port           string
-	Env            string
-	DatabasePath   string
-	JWTSecret      string
-	JWTExpireHours int
+	// Port 不带冒号，例如 "3333"。监听地址在 main 里拼成 ":3333"。
+	Port                   string
+	Env                    string
+	DatabasePath           string
+	JWTSecret              string
+	JWTExpireHours         int
 	AdminUsername          string
 	AdminPassword          string
 	CORSOrigins            []string
@@ -35,7 +35,7 @@ func Load() *Config {
 	_ = godotenv.Load()
 
 	cfg := &Config{
-		Port:           getenv("APP_PORT", "8791"),
+		Port:           getenv("APP_PORT", "3333"),
 		Env:            getenv("APP_ENV", "development"),
 		DatabasePath:   getenv("DATABASE_PATH", "data/nav.db"),
 		JWTSecret:      getenv("JWT_SECRET", "dev-only-change-me"),

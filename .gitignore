@@ -32,3 +32,6 @@ internal/static/dist/
 .idea/
 .vscode/
 .claude/
+
+# 设计评审截图（本地生成，不入库）
+design-review-shots/

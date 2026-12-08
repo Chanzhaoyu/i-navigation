@@ -4,7 +4,7 @@
 # 3. 运行镜像里没有 Node，也没有 Go 工具链，只留一个进程
 #
 # 构建：docker build -t navigation .
-# 运行：docker run --rm -p 8080:8080 -v nav-data:/data -e JWT_SECRET=请换成随机串 -e ADMIN_PASSWORD=请换成你的密码 navigation
+# 运行：docker run --rm -p 3333:3333 -v nav-data:/data -e JWT_SECRET=请换成随机串 -e ADMIN_PASSWORD=请换成你的密码 navigation
 #
 # 前后端分离时只要 API 镜像（页面由 nginx 托管 web/dist）：
 #   docker build --build-arg EMBED_WEB=false -t navigation-api .
@@ -44,10 +44,10 @@ WORKDIR /app
 COPY --from=build /out/navigation /app/navigation
 COPY THIRD_PARTY_NOTICES.md /app/THIRD_PARTY_NOTICES.md
 USER nav
-ENV APP_PORT=8080 \
+ENV APP_PORT=3333 \
     APP_ENV=production \
     DATABASE_PATH=/data/nav.db \
     GIN_MODE=release
-EXPOSE 8080
+EXPOSE 3333
 VOLUME ["/data"]
 ENTRYPOINT ["/app/navigation"]

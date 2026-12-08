@@ -24,6 +24,7 @@ module.exports = {
       time: true,
       env: {
         APP_ENV: "production",
+        APP_PORT: "3333",
         GIN_MODE: "release",
       },
     },

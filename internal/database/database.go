@@ -72,7 +72,6 @@ func Migrate(db *gorm.DB) error {
 		&model.Tag{},
 		&model.HiddenItem{},
 		&model.Setting{},
-		&model.DailyQuote{},
 		&model.CalendarEvent{},
 		&model.CalendarFeed{},
 		&model.FeedItem{},

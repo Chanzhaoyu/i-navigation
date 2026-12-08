@@ -24,8 +24,6 @@ type User struct {
 	Icon        string `gorm:"type:text" json:"-"`
 	// Preferences 是用户自己的外观，整段 JSON 存在一列里，而不是每个旋钮建一列。
 	Preferences string `gorm:"type:text" json:"-"`
-	// CurrentEnv 是首页「当前环境」。空字符串表示各链接用自己的默认环境。
-	CurrentEnv string `gorm:"size:32" json:"-"`
 	// Widgets 是首页组件顺序和设置的 JSON。空字符串使用默认配置。
 	Widgets string `gorm:"type:text;default:''" json:"-"`
 	// TokenVersion 随密码变更递增。JWT 里带着签发时的版本，旧 token 会立即失效。

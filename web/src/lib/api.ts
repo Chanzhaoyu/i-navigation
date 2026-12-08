@@ -14,7 +14,6 @@ import type {
   LoginResult,
   LoginSession,
   PublicCategory,
-  Quote,
   Tag,
   TransferResult,
   User,
@@ -43,7 +42,6 @@ export function setToken(token: string) {
 
 export function clearToken() {
   localStorage.removeItem(TOKEN_KEY)
-  localStorage.removeItem('nav.currentEnv')
   clearStoredAppearance()
   window.dispatchEvent(new Event(AUTH_CHANGED_EVENT))
 }
@@ -220,11 +218,15 @@ export const api = {
     return request<User>('/api/auth/me')
   },
   navigation() {
+    const prefetchToken = (globalThis as { __navigationPrefetchToken?: string }).__navigationPrefetchToken
     const prefetched = (globalThis as { __navigationPrefetch?: Promise<PublicCategory[] | null> }).__navigationPrefetch
-    if (prefetched) {
+    if (prefetched && prefetchToken === (getToken() ?? '')) {
       ;(globalThis as { __navigationPrefetch?: unknown }).__navigationPrefetch = undefined
+      ;(globalThis as { __navigationPrefetchToken?: unknown }).__navigationPrefetchToken = undefined
       return prefetched.then((data) => data ?? request<PublicCategory[]>('/api/navigation'))
     }
+    ;(globalThis as { __navigationPrefetch?: unknown }).__navigationPrefetch = undefined
+    ;(globalThis as { __navigationPrefetchToken?: unknown }).__navigationPrefetchToken = undefined
     return request<PublicCategory[]>('/api/navigation')
   },
   categories() {
@@ -356,9 +358,6 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ password }),
     })
-  },
-  quote() {
-    return request<Quote>('/api/quote/today')
   },
   changelog() {
     return request<ChangelogEntry[]>('/api/changelog')
@@ -596,12 +595,6 @@ export const api = {
   },
   reorderMyCategories(ids: number[]) {
     return request<{ ids: number[] }>('/api/me/reorder/categories', {
-      method: 'PUT',
-      body: JSON.stringify({ ids }),
-    })
-  },
-  reorderMyLinks(ids: number[]) {
-    return request<{ ids: number[] }>('/api/me/reorder/links', {
       method: 'PUT',
       body: JSON.stringify({ ids }),
     })

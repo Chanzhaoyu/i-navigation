@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 
-const localApi = 'http://127.0.0.1:8791'
+const localApi = 'http://127.0.0.1:3333'
 
 function siteTitle(defaultTitle: string, apiBase: string): Plugin {
   return {
@@ -35,10 +35,25 @@ function siteTitle(defaultTitle: string, apiBase: string): Plugin {
   }
 }
 
+function apiBaseScript(apiBase: string): Plugin {
+  return {
+    name: 'api-base',
+    transformIndexHtml(html) {
+      const value = apiBase.trim().replace(/\/+$/, '')
+      return html.replaceAll('__API_BASE_VALUE__', () => JSON.stringify(value))
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   return {
-    plugins: [react(), tailwindcss(), siteTitle(env.VITE_SITE_TITLE?.trim() || '拾贰', env.VITE_API_BASE || localApi)],
+    plugins: [
+      react(),
+      tailwindcss(),
+      siteTitle(env.VITE_SITE_TITLE?.trim() || '拾贰', env.VITE_API_BASE || localApi),
+      apiBaseScript(env.VITE_API_BASE ?? ''),
+    ],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),

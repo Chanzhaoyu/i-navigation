@@ -22,7 +22,11 @@ export function useToolPins() {
   function toggle(id: string) {
     setPins((current) => {
       const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
-      localStorage.setItem(KEY, JSON.stringify(next))
+      try {
+        localStorage.setItem(KEY, JSON.stringify(next))
+      } catch {
+        // 隐私模式或配额不足时，固定状态只保留在当前会话。
+      }
       return next
     })
   }

@@ -56,3 +56,46 @@ test('401 handling preserves newer sessions and incorrect-password retries', asy
   await api.recordVisit(1)
   assert.equal(mockedFetch.mock.calls.at(-1)?.arguments[1]?.keepalive, true, 'visits must survive same-tab navigation')
 })
+
+test('navigation prefetch is scoped to the token it was loaded with', async (t) => {
+  const storage = new Map<string, string>()
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+  } })
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    dispatchEvent: () => true,
+    location: { pathname: '/', assign: () => {} },
+  } })
+  t.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow)
+    else Reflect.deleteProperty(globalThis, 'window')
+    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage)
+    else Reflect.deleteProperty(globalThis, 'localStorage')
+    Reflect.deleteProperty(globalThis, '__navigationPrefetch')
+    Reflect.deleteProperty(globalThis, '__navigationPrefetchToken')
+  })
+
+  const paths: string[] = []
+  const mockedFetch = t.mock.method(globalThis, 'fetch', async (input: string) => {
+    paths.push(String(input))
+    return new Response(JSON.stringify({ code: 0, data: [{ id: 2 }] }))
+  })
+
+  setToken('signed-in')
+  Reflect.set(globalThis, '__navigationPrefetch', Promise.resolve([{ id: 1 }]))
+  Reflect.set(globalThis, '__navigationPrefetchToken', '')
+  assert.deepEqual(await api.navigation(), [{ id: 2 }])
+  assert.deepEqual(paths, ['/api/navigation'], 'guest prefetch must not leak into a signed-in session')
+
+  mockedFetch.mock.resetCalls()
+  Reflect.set(globalThis, '__navigationPrefetch', Promise.resolve([{ id: 3 }]))
+  Reflect.set(globalThis, '__navigationPrefetchToken', 'signed-in')
+  assert.deepEqual(await api.navigation(), [{ id: 3 }])
+  assert.equal(mockedFetch.mock.calls.length, 0, 'matching prefetch should avoid a duplicate request')
+  assert.equal(Reflect.get(globalThis, '__navigationPrefetch'), undefined)
+  assert.equal(Reflect.get(globalThis, '__navigationPrefetchToken'), undefined)
+})

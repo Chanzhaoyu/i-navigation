@@ -103,7 +103,6 @@ test('frontend DTO types match Go struct json tags', () => {
   const dtoGo = readRepoFile('internal/model/dto.go')
   const modelGo = readRepoFile('internal/model/model.go')
   const extraGo = readRepoFile('internal/model/extra.go')
-  const quoteGo = readRepoFile('internal/service/quote.go')
   const widgetGo = readRepoFile('internal/service/widget.go')
   const transferGo = readRepoFile('internal/service/transfer.go')
   const typesTs = readRepoFile('web/src/lib/types.ts')
@@ -118,7 +117,6 @@ test('frontend DTO types match Go struct json tags', () => {
     { goSrc: dtoGo, goName: 'NavLink', tsName: 'PublicLink', allowGoOnly: ['envs'] },
     { goSrc: dtoGo, goName: 'NavCategory', tsName: 'PublicCategory' },
     { goSrc: extraGo, goName: 'Tag', tsName: 'Tag', allowGoOnly: ['createdAt', 'updatedAt'] },
-    { goSrc: quoteGo, goName: 'Quote', tsName: 'Quote' },
     { goSrc: extraGo, goName: 'CalendarEvent', tsName: 'CalendarEvent', allowGoOnly: ['createdAt', 'updatedAt'] },
     { goSrc: extraGo, goName: 'FeedItem', tsName: 'FeedItem' },
     { goSrc: extraGo, goName: 'ChangelogEntry', tsName: 'ChangelogEntry' },
