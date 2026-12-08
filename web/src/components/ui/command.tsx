@@ -40,6 +40,8 @@ function CommandDialog({
   onOpenAutoFocus,
   onCloseAutoFocus,
   showCloseButton = false,
+  filter,
+  shouldFilter,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   title?: string
@@ -49,6 +51,8 @@ function CommandDialog({
   overlayClassName?: string
   onOpenAutoFocus?: React.ComponentProps<typeof DialogContent>["onOpenAutoFocus"]
   onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>["onCloseAutoFocus"]
+  filter?: React.ComponentProps<typeof CommandPrimitive>["filter"]
+  shouldFilter?: boolean
 }) {
   return (
     <Dialog {...props}>
@@ -66,10 +70,9 @@ function CommandDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        {/* cmdk 的 Input / List / Item 通过 context 拿 store。
-            不包 Command 时 store 是 undefined，useSyncExternalStore 读 .subscribe 会抛错，
-            路由的错误边界就把整页换成 “Something went wrong”。 */}
-        <Command>{children}</Command>
+        {/* cmdk 的 Input / List / Item 通过 context 拿 store；不包 Command 时 store 是 undefined，
+            useSyncExternalStore 读 .subscribe 会抛错，整页被错误边界换成 “Something went wrong”。 */}
+        <Command filter={filter} shouldFilter={shouldFilter}>{children}</Command>
       </DialogContent>
     </Dialog>
   )

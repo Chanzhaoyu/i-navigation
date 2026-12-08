@@ -18,12 +18,12 @@ export function fromLocalChangelogTime(value: string) {
 export function formatChangelogTime(value: string) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(date)
+  const options: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'long', day: 'numeric' }
+  // 00:00 只是“只有日期”的占位，不必展示成真实时间。
+  if (date.getHours() !== 0 || date.getMinutes() !== 0) {
+    options.hour = '2-digit'
+    options.minute = '2-digit'
+    options.hourCycle = 'h23'
+  }
+  return new Intl.DateTimeFormat('zh-CN', options).format(date)
 }

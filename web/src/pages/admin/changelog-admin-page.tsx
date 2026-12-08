@@ -205,6 +205,7 @@ function ChangelogDialog({
         </DialogHeader>
         <form
           className="grid gap-4"
+          noValidate
           onSubmit={(event) => {
             event.preventDefault()
             const validation = validateChangelog(form)

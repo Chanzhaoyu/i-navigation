@@ -543,6 +543,7 @@ function LinkDialog({
   const [categoryId, setCategoryId] = useState(String(link?.categoryId ?? categories[0]?.id ?? ''))
   const save = useMutation({
     mutationFn: () => {
+      if (!name.trim()) throw new Error('请填写名称')
       const error = linkAddressError(url)
       if (error) throw new Error(error)
       const id = Number(categoryId)
@@ -570,6 +571,7 @@ function LinkDialog({
         </DialogHeader>
         <form
           className="grid gap-3"
+          noValidate
           onSubmit={(event) => {
             event.preventDefault()
             save.mutate()
@@ -593,7 +595,7 @@ function LinkDialog({
             <Input id="my-link-name" required value={name} onChange={(event) => setName(event.target.value)} />
           </Field>
           <Field label="链接" htmlFor="my-link-url">
-            <Input id="my-link-url" required inputMode="url" autoCapitalize="none" spellCheck={false} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.com" />
+            <Input id="my-link-url" required inputMode="url" autoCapitalize="none" spellCheck={false} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" />
           </Field>
           <Field label="标识（选填）" htmlFor="my-link-label">
             <Input id="my-link-label" value={label} onChange={(event) => setLabel(event.target.value)} placeholder="如：测试版" />
@@ -873,6 +875,7 @@ function VisibilityGroup({ title, rows, hiddenIds, pending, onChange }: {
 
 function SessionsSection() {
   const sessions = useQuery({ queryKey: queryKeys.sessions, queryFn: api.sessions })
+  const [pendingRevoke, setPendingRevoke] = useState<{ kind: 'one'; id: number; device: string } | { kind: 'others' } | null>(null)
   const revoke = useMutation({
     mutationFn: api.revokeSession,
     onSuccess: async () => {
@@ -904,7 +907,7 @@ function SessionsSection() {
           variant="outline"
           size="sm"
           disabled={others.length === 0 || revokeOthers.isPending}
-          onClick={() => revokeOthers.mutate()}
+          onClick={() => setPendingRevoke({ kind: 'others' })}
         >
           退出其他设备
         </Button>
@@ -941,7 +944,7 @@ function SessionsSection() {
                 variant="ghost"
                 size="sm"
                 disabled={revoke.isPending}
-                onClick={() => revoke.mutate(session.id)}
+                onClick={() => setPendingRevoke({ kind: 'one', id: session.id, device: sessionDevice(session.userAgent) })}
               >
                 退出
               </Button>
@@ -949,6 +952,20 @@ function SessionsSection() {
           </li>
         ))}
       </ul>
+      <ConfirmDelete
+        open={pendingRevoke != null}
+        title={pendingRevoke?.kind === 'one' ? `退出「${pendingRevoke.device}」？` : '退出其他设备？'}
+        description={pendingRevoke?.kind === 'one' ? '这台设备会立即退出登录，需要重新登录。' : '除当前设备外的所有会话都会立即失效，需要重新登录。'}
+        confirmLabel="退出"
+        onOpenChange={(open) => !open && setPendingRevoke(null)}
+        onConfirm={() => {
+          const pending = pendingRevoke
+          setPendingRevoke(null)
+          if (!pending) return
+          if (pending.kind === 'others') revokeOthers.mutate()
+          else revoke.mutate(pending.id)
+        }}
+      />
     </div>
   )
 }

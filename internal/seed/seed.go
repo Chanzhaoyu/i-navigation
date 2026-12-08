@@ -61,7 +61,7 @@ func EnsureAdmin(db *gorm.DB, username, password string) error {
 	if err := db.Create(&user).Error; err != nil {
 		return fmt.Errorf("创建管理员: %w", err)
 	}
-	// 只打用户名。密码留在环境变量和 README 里，不要进日志。
+	// 只打用户名，密码不能进日志。
 	slog.Info("已创建初始管理员（仅首次启动）", "username", username)
 	return nil
 }

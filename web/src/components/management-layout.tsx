@@ -11,16 +11,19 @@ export function ManagementMobileSelect({ label, value, options, onChange }: {
   onChange: (value: string) => void
 }) {
   return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="workspace-select w-full" aria-label={label}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent position="popper" align="start" className="workspace-select-content">
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div className="flex items-center gap-3 py-2 text-sm">
+      <span className="shrink-0 font-medium" aria-hidden>{label}</span>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className="workspace-select min-w-0 flex-1" aria-label={label}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper" align="start" className="workspace-select-content">
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   )
 }
 

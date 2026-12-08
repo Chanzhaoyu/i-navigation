@@ -1,3 +1,4 @@
+import { Image as ImageIcon } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -71,7 +72,13 @@ export function IconPicker({ value, onChange, url = '', allowFavicon = false, id
           type="button"
           className="flex h-11 w-full items-center gap-3 rounded-lg border bg-card px-2 text-left hover:border-primary/40"
         >
-          <AppIcon name="图标" icon={value || (allowFavicon ? 'favicon' : '')} url={url} className="size-8 rounded-lg text-base" />
+          {value || allowFavicon ? (
+            <AppIcon name="图标" icon={value || 'favicon'} url={url} className="size-8 rounded-lg text-base" />
+          ) : (
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+              <ImageIcon className="size-4" aria-hidden />
+            </span>
+          )}
           <span className="min-w-0">
             <span className="block text-sm">选择图标</span>
             <span className="block truncate text-xs text-muted-foreground">{value || (allowFavicon ? 'favicon' : '未选择')}</span>

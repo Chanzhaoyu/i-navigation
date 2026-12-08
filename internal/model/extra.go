@@ -80,9 +80,9 @@ type CalendarEvent struct {
 	StartTime    string `gorm:"size:5" json:"startTime"`        // HH:MM，可空
 	EndTime      string `gorm:"size:5" json:"endTime"`
 	RepeatYearly bool   `gorm:"not null" json:"repeatYearly"`
-	// Countdown 把待办显示在首页。RemindBeforeMinutes 控制从截止前多久开始提醒。
+	// Countdown 把待办显示在首页。
 	Countdown bool `gorm:"not null;default:false" json:"countdown"`
-	// RemindBeforeMinutes 是旧版单档提醒，保留列用于兼容已有数据和新旧客户端。
+	// RemindBeforeMinutes 是旧版单档提醒，保留列兼容旧客户端；保存时同步为 ReminderMinutes 的第一档。
 	RemindBeforeMinutes int `gorm:"not null;default:0" json:"remindBeforeMinutes"`
 	// ReminderMinutes 按分钟保存多档提醒，从大到小排列。serializer:json 让 SQLite 里仍是一列 TEXT。
 	ReminderMinutes []int     `gorm:"serializer:json;type:text" json:"reminderMinutes"`

@@ -13,7 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Portal 把注册、标签、日程、一言和「我的」接口放在一起。
+// Portal 把注册、标签、日程和「我的」接口放在一起。
 // 公开写操作仍在 /api/admin；普通用户只能调 /api/me。
 type Portal struct {
 	auth       *service.AuthService

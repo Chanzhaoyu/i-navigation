@@ -16,6 +16,16 @@ export function linkAddressError(raw: string) {
   if (!/^https?:\/\/[^/\s?#]/i.test(expanded) || !isHttpUrl(expanded)) return '请填写完整的 http:// 或 https:// 地址'
 }
 
+export function addressOf(value: string) {
+  try {
+    const url = new URL(value)
+    const path = `${url.pathname === '/' ? '' : url.pathname}${url.search}${url.hash}`
+    return `${url.host}${path}`
+  } catch {
+    return value
+  }
+}
+
 export function hostnameOf(value: string) {
   try {
     return new URL(value).hostname.replace(/^www\./, '')

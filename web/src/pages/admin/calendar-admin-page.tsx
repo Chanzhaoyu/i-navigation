@@ -42,7 +42,9 @@ export function CalendarAdminPage() {
             <h2 className="text-sm font-semibold">公开日程</h2>
             <p className="mt-1 text-[13px] text-muted-foreground">所有人可见的日程，可设置每年重复与首页倒计时。</p>
           </div>
-          <Button size="sm" onClick={() => setEditor({ event: null })}><Plus data-icon="inline-start" />新建公开日程</Button>
+          {events.data?.length !== 0 && (
+            <Button size="sm" onClick={() => setEditor({ event: null })}><Plus data-icon="inline-start" />新建公开日程</Button>
+          )}
         </div>
         {events.isLoading && <Skeleton className="h-16" />}
         {events.isError && (

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { useBranding } from '@/components/branding-provider'
+import { ConfirmDelete } from '@/components/confirm-delete'
 import { IconPicker } from '@/components/icon-picker'
 import { AppIcon } from '@/components/site-icon'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,7 @@ export function SiteBrandingSection() {
 function SiteBrandingForm({ initial }: { initial: Branding }) {
   const [name, setName] = useState(initial.name)
   const [icon, setIcon] = useState(initial.icon)
+  const [confirmReset, setConfirmReset] = useState(false)
   const save = useMutation({
     mutationFn: () => api.saveBranding({ name: name.trim(), icon }),
     onSuccess: async (brand) => {
@@ -78,14 +80,25 @@ function SiteBrandingForm({ initial }: { initial: Branding }) {
           <p className="text-xs text-muted-foreground">可留空，只显示名称。支持图标、表情或上传图片。</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={save.isPending}>
+          <Button type="submit" disabled={save.isPending || (name.trim() === initial.name && icon === initial.icon)}>
             保存站点品牌
           </Button>
-          <Button type="button" variant="outline" disabled={reset.isPending} onClick={() => reset.mutate()}>
+          <Button type="button" variant="outline" disabled={reset.isPending} onClick={() => setConfirmReset(true)}>
             恢复默认品牌
           </Button>
         </div>
       </form>
+      <ConfirmDelete
+        open={confirmReset}
+        title="恢复默认品牌？"
+        description="站点名称会恢复为「拾贰」，图标会恢复默认。所有访客都会立即看到变化，不能撤销。"
+        confirmLabel="恢复默认"
+        onOpenChange={setConfirmReset}
+        onConfirm={() => {
+          setConfirmReset(false)
+          reset.mutate()
+        }}
+      />
     </section>
   )
 }
@@ -162,7 +175,7 @@ function ProfileBrandingForm({ initial, site }: { initial: User; site: Branding 
           <IconPicker value={icon} onChange={setIcon} />
         </div>
         <div className="flex items-center gap-2">
-          <Button type="submit" disabled={save.isPending}>
+          <Button type="submit" disabled={save.isPending || (displayName === initial.displayName && icon === initial.icon)}>
             保存个人品牌
           </Button>
           <Button

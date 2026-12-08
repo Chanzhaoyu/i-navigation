@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRightLeft,
   ArrowUpRight,
@@ -41,7 +41,7 @@ import { hostnameOf } from '@/lib/format'
 import { groupEnvironmentVariants, linkEnvironment, linkEnvironments } from '@/lib/link-environment'
 import { fillTemplate, mergedValues, missingRequired } from '@/lib/link-template'
 import { queryKeys } from '@/lib/query'
-import type { PublicCategory, PublicLink } from '@/lib/types'
+import type { PublicCategory, PublicLink, Tag } from '@/lib/types'
 import { recordVisit } from '@/lib/visits'
 
 type RouteTarget =
@@ -68,6 +68,7 @@ export function CommandPalette({
   onHome,
   categories,
   recentLinks,
+  tags = [],
   environmentLabel,
 }: {
   open: boolean
@@ -75,6 +76,7 @@ export function CommandPalette({
   onHome: () => void
   categories: PublicCategory[]
   recentLinks: PublicLink[]
+  tags?: Tag[]
   environmentLabel?: string
 }) {
   const navigate = useNavigate()
@@ -106,6 +108,15 @@ export function CommandPalette({
   }, [categories, favorites.data])
   const hasQuery = query.trim().length > 0
   const suggestedLinks = hasQuery ? [] : (recentLinks.length > 0 ? recentLinks : categories.flatMap(({ links }) => links)).slice(0, 6)
+
+  // 只做子串匹配：cmdk 默认的字符子序列会把很长的 URL 和拼音索引误判为命中。
+  const paletteFilter = useCallback((value: string, search: string, keywords?: string[]) => {
+    const needle = search.trim().toLowerCase()
+    if (!needle) return 1
+    const candidates = [value, ...(keywords ?? [])].map((item) => item.toLowerCase())
+    if (!candidates.some((item) => item.includes(needle))) return 0
+    return value.toLowerCase().includes(needle) ? 1 : 0.5
+  }, [])
 
   useEffect(() => {
     if (!open || pinyin) return
@@ -142,6 +153,11 @@ export function CommandPalette({
 
   function go(to: RouteTarget) {
     run(() => void navigate({ to }))
+  }
+
+  function openTag(tag: Tag) {
+    window.open(tag.url, '_blank', 'noopener,noreferrer')
+    changeOpen(false)
   }
 
   function openLink(link: PublicLink) {
@@ -198,6 +214,7 @@ export function CommandPalette({
         overlayClassName="bg-black/20 supports-backdrop-filter:backdrop-blur-[2px]"
         title="全局搜索"
         description="搜索链接、前往页面或执行快捷操作"
+        filter={paletteFilter}
       >
         <div className="workspace-palette-field">
           <CommandInput value={query} onValueChange={setQuery} aria-label="搜索链接、项目或命令" placeholder="搜索链接、项目或命令" autoComplete="off" />
@@ -210,6 +227,25 @@ export function CommandPalette({
           <CommandEmpty className="workspace-palette-empty">没有匹配的链接或命令</CommandEmpty>
           {suggestedLinks.length > 0 && (
             <CommandGroup heading={recentLinks.length > 0 ? '最近访问' : '链接目录'}>{suggestedLinks.map(renderResult)}</CommandGroup>
+          )}
+          {tags.length > 0 && (
+            <CommandGroup heading="常用入口">
+              {tags.map((tag) => (
+                <CommandItem
+                  key={`tag-${tag.id}`}
+                  className="workspace-palette-link"
+                  value={`${tag.name} ${tag.url} 标签 常用入口`}
+                  onSelect={() => openTag(tag)}
+                >
+                  <AppIcon name={tag.name} icon={tag.icon || 'favicon'} url={tag.url} linkFallback className="size-10 rounded-lg text-sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{tag.name}</span>
+                    <span className="mt-0.5 block truncate text-[.8125rem] text-muted-foreground">{hostnameOf(tag.url)}</span>
+                  </span>
+                  <CommandShortcut aria-hidden className="workspace-palette-link-arrow"><ArrowUpRight /></CommandShortcut>
+                </CommandItem>
+              ))}
+            </CommandGroup>
           )}
           {hasQuery && categories.filter(({ links }) => links.length > 0).map((category) => (
             <CommandGroup key={category.id} value={`category-${category.id}`} heading={category.name}>

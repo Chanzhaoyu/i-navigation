@@ -53,6 +53,7 @@ export function SettingsPage() {
       return api.createUser({ username, password, role: 'user' })
     },
     onSuccess: async () => {
+      toast.success('用户已创建')
       setUsername('')
       setPassword('')
       await queryClient.invalidateQueries({ queryKey: queryKeys.users })

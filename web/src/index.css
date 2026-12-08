@@ -570,7 +570,8 @@ html[data-card] .nav-card:focus-within { transform: none; }
   color: var(--primary);
   font-weight: 640;
 }
-.workspace-mobile-nav .workspace-select[data-slot="select-trigger"] { max-inline-size: 100%; }
+.workspace-mobile-nav .workspace-select[data-slot="select-trigger"],
+.management-mobile-nav .workspace-select[data-slot="select-trigger"] { max-inline-size: 100%; }
 .workspace-select-content[data-slot="select-content"] {
   max-inline-size: var(--radix-select-content-available-width);
   padding: .25rem;

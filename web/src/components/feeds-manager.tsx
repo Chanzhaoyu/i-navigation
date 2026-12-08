@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
+import { isHttpUrl } from '@/lib/format'
 import { queryClient, queryKeys } from '@/lib/query'
 import type { CalendarFeed } from '@/lib/types'
 
@@ -19,12 +20,14 @@ export function FeedsManager({ help = false }: { help?: boolean }) {
   const feeds = useQuery({ queryKey: queryKeys.feeds, queryFn: api.feeds })
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
+  const [error, setError] = useState('')
   const [pendingFeed, setPendingFeed] = useState<CalendarFeed | null>(null)
   const create = useMutation({
-    mutationFn: () => api.createFeed({ name, url, kind: 'ics' }),
+    mutationFn: () => api.createFeed({ name: name.trim(), url: url.trim(), kind: 'ics' }),
     onSuccess: async (feed) => {
       setName('')
       setUrl('')
+      setError('')
       if (feed.lastError) toast.warning(`订阅已添加，但首次同步失败：${feed.lastError}`)
       else toast.success('订阅已添加并完成同步')
       await queryClient.invalidateQueries({ queryKey: queryKeys.feeds })
@@ -51,28 +54,46 @@ export function FeedsManager({ help = false }: { help?: boolean }) {
       )}
       <form
         className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+        noValidate
         onSubmit={(event) => {
           event.preventDefault()
+          if (!name.trim()) {
+            setError('请填写订阅名称')
+            return
+          }
+          if (!isHttpUrl(url.trim())) {
+            setError('请填写完整的 http:// 或 https:// 地址')
+            return
+          }
+          setError('')
           create.mutate()
         }}
       >
         <Input
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            setName(event.target.value)
+            setError('')
+          }}
           placeholder="名称"
           aria-label="订阅名称"
-          required
+          aria-invalid={Boolean(error) && !name.trim()}
         />
         <Input
           value={url}
-          onChange={(event) => setUrl(event.target.value)}
+          onChange={(event) => {
+            setUrl(event.target.value)
+            setError('')
+          }}
           placeholder="https://"
           aria-label="订阅地址"
-          required
+          inputMode="url"
+          aria-invalid={Boolean(error) && !isHttpUrl(url.trim())}
         />
         <Button type="submit" disabled={create.isPending}>
           添加 ICS
         </Button>
+        {error && <p role="alert" className="text-sm text-destructive sm:col-span-3">{error}</p>}
       </form>
       <ul className="flex flex-col gap-2 text-sm">
         {(feeds.data ?? []).map((feed) => (

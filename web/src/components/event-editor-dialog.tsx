@@ -87,7 +87,7 @@ export function EventEditorDialog({
       return (isAdmin && (publicOnly || draft.isPublic)) ? api.createAdminEvent(input) : api.createMyEvent(input)
     },
     onSuccess: async () => {
-      toast.success('已保存')
+      toast.success(event ? '日程已保存' : '日程已创建')
       onOpenChange(false)
       await queryClient.invalidateQueries({ queryKey: queryKeys.calendarAll })
       await queryClient.invalidateQueries({ queryKey: queryKeys.meEvents })
@@ -250,6 +250,9 @@ export function EventEditorDialog({
             </label>
           )}
           <DialogFooter>
+            <Button type="button" variant="outline" disabled={save.isPending} onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
             <Button type="submit" disabled={save.isPending || !draft.title.trim()}>
               保存
             </Button>

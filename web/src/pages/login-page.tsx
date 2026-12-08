@@ -71,11 +71,12 @@ export function LoginPage() {
       <main className="workspace-frame mx-auto">
         <div className="login-layout interior-panel">
           <div className="login-image relative hidden lg:block" aria-hidden="true">
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
             <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 p-8 text-white">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.02em] text-white/72">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.02em] text-white/85">
                 <Sparkles className="size-3.5" /> 个人工作台
               </span>
-              <p className="max-w-[22rem] text-[15px] leading-snug text-white/90">
+              <p className="max-w-[22rem] text-[15px] leading-snug text-white">
                 链接、日程、应用与更新日志，都在同一个入口。
               </p>
             </div>

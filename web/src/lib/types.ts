@@ -1,6 +1,6 @@
 // 这些类型对应 Go 的 DTO（internal/model/dto.go）。
 // JSON 用 camelCase，和后端的 json 标签一致。
-// 没有用 orval 生成客户端：接口很少，手写更适合对照着读。说明见 README。
+// 接口很少，手写客户端比生成更便于对照 Go 的 DTO。
 
 export type User = {
   id: number

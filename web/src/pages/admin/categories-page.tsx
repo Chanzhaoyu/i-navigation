@@ -338,7 +338,7 @@ function CategoryDialog({
       >
         <DialogHeader>
           <DialogTitle>{editing ? '编辑分类' : '新建分类'}</DialogTitle>
-          <DialogDescription>从图标、表情或图片里挑一个。存下来的是 lucide:、emoji: 或 url:。</DialogDescription>
+          <DialogDescription>从图标、表情或图片里挑一个，也可以上传自己的图片。</DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={form.handleSubmit(onSubmit)}>
           <Field label="名称" htmlFor="category-name" error={form.formState.errors.name?.message}>
@@ -352,11 +352,11 @@ function CategoryDialog({
             />
           </Field>
           <div className="flex items-center justify-between rounded-lg border px-3 py-2">
-            <span className="text-sm">在首页显示</span>
+            <span className="text-sm">启用</span>
             <Switch
               checked={enabled}
               onCheckedChange={(checked) => form.setValue('enabled', checked)}
-              aria-label="在首页显示"
+              aria-label="启用分类"
             />
           </div>
           <DialogFooter>

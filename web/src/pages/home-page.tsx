@@ -435,6 +435,7 @@ export function HomePage() {
         onHome={() => selectView('all')}
         categories={filtered}
         recentLinks={recentLinks}
+        tags={shortcuts}
         environmentLabel={environment === 'all' ? undefined : selectedEnvironment.label}
       />
       <ToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} />
@@ -466,6 +467,7 @@ function OwnedLinkDialog({
   const [description, setDescription] = useState(link.description)
   const save = useMutation({
     mutationFn: () => {
+      if (!name.trim()) throw new Error('请填写名称')
       const error = linkAddressError(url)
       if (error) throw new Error(error)
       return api.updateMyLink(link.id, {
@@ -479,7 +481,7 @@ function OwnedLinkDialog({
       })
     },
     onSuccess: async () => {
-      toast.success('已保存')
+      toast.success('链接已保存')
       onOpenChange(false)
       await invalidateNavigation()
     },
@@ -493,6 +495,7 @@ function OwnedLinkDialog({
         </DialogHeader>
         <form
           className="grid gap-3"
+          noValidate
           onSubmit={(event) => {
             event.preventDefault()
             save.mutate()

@@ -62,7 +62,7 @@ import {
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
-import { hostnameOf, linkAddressError } from '@/lib/format'
+import { addressOf, linkAddressError } from '@/lib/format'
 import { invalidateNavigation, queryClient, queryKeys } from '@/lib/query'
 import type { Category, LinkRecord } from '@/lib/types'
 
@@ -500,12 +500,12 @@ function LinkRow({
               <LinkLabel label={link.label} color={link.labelColor} />
             </span>
             {link.description && <span className="block truncate text-xs text-muted-foreground">{link.description}</span>}
-            <span className="management-table-address-inline truncate text-xs text-muted-foreground">{hostnameOf(link.url)}</span>
+            <span className="management-table-address-inline truncate text-xs text-muted-foreground">{addressOf(link.url)}</span>
           </span>
         </span>
       </TableCell>
-      <TableCell className="management-table-address truncate text-muted-foreground">
-        {hostnameOf(link.url)}
+      <TableCell className="management-table-address truncate text-muted-foreground" title={link.url}>
+        {addressOf(link.url)}
       </TableCell>
       <TableCell>
         <Switch
@@ -622,7 +622,7 @@ function LinkDialog({
               <Input id="link-name" required aria-invalid={!!form.formState.errors.name} aria-describedby={form.formState.errors.name ? 'link-name-message' : undefined} {...form.register('name')} />
             </Field>
             <Field label="链接" htmlFor="link-url" error={form.formState.errors.url?.message}>
-              <Input id="link-url" required inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="https://example.com" aria-invalid={!!form.formState.errors.url} aria-describedby={form.formState.errors.url ? 'link-url-message' : undefined} {...form.register('url')} />
+              <Input id="link-url" required inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="https://" aria-invalid={!!form.formState.errors.url} aria-describedby={form.formState.errors.url ? 'link-url-message' : undefined} {...form.register('url')} />
             </Field>
             <Field label="标识（选填）" htmlFor="link-label" error={form.formState.errors.label?.message}>
               <Input id="link-label" placeholder="如：测试版" aria-invalid={!!form.formState.errors.label} aria-describedby={form.formState.errors.label ? 'link-label-message' : undefined} {...form.register('label')} />

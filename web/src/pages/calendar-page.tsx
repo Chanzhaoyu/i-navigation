@@ -154,10 +154,8 @@ export function CalendarPage() {
               <JumpPicker
                 year={cursor.year}
                 month={cursor.month}
-                onJump={(year, month) => {
-                  setCursor({ year, month })
-                  setView('month')
-                }}
+                monthVisible={view === 'month'}
+                onJump={(year, month) => setCursor({ year, month })}
               />
               <div className="ms-auto flex rounded-full bg-muted p-0.5" role="group" aria-label="日历视图">
                 <Button variant={view === 'month' ? 'secondary' : 'ghost'} size="sm" className="rounded-full aria-pressed:bg-card aria-pressed:shadow-sm" aria-pressed={view === 'month'} onClick={() => setView('month')}>月</Button>
@@ -454,7 +452,12 @@ function occursAny(events: CalendarEvent[], items: FeedItem[], year: number, mon
   return events.some((event) => occurs(event, year, month, day)) || items.some((item) => item.date === date)
 }
 
-function JumpPicker({ year, month, onJump }: { year: number; month: number; onJump: (year: number, month: number) => void }) {
+function JumpPicker({ year, month, onJump, monthVisible = true }: {
+  year: number
+  month: number
+  onJump: (year: number, month: number) => void
+  monthVisible?: boolean
+}) {
   const years = Array.from({ length: 7 }, (_, index) => year - 3 + index)
   return (
     <div className="flex gap-1">
@@ -470,18 +473,20 @@ function JumpPicker({ year, month, onJump }: { year: number; month: number; onJu
           ))}
         </SelectContent>
       </Select>
-      <Select value={String(month)} onValueChange={(value) => onJump(year, Number(value))}>
-        <SelectTrigger className="h-8 w-20" aria-label="月份">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {Array.from({ length: 12 }, (_, index) => (
-            <SelectItem key={index + 1} value={String(index + 1)}>
-              {index + 1} 月
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      {monthVisible && (
+        <Select value={String(month)} onValueChange={(value) => onJump(year, Number(value))}>
+          <SelectTrigger className="h-8 w-20" aria-label="月份">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Array.from({ length: 12 }, (_, index) => (
+              <SelectItem key={index + 1} value={String(index + 1)}>
+                {index + 1} 月
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
     </div>
   )
 }

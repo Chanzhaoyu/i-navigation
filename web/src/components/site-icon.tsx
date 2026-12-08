@@ -7,6 +7,8 @@ import { cn } from '@/lib/utils'
 
 let remoteIconsAllowed = typeof window === 'undefined'
 const listeners = new Set<() => void>()
+// 同一个站点图标 404 一次后就不再为每条链接重复请求。
+const failedOrigins = new Set<string>()
 
 function allowRemoteIcons() {
   if (remoteIconsAllowed) return
@@ -107,7 +109,10 @@ export function AppIcon({ name = '', icon = '', url, className, linkFallback }: 
     parsed.kind === 'image' ? parsed.src : parsed.kind === 'favicon' || (parsed.kind === 'empty' && url) ? (url ? faviconSrc(url) : '') : ''
 
   const isRemote = /^https?:\/\//i.test(src)
-  if (!src || failedSrc === src || (isRemote && !remoteReady)) {
+  const origin = isRemote ? (() => {
+    try { return new URL(src).origin } catch { return '' }
+  })() : ''
+  if (!src || failedSrc === src || (isRemote && (!remoteReady || (origin !== '' && failedOrigins.has(origin))))) {
     const symbol = linkFallback && linkSymbols.find(({ match }) => match.test(name))
     if (linkFallback) {
       const Icon = symbol ? symbol.icon : Link2
@@ -129,7 +134,10 @@ export function AppIcon({ name = '', icon = '', url, className, linkFallback }: 
       fetchPriority="low"
       referrerPolicy="no-referrer"
       className={cn(box, 'object-contain p-1.5')}
-      onError={() => setFailedSrc(src)}
+      onError={() => {
+        setFailedSrc(src)
+        if (origin) failedOrigins.add(origin)
+      }}
     />
   )
 }

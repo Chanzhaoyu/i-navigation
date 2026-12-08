@@ -35,7 +35,7 @@ func (s *HideService) Unhide(userID uint, kind string, itemID uint) error {
 		Delete(&model.HiddenItem{}).Error
 }
 
-// SetAll updates one visibility group for the requesting user.
+// SetAll 整组设置某类公开项的显隐。
 func (s *HideService) SetAll(userID uint, kind string, hide bool) error {
 	var catalog any
 	switch kind {
