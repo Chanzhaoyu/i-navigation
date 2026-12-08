@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Chanzhaoyu/i-navigation/internal/config"
 )
 
 const MaxVideoUploadBytes int64 = 500 << 20
@@ -47,21 +49,32 @@ func (result *CompressedVideo) Cleanup() {
 
 type CompressService struct {
 	ffmpegPath string
+	tempDir    string
 	slots      chan struct{}
 	probeMu    sync.Mutex
 	probe      CompressStatus
 	probeAt    time.Time
 }
 
-func NewCompressService() *CompressService {
-	path := strings.TrimSpace(os.Getenv("FFMPEG_PATH"))
-	if path == "" {
-		path = bundledFFmpegPath()
+func NewCompressService(cfg *config.Config) *CompressService {
+	var ffmpegPath, configuredTempDir string
+	concurrency := 1
+	if cfg != nil {
+		ffmpegPath = strings.TrimSpace(cfg.FFmpegPath)
+		configuredTempDir = strings.TrimSpace(cfg.CompressTmpDir)
+		if cfg.CompressMaxConcurrency >= 1 && cfg.CompressMaxConcurrency <= 8 {
+			concurrency = cfg.CompressMaxConcurrency
+		}
 	}
-	cleanupStaleCompressTempDirs(compressTempDir(), 24*time.Hour)
+	if ffmpegPath == "" {
+		ffmpegPath = bundledFFmpegPath()
+	}
+	tempDir := resolveCompressTempDir(configuredTempDir)
+	cleanupStaleCompressTempDirs(tempDir, 24*time.Hour)
 	return &CompressService{
-		ffmpegPath: path,
-		slots:      make(chan struct{}, compressConcurrency()),
+		ffmpegPath: ffmpegPath,
+		tempDir:    tempDir,
+		slots:      make(chan struct{}, concurrency),
 	}
 }
 
@@ -204,7 +217,7 @@ func (s *CompressService) compressVideo(
 		return nil, fmt.Errorf("%w: 当前 FFmpeg 未启用 libvpx-vp9，无法输出 WebM", ErrCompressUnavailable)
 	}
 
-	tempDir, err := os.MkdirTemp(compressTempDir(), "isee-compress-*")
+	tempDir, err := os.MkdirTemp(s.tempDir, "isee-compress-*")
 	if err != nil {
 		return nil, fmt.Errorf("创建压缩临时目录: %w", err)
 	}
@@ -325,19 +338,7 @@ func firstLine(value string) string {
 	return value
 }
 
-func compressConcurrency() int {
-	value, err := strconv.Atoi(strings.TrimSpace(os.Getenv("COMPRESS_MAX_CONCURRENCY")))
-	if err != nil || value < 1 {
-		return 1
-	}
-	if value > 8 {
-		return 8
-	}
-	return value
-}
-
-func compressTempDir() string {
-	dir := strings.TrimSpace(os.Getenv("COMPRESS_TMP_DIR"))
+func resolveCompressTempDir(dir string) string {
 	if dir == "" {
 		return ""
 	}

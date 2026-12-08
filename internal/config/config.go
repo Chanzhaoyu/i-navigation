@@ -21,9 +21,12 @@ type Config struct {
 	DatabasePath   string
 	JWTSecret      string
 	JWTExpireHours int
-	AdminUsername  string
-	AdminPassword  string
-	CORSOrigins    []string
+	AdminUsername          string
+	AdminPassword          string
+	CORSOrigins            []string
+	FFmpegPath             string
+	CompressTmpDir         string
+	CompressMaxConcurrency int
 }
 
 // Load 读取配置。没有 .env 文件不是错误：生产环境通常直接注入环境变量。
@@ -43,6 +46,9 @@ func Load() *Config {
 			"CORS_ORIGINS",
 			"http://localhost:4317,http://127.0.0.1:4317",
 		)),
+		FFmpegPath:             getenv("FFMPEG_PATH", ""),
+		CompressTmpDir:         getenv("COMPRESS_TMP_DIR", ""),
+		CompressMaxConcurrency: clampInt(getenvInt("COMPRESS_MAX_CONCURRENCY", 1), 1, 8),
 	}
 
 	if cfg.JWTSecret == "dev-only-change-me" {
@@ -52,6 +58,16 @@ func Load() *Config {
 		cfg.JWTExpireHours = 72
 	}
 	return cfg
+}
+
+func clampInt(value, min, max int) int {
+	if value < min {
+		return min
+	}
+	if value > max {
+		return max
+	}
+	return value
 }
 
 // getenv 读取环境变量，未设置或只有空白时用默认值。

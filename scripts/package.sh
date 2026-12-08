@@ -147,7 +147,9 @@ chmod 0755 "$STAGE/$APP_NAME" "$STAGE/$FFMPEG_FILE"
 cp "$ROOT/.env.example" "$STAGE/.env.example"
 cp "$ROOT/README.md" "$STAGE/README.md"
 if [[ "$TARGET_OS" == "windows" ]]; then
-  cp "$ROOT/delopy.md" "$STAGE/DEPLOYMENT-WINDOWS.md"
+  if [[ -f "$ROOT/delopy.md" ]]; then
+    cp "$ROOT/delopy.md" "$STAGE/DEPLOYMENT-WINDOWS.md"
+  fi
   cp "$ROOT/ecosystem.windows.config.cjs" "$STAGE/ecosystem.windows.config.cjs"
 else
   cp "$ROOT/ecosystem.config.cjs" "$STAGE/ecosystem.config.cjs"

@@ -22,7 +22,7 @@ PACKAGE_VERSION ?=
 # go:embed 的目录。整个在 .gitignore 里，只由 make build 写入。
 DIST := internal/static/dist
 
-.PHONY: dev dev-api dev-web build build-web build-windows embed-web package package-linux package-windows run test test-web vet lint tidy swagger docker
+.PHONY: dev dev-api dev-web build build-web build-windows embed-web package package-linux package-windows run test test-web vet lint check tidy swagger docker
 
 dev:
 	@echo "API  http://127.0.0.1:8791  （air：改 .go 会自动重启，改 web/ 不会）"
@@ -75,6 +75,10 @@ vet:
 
 lint:
 	$(PNPM) --dir web lint
+
+check: vet test lint test-web
+	$(PNPM) --dir web build
+	CGO_ENABLED=0 $(GO) build -o tmp/server ./cmd/server
 
 # 前端只写 web/dist（git 忽略），不会覆盖仓库里跟踪的任何文件。
 build-web:

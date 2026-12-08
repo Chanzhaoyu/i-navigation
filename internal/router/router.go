@@ -50,7 +50,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	transfer := service.NewTransferService(db)
 	widgets := service.NewWidgetService(db)
 	changelogSvc := service.NewChangelogService(db)
-	compressSvc := service.NewCompressService()
+	compressSvc := service.NewCompressService(cfg)
 
 	authH := handler.NewAuthHandler(authSvc)
 	sessionH := handler.NewSessionHandler(authSvc)
