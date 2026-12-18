@@ -1555,29 +1555,32 @@ export function MediaCompressTool() {
 
           {images.length > 0 && (
             <Card className="mt-4 gap-0 overflow-hidden py-0" aria-live="polite">
-              <CardHeader className="border-b p-4 pb-3">
-                <CardTitle className="flex items-center gap-2 text-sm"><Images />{images.length} 张图片</CardTitle>
-                <CardDescription>
-                  {imageBusy
-                    ? `正在处理 ${settledImages}/${images.length}`
-                    : completedImages.length
-                      ? `${formatBytes(totalOriginal)} → ${formatBytes(totalCompressed)} · ${sizeChangeLabel(totalOriginal, totalCompressed)}`
-                      : '等待处理'}
-                </CardDescription>
-                <CardAction className="flex flex-wrap items-center justify-end gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={!completedImages.length || imageZipBusy || imageBusy}
-                    onClick={() => void downloadAllImages()}
-                  >
-                    {imageZipBusy ? <LoaderCircle className="animate-spin" /> : <FileArchive />}
-                    打包下载
-                  </Button>
-                  <Badge variant="outline">{settledImages}/{images.length}</Badge>
-                </CardAction>
-              </CardHeader>
-              <Progress value={imageProgress} className="h-0.5 rounded-none" />
+              {images.length >= 2 && (
+                <>
+                  <CardHeader className="border-b p-4 pb-3">
+                    <CardTitle className="flex items-center gap-2 text-sm"><Images />{images.length} 张图片</CardTitle>
+                    <CardDescription>
+                      {imageBusy || settledImages < images.length
+                        ? `已完成 ${settledImages} / ${images.length}`
+                        : completedImages.length
+                          ? `全部完成 · ${formatBytes(totalOriginal)} → ${formatBytes(totalCompressed)} · ${sizeChangeLabel(totalOriginal, totalCompressed)}`
+                          : '等待处理'}
+                    </CardDescription>
+                    <CardAction className="flex flex-wrap items-center justify-end gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!completedImages.length || imageZipBusy || imageBusy}
+                        onClick={() => void downloadAllImages()}
+                      >
+                        {imageZipBusy ? <LoaderCircle className="animate-spin" /> : <FileArchive />}
+                        打包下载
+                      </Button>
+                    </CardAction>
+                  </CardHeader>
+                  <Progress value={imageProgress} className="h-0.5 rounded-none" />
+                </>
+              )}
               <CardContent className="divide-y p-0">
                 {images.map((entry) => (
                   <div
@@ -1601,6 +1604,9 @@ export function MediaCompressTool() {
                     <div className="grid min-w-0 gap-1">
                       <span className="truncate text-sm font-medium">{entry.file.name}</span>
                       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <Badge variant="outline" className="font-normal text-muted-foreground">
+                          {isGifFile(entry.file) ? '服务器处理' : '本地处理'}
+                        </Badge>
                         {entry.status === 'compressing' && (
                           <><LoaderCircle className="size-3.5 animate-spin" />正在压缩</>
                         )}
@@ -1616,11 +1622,6 @@ export function MediaCompressTool() {
                               <Badge variant="outline">未压缩有效</Badge>
                             ) : (
                               <Badge variant="secondary">{sizeChangeLabel(entry.file.size, entry.result.size)}</Badge>
-                            )}
-                            {entry.result.kind === 'gif' && (
-                              <span className="tabular-nums">
-                                {formatBytes(entry.file.size)} → {formatBytes(entry.result.size)}
-                              </span>
                             )}
                             {entry.crop && <Badge variant="outline">已裁剪</Badge>}
                           </>
