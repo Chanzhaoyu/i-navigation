@@ -90,6 +90,8 @@ type CompressedImage = {
   sourceHeight: number
   size: number
   filename: string
+  kind: 'image' | 'gif'
+  skipped?: boolean
 }
 
 type ImageEntry = {
@@ -130,6 +132,17 @@ type VideoResult = {
 const maxImages = 20
 const maxImageSize = 30 << 20
 const maxVideoSize = 500 << 20
+const defaultGifColors = 128
+const defaultGifLossy = 80
+const defaultGifWidth = 0
+
+const gifWidthOptions = [
+  { value: 0, label: '不缩放' },
+  { value: 1920, label: '1920 px' },
+  { value: 1280, label: '1280 px' },
+  { value: 800, label: '800 px' },
+  { value: 480, label: '480 px' },
+] as const
 
 const imagePresets = [
   { id: 'wechat', label: '微信图', quality: 75, maxWidth: 1280, maxHeight: 1280, format: 'webp' as const },
@@ -242,8 +255,13 @@ function fileKey(file: File) {
   return `${file.name}:${file.size}:${file.lastModified}`
 }
 
+function isGifFile(file: File) {
+  if (file.type) return file.type.toLowerCase() === 'image/gif'
+  return /\.gif$/i.test(file.name)
+}
+
 function isImageFile(file: File) {
-  return file.type.startsWith('image/') || /\.(jpe?g|png|webp|avif)$/i.test(file.name)
+  return file.type.startsWith('image/') || isGifFile(file) || /\.(jpe?g|png|webp|avif)$/i.test(file.name)
 }
 
 function isVideoFile(file: File) {
@@ -302,6 +320,7 @@ async function compressImage(file: File, options: ImageOptions, crop?: CropArea)
     sourceHeight,
     size: blob.size,
     filename: `${outputBase(file.name)}.${format.extension}`,
+    kind: 'image',
   }
 }
 
@@ -368,6 +387,9 @@ export function MediaCompressTool() {
   const [imageMaxWidth, setImageMaxWidth] = useState(0)
   const [imageMaxHeight, setImageMaxHeight] = useState(0)
   const [imageFormat, setImageFormat] = useState<ImageFormat>('webp')
+  const [gifColors, setGifColors] = useState(defaultGifColors)
+  const [gifLossy, setGifLossy] = useState(defaultGifLossy)
+  const [gifWidth, setGifWidth] = useState(defaultGifWidth)
   const [images, setImages] = useState<ImageEntry[]>([])
   const [imageBusy, setImageBusy] = useState(false)
   const [imageZipBusy, setImageZipBusy] = useState(false)
@@ -416,6 +438,8 @@ export function MediaCompressTool() {
     : status.data?.encoders?.vp9 !== false
   const videoUnavailable = !loggedIn || status.data?.video !== true || !videoFormatAvailable
   const maxVideoBytes = status.data?.maxUploadBytes || maxVideoSize
+  const maxGifBytes = status.data?.maxGifUploadBytes || maxImageSize
+  const hasGif = images.some((entry) => isGifFile(entry.file))
 
   useEffect(() => {
     imagesRef.current = images
@@ -474,7 +498,35 @@ export function MediaCompressTool() {
     try {
       for (const entry of entries) {
         try {
-          const result = await compressImage(entry.file, options, entry.crop)
+          let result: CompressedImage
+          if (isGifFile(entry.file)) {
+            if (!loggedIn) throw new Error('GIF 压缩需要登录后使用')
+            if (status.data?.gif === false) {
+              throw new Error(status.data.gifMessage || '服务器未安装 gifsicle，无法压缩 GIF')
+            }
+            const response = await api.compressGif({
+              file: entry.file,
+              colors: gifColors,
+              lossy: gifLossy,
+              width: gifWidth,
+            })
+            const size = response.compressedSize || response.blob.size
+            const filename = response.filename || `${outputBase(entry.file.name)}.gif`
+            result = {
+              blob: response.blob,
+              url: URL.createObjectURL(response.blob),
+              width: 0,
+              height: 0,
+              sourceWidth: 0,
+              sourceHeight: 0,
+              size,
+              filename: filename.toLowerCase().endsWith('.gif') ? filename : `${filename}.gif`,
+              kind: 'gif',
+              skipped: response.skipped,
+            }
+          } else {
+            result = await compressImage(entry.file, options, entry.crop)
+          }
           setImages((current) => current.map((item) => {
             if (item.id !== entry.id) return item
             if (item.result) URL.revokeObjectURL(item.result.url)
@@ -502,8 +554,9 @@ export function MediaCompressTool() {
     if (supported.length < files.length) toast.warning('已忽略不是图片的文件')
 
     const validSize = supported.filter((file) => {
-      if (file.size <= maxImageSize) return true
-      toast.error(`${file.name} 超过 30MB`)
+      const limit = isGifFile(file) ? maxGifBytes : maxImageSize
+      if (file.size <= limit) return true
+      toast.error(`${file.name} 超过 ${formatBytes(limit)}`)
       return false
     })
     const existing = new Set(images.map((entry) => fileKey(entry.file)))
@@ -575,6 +628,8 @@ export function MediaCompressTool() {
   }
 
   function openImageCrop(id: string) {
+    const entry = images.find((item) => item.id === id)
+    if (entry && isGifFile(entry.file)) return
     setPreviewImageId(null)
     setCropPosition({ x: 0, y: 0 })
     setCropZoom(1)
@@ -785,7 +840,11 @@ export function MediaCompressTool() {
               压缩参数
             </CardTitle>
             <CardDescription>
-              {mode === 'image' ? '批量压缩，调整参数后重新处理。' : '本机 FFmpeg 转码，临时文件自动清理。'}
+              {mode === 'image'
+                ? hasGif
+                  ? '普通图片在浏览器本地压缩；GIF 上传到服务器压缩，调整参数后重新处理。'
+                  : '批量压缩，调整参数后重新处理。'
+                : '本机 FFmpeg 转码，临时文件自动清理。'}
             </CardDescription>
             <CardAction>
               <Button
@@ -799,6 +858,9 @@ export function MediaCompressTool() {
                     setImageMaxWidth(0)
                     setImageMaxHeight(0)
                     setImageFormat('webp')
+                    setGifColors(defaultGifColors)
+                    setGifLossy(defaultGifLossy)
+                    setGifWidth(defaultGifWidth)
                   } else {
                     setVideoQuality(70)
                     setVideoWidth(0)
@@ -936,6 +998,75 @@ export function MediaCompressTool() {
                       </div>
                       <FieldDescription>保持比例，不放大原图；留空表示不限制。</FieldDescription>
                     </Field>
+
+                    {hasGif && (
+                      <>
+                        <Field>
+                          <div className="flex items-center justify-between">
+                            <FieldLabel>GIF 颜色数</FieldLabel>
+                            <Badge variant="secondary">{gifColors}</Badge>
+                          </div>
+                          <Slider
+                            aria-label="GIF 颜色数"
+                            min={2}
+                            max={256}
+                            step={1}
+                            value={[gifColors]}
+                            disabled={settingsDisabled}
+                            onValueChange={(values) => {
+                              const value = values[0]
+                              if (value != null) setGifColors(value)
+                            }}
+                          />
+                          <div className="flex justify-between text-xs text-muted-foreground">
+                            <span>更小体积</span>
+                            <span>更多色彩</span>
+                          </div>
+                        </Field>
+
+                        <Field>
+                          <div className="flex items-center justify-between">
+                            <FieldLabel>GIF 有损强度</FieldLabel>
+                            <Badge variant="secondary">{gifLossy === 0 ? '关闭' : gifLossy}</Badge>
+                          </div>
+                          <Slider
+                            aria-label="GIF 有损强度"
+                            min={0}
+                            max={200}
+                            step={1}
+                            value={[gifLossy]}
+                            disabled={settingsDisabled || status.data?.gifLossy === false}
+                            onValueChange={(values) => {
+                              const value = values[0]
+                              if (value != null) setGifLossy(value)
+                            }}
+                          />
+                          <FieldDescription>
+                            0 表示关闭有损压缩；数值越高体积越小，画质损失越明显。
+                            {status.data?.gifLossy === false && ' 当前服务器 gifsicle 不支持该参数，将自动忽略。'}
+                          </FieldDescription>
+                        </Field>
+
+                        <Field>
+                          <FieldLabel>GIF 最大宽度</FieldLabel>
+                          <Select
+                            value={String(gifWidth)}
+                            onValueChange={(value) => {
+                              const width = Number(value)
+                              if (Number.isFinite(width)) setGifWidth(width)
+                            }}
+                          >
+                            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              {gifWidthOptions.map((option) => (
+                                <SelectItem key={option.value} value={String(option.value)}>{option.label}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FieldDescription>只缩小不放大；选择“不缩放”保持原尺寸。</FieldDescription>
+                        </Field>
+                      </>
+                    )}
                   </>
                 ) : (
                   <>
@@ -1215,7 +1346,7 @@ export function MediaCompressTool() {
           <input
             ref={imageInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/avif"
+            accept="image/jpeg,image/png,image/webp,image/avif,image/gif,.gif"
             multiple
             className="hidden"
             onChange={(event) => {
@@ -1253,19 +1384,43 @@ export function MediaCompressTool() {
                   {imageBusy ? '正在压缩图片…' : images.length ? '继续添加图片' : '拖拽、点击或粘贴图片'}
                 </EmptyTitle>
                 <EmptyDescription className="text-xs">
-                  最多 20 张 · 单张 30MB
-                  {!images.length && <span className="mt-1 block">压缩在浏览器本地完成，文件不会上传</span>}
+                  最多 20 张 · 单张 {formatBytes(maxImageSize)} · GIF 最大 {formatBytes(maxGifBytes)}
+                  {!images.length && (
+                    <span className="mt-1 block">普通图片在浏览器本地压缩；GIF 上传到服务器处理</span>
+                  )}
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent className="mt-1">
                 <div className="flex flex-wrap justify-center gap-1">
-                  {['JPEG', 'PNG', 'WebP', 'AVIF'].map((format) => (
+                  {['JPEG', 'PNG', 'WebP', 'AVIF', 'GIF'].map((format) => (
                     <Badge key={format} variant="outline">{format}</Badge>
                   ))}
                 </div>
               </EmptyContent>
             </Empty>
           </Button>
+
+          {hasGif && !loggedIn && (
+            <Alert className="mt-3">
+              <ShieldCheck />
+              <AlertTitle>登录后压缩 GIF</AlertTitle>
+              <AlertDescription>GIF 动图需要服务器压缩，请登录后重新压缩。</AlertDescription>
+              <AlertAction>
+                <Button asChild size="sm" variant="outline">
+                  <a href="/admin/login?redirect=/apps/compress">去登录</a>
+                </Button>
+              </AlertAction>
+            </Alert>
+          )}
+          {hasGif && loggedIn && status.data?.gif === false && (
+            <Alert className="mt-3">
+              <CircleAlert />
+              <AlertTitle>GIF 压缩不可用</AlertTitle>
+              <AlertDescription>
+                {status.data.gifMessage || '服务器未安装 gifsicle，无法压缩 GIF。'}
+              </AlertDescription>
+            </Alert>
+          )}
 
           {images.length > 0 && (
             <Card className="mt-4 gap-0 overflow-hidden py-0" aria-live="polite">
@@ -1321,8 +1476,21 @@ export function MediaCompressTool() {
                         {entry.status === 'error' && <span className="text-destructive">{entry.error}</span>}
                         {entry.status === 'done' && entry.result && (
                           <>
-                            <Badge variant="outline">{entry.result.width} × {entry.result.height}</Badge>
-                            <Badge variant="secondary">{sizeChangeLabel(entry.file.size, entry.result.size)}</Badge>
+                            {entry.result.kind === 'gif' ? (
+                              <Badge variant="outline">GIF</Badge>
+                            ) : (
+                              <Badge variant="outline">{entry.result.width} × {entry.result.height}</Badge>
+                            )}
+                            {entry.result.skipped ? (
+                              <Badge variant="outline">未压缩有效</Badge>
+                            ) : (
+                              <Badge variant="secondary">{sizeChangeLabel(entry.file.size, entry.result.size)}</Badge>
+                            )}
+                            {entry.result.kind === 'gif' && (
+                              <span className="tabular-nums">
+                                {formatBytes(entry.file.size)} → {formatBytes(entry.result.size)}
+                              </span>
+                            )}
                             {entry.crop && <Badge variant="outline">已裁剪</Badge>}
                           </>
                         )}
@@ -1599,7 +1767,9 @@ export function MediaCompressTool() {
               <DialogHeader>
                 <DialogTitle className="pr-8">{previewImage.file.name}</DialogTitle>
                 <DialogDescription>
-                  对比原始文件与压缩结果；图片只在当前浏览器中处理。
+                  {isGifFile(previewImage.file)
+                    ? '对比原始文件与压缩结果；GIF 动图由服务器压缩。'
+                    : '对比原始文件与压缩结果；图片只在当前浏览器中处理。'}
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -1643,19 +1813,33 @@ export function MediaCompressTool() {
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                     <div className="flex flex-wrap items-center gap-2">
-                      {previewImage.result && <span>{previewImage.result.width} × {previewImage.result.height}</span>}
+                      {previewImage.result && previewImage.result.kind === 'gif' && (
+                        <Badge variant="outline">GIF</Badge>
+                      )}
+                      {previewImage.result && previewImage.result.kind !== 'gif' && (
+                        <span>{previewImage.result.width} × {previewImage.result.height}</span>
+                      )}
+                      {previewImage.result?.skipped ? (
+                        <Badge variant="outline">未压缩有效</Badge>
+                      ) : previewImage.result && (
+                        <Badge variant="secondary">
+                          {sizeChangeLabel(previewImage.file.size, previewImage.result.size)}
+                        </Badge>
+                      )}
                       {previewImage.crop && <Badge variant="outline">已裁剪</Badge>}
                     </div>
                     <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={imageBusy}
-                        onClick={() => openImageCrop(previewImage.id)}
-                      >
-                        <Scissors />
-                        裁剪
-                      </Button>
+                      {!isGifFile(previewImage.file) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={imageBusy}
+                          onClick={() => openImageCrop(previewImage.id)}
+                        >
+                          <Scissors />
+                          裁剪
+                        </Button>
+                      )}
                       {previewImage.result && (
                         <Button
                           size="sm"

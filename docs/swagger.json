@@ -3324,6 +3324,96 @@
                 }
             }
         },
+        "/api/tools/compress/gif": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "tools-compress"
+                ],
+                "summary": "压缩 GIF",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "GIF 文件",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "颜色数 2–256，默认 128",
+                        "name": "colors",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "有损强度 0–200，默认 80，0 表示关闭",
+                        "name": "lossy",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "最大宽度，0 表示不缩放",
+                        "name": "width",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    },
+                    "504": {
+                        "description": "Gateway Timeout",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
         "/api/tools/compress/status": {
             "get": {
                 "security": [

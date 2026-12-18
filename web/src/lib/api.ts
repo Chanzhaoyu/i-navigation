@@ -96,6 +96,8 @@ type BlobResult = {
   filename: string
   originalSize: number
   compressedSize: number
+  compressionRatio: number
+  skipped: boolean
 }
 
 function filenameFromDisposition(value: string | null) {
@@ -150,11 +152,15 @@ function requestBlobWithProgress(
       if (xhr.status >= 200 && xhr.status < 300) {
         const originalSize = Number(xhr.getResponseHeader('X-Original-Size'))
         const compressedSize = Number(xhr.getResponseHeader('X-Compressed-Size'))
+        const ratioHeader = xhr.getResponseHeader('X-Compression-Ratio')
+        const compressionRatio = ratioHeader ? Number(ratioHeader) : 0
         resolve({
           blob: xhr.response as Blob,
           filename: filenameFromDisposition(xhr.getResponseHeader('Content-Disposition')),
           originalSize: Number.isFinite(originalSize) ? originalSize : 0,
           compressedSize: Number.isFinite(compressedSize) ? compressedSize : 0,
+          compressionRatio: Number.isFinite(compressionRatio) ? compressionRatio : 0,
+          skipped: xhr.getResponseHeader('X-Compression-Skipped') === 'true',
         })
         return
       }
@@ -474,6 +480,11 @@ export const api = {
       encoders?: { h264: boolean; vp9: boolean }
       maxUploadBytes?: number
       message?: string
+      gif?: boolean
+      gifVersion?: string
+      gifLossy?: boolean
+      gifMessage?: string
+      maxGifUploadBytes?: number
     }>('/api/tools/compress/status')
   },
   compressVideo(input: {
@@ -498,6 +509,19 @@ export const api = {
     body.set('start', String(input.start))
     body.set('duration', String(input.duration))
     return requestBlobWithProgress('/api/tools/compress/video', body, signal, onUploadProgress)
+  },
+  compressGif(input: {
+    file: File
+    colors: number
+    lossy: number
+    width: number
+  }, signal?: AbortSignal, onUploadProgress?: (percent: number) => void) {
+    const body = new FormData()
+    body.set('file', input.file)
+    body.set('colors', String(input.colors))
+    body.set('lossy', String(input.lossy))
+    body.set('width', String(input.width))
+    return requestBlobWithProgress('/api/tools/compress/gif', body, signal, onUploadProgress)
   },
   recordVisit(linkId: number) {
     return request<{ linkId: number }>('/api/me/visits', {

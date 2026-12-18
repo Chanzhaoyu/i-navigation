@@ -7,8 +7,10 @@ TARGET_ARCH="${TARGET_ARCH:-amd64}"
 FFMPEG_FLAVOR="${FFMPEG_FLAVOR:-gpl}"
 FFMPEG_RELEASE_TAG="${FFMPEG_RELEASE_TAG:-autobuild-2026-11-25-12-41}"
 FFMPEG_BUILD="${FFMPEG_BUILD:-N-129288-gc81e35cf2b}"
+GIFSICLE_VERSION="${GIFSICLE_VERSION:-1.97}"
 OUT_DIR="${OUT_DIR:-$ROOT/release}"
 CACHE_DIR="${FFMPEG_CACHE_DIR:-$ROOT/tmp/ffmpeg-cache}"
+GIFSICLE_CACHE_DIR="${GIFSICLE_CACHE_DIR:-$ROOT/tmp/gifsicle-cache}"
 
 VERSION="${PACKAGE_VERSION:-}"
 if [[ -z "$VERSION" ]]; then
@@ -24,11 +26,26 @@ case "$TARGET_OS/$TARGET_ARCH" in
   *) FFMPEG_ASSET="" ; FFMPEG_EXT="" ; FFMPEG_FILE="ffmpeg" ;;
 esac
 
+GIFSICLE_ASSET=""
+GIFSICLE_FILE=""
+case "$TARGET_OS/$TARGET_ARCH" in
+  windows/amd64) GIFSICLE_ASSET="win64" ; GIFSICLE_FILE="gifsicle.exe" ;;
+  windows/arm64) GIFSICLE_ASSET="winarm64" ; GIFSICLE_FILE="gifsicle.exe" ;;
+esac
+
 if [[ -z "${FFMPEG_BIN:-}" && -z "$FFMPEG_ASSET" ]]; then
   echo "没有可用于 $TARGET_OS/$TARGET_ARCH 的内置 FFmpeg 下载。" >&2
   echo "请设置 FFMPEG_BIN=/absolute/path/to/ffmpeg 后再打包。" >&2
   exit 1
 fi
+
+sha256_of() {
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    sha256sum "$1" | awk '{print $1}'
+  fi
+}
 
 REQUIRED_COMMANDS=(go pnpm)
 if [[ -z "${FFMPEG_BIN:-}" ]]; then
@@ -38,6 +55,9 @@ if [[ -z "${FFMPEG_BIN:-}" ]]; then
   else
     REQUIRED_COMMANDS+=(unzip)
   fi
+fi
+if [[ -n "$GIFSICLE_ASSET" && -z "${GIFSICLE_BIN:-}" ]]; then
+  REQUIRED_COMMANDS+=(curl unzip)
 fi
 if [[ "$TARGET_OS" == "linux" ]]; then
   REQUIRED_COMMANDS+=(tar)
@@ -98,14 +118,6 @@ else
     fi
   fi
 
-  sha256_of() {
-    if command -v shasum >/dev/null 2>&1; then
-      shasum -a 256 "$1" | awk '{print $1}'
-    else
-      sha256sum "$1" | awk '{print $1}'
-    fi
-  }
-
   if [[ -f "$ARCHIVE" && -n "$EXPECTED_SHA" ]] && [[ "$(sha256_of "$ARCHIVE")" != "$EXPECTED_SHA" ]]; then
     echo "缓存的 FFmpeg 校验失败，重新下载。"
     rm -f "$ARCHIVE"
@@ -143,7 +155,65 @@ else
   fi
 fi
 
+if [[ -n "$GIFSICLE_ASSET" ]]; then
+  if [[ -n "${GIFSICLE_BIN:-}" ]]; then
+    if [[ ! -f "$GIFSICLE_BIN" ]]; then
+      echo "GIFSICLE_BIN 不存在：$GIFSICLE_BIN" >&2
+      exit 1
+    fi
+    echo "使用指定 gifsicle：$GIFSICLE_BIN"
+    cp "$GIFSICLE_BIN" "$STAGE/$GIFSICLE_FILE"
+  else
+    mkdir -p "$GIFSICLE_CACHE_DIR"
+    ASSET_NAME="gifsicle-${GIFSICLE_VERSION}-${GIFSICLE_ASSET}.zip"
+    ARCHIVE="$GIFSICLE_CACHE_DIR/$ASSET_NAME"
+    URL="${GIFSICLE_URL:-https://eternallybored.org/misc/gifsicle/releases/$ASSET_NAME}"
+    EXPECTED_SHA="${GIFSICLE_SHA256:-}"
+    if [[ -z "$EXPECTED_SHA" && -z "${GIFSICLE_URL:-}" ]]; then
+      case "${GIFSICLE_VERSION}/${GIFSICLE_ASSET}" in
+        1.97/win64) EXPECTED_SHA="bb3ad4e1521a3953152f406eaafabda153fb5986938405860a7e7f12a3d13227" ;;
+        1.97/winarm64) EXPECTED_SHA="e368ba04fb4e21b9b40f20927237961ecfb37ec1ae5fb5eb28f37ab36af2d7e9" ;;
+      esac
+    fi
+    if [[ -z "$EXPECTED_SHA" ]]; then
+      echo "没有 gifsicle ${GIFSICLE_VERSION} ${GIFSICLE_ASSET} 的内置校验值，请设置 GIFSICLE_SHA256 或 GIFSICLE_BIN。" >&2
+      exit 1
+    fi
+
+    if [[ -f "$ARCHIVE" && "$(sha256_of "$ARCHIVE")" != "$EXPECTED_SHA" ]]; then
+      echo "缓存的 gifsicle 校验失败，重新下载。"
+      rm -f "$ARCHIVE"
+    fi
+    if [[ ! -f "$ARCHIVE" ]]; then
+      echo "下载 gifsicle：$URL"
+      PART="$ARCHIVE.part"
+      curl -fL --retry 3 --connect-timeout 20 -o "$PART" "$URL"
+      mv "$PART" "$ARCHIVE"
+    fi
+
+    ACTUAL_SHA="$(sha256_of "$ARCHIVE")"
+    if [[ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
+      echo "gifsicle 校验失败：$ACTUAL_SHA" >&2
+      exit 1
+    fi
+
+    echo "提取 gifsicle..."
+    if ! unzip -p "$ARCHIVE" "gifsicle.exe" > "$STAGE/$GIFSICLE_FILE"; then
+      echo "gifsicle 压缩包中没有 gifsicle.exe：$ARCHIVE" >&2
+      exit 1
+    fi
+    if [[ ! -s "$STAGE/$GIFSICLE_FILE" ]]; then
+      echo "提取 gifsicle.exe 失败：$ARCHIVE" >&2
+      exit 1
+    fi
+    unzip -p "$ARCHIVE" "doc/COPYING" > "$STAGE/gifsicle-COPYING.txt" 2>/dev/null || rm -f "$STAGE/gifsicle-COPYING.txt"
+  fi
+fi
+
 chmod 0755 "$STAGE/$APP_NAME" "$STAGE/$FFMPEG_FILE"
+if [[ -n "$GIFSICLE_FILE" ]]; then
+  chmod 0755 "$STAGE/$GIFSICLE_FILE"
+fi
 cp "$ROOT/.env.example" "$STAGE/.env.example"
 cp "$ROOT/README.md" "$STAGE/README.md"
 if [[ "$TARGET_OS" == "windows" ]]; then
@@ -178,3 +248,6 @@ echo
 echo "发布包：$ARCHIVE_PATH"
 echo "校验值：$ARCHIVE_PATH.sha256"
 du -sh "$ARCHIVE_PATH" "$STAGE/$APP_NAME" "$STAGE/$FFMPEG_FILE"
+if [[ -n "$GIFSICLE_FILE" ]]; then
+  du -sh "$STAGE/$GIFSICLE_FILE"
+fi

@@ -48,34 +48,80 @@ func (result *CompressedVideo) Cleanup() {
 }
 
 type CompressService struct {
-	ffmpegPath string
-	tempDir    string
-	slots      chan struct{}
-	probeMu    sync.Mutex
-	probe      CompressStatus
-	probeAt    time.Time
+	ffmpegPath        string
+	gifsiclePath      string
+	tempDir           string
+	slots             chan struct{}
+	gifSlots          chan struct{}
+	gifMaxUploadBytes int64
+	gifMaxDimension   int
+	gifMaxFrames      int
+	gifTimeout        time.Duration
+	probeMu           sync.Mutex
+	probe             CompressStatus
+	probeAt           time.Time
+	gifProbeMu        sync.Mutex
+	gifProbe          GIFToolStatus
+	gifProbeAt        time.Time
 }
 
 func NewCompressService(cfg *config.Config) *CompressService {
-	var ffmpegPath, configuredTempDir string
+	var ffmpegPath, gifsiclePath, configuredTempDir string
 	concurrency := 1
+	gifConcurrency := 2
+	gifMaxUploadBytes := defaultGIFMaxUploadBytes
+	gifMaxDimension := defaultGIFMaxDimension
+	gifMaxFrames := defaultGIFMaxFrames
+	gifTimeout := defaultGIFTimeout
 	if cfg != nil {
 		ffmpegPath = strings.TrimSpace(cfg.FFmpegPath)
+		gifsiclePath = strings.TrimSpace(cfg.GifsiclePath)
 		configuredTempDir = strings.TrimSpace(cfg.CompressTmpDir)
 		if cfg.CompressMaxConcurrency >= 1 && cfg.CompressMaxConcurrency <= 8 {
 			concurrency = cfg.CompressMaxConcurrency
+		}
+		if cfg.GIFMaxConcurrency >= 1 && cfg.GIFMaxConcurrency <= 8 {
+			gifConcurrency = cfg.GIFMaxConcurrency
+		}
+		if cfg.GIFMaxUploadBytes > 0 {
+			gifMaxUploadBytes = cfg.GIFMaxUploadBytes
+		}
+		if cfg.GIFMaxDimension > 0 {
+			gifMaxDimension = cfg.GIFMaxDimension
+		}
+		if cfg.GIFMaxFrames > 0 {
+			gifMaxFrames = cfg.GIFMaxFrames
+		}
+		if cfg.GIFTimeout > 0 {
+			gifTimeout = cfg.GIFTimeout
 		}
 	}
 	if ffmpegPath == "" {
 		ffmpegPath = bundledFFmpegPath()
 	}
+	if gifsiclePath == "" {
+		gifsiclePath = bundledGifsiclePath()
+	}
 	tempDir := resolveCompressTempDir(configuredTempDir)
 	cleanupStaleCompressTempDirs(tempDir, 24*time.Hour)
-	return &CompressService{
-		ffmpegPath: ffmpegPath,
-		tempDir:    tempDir,
-		slots:      make(chan struct{}, concurrency),
+	svc := &CompressService{
+		ffmpegPath:        ffmpegPath,
+		gifsiclePath:      gifsiclePath,
+		tempDir:           tempDir,
+		slots:             make(chan struct{}, concurrency),
+		gifSlots:          make(chan struct{}, gifConcurrency),
+		gifMaxUploadBytes: gifMaxUploadBytes,
+		gifMaxDimension:   gifMaxDimension,
+		gifMaxFrames:      gifMaxFrames,
+		gifTimeout:        gifTimeout,
 	}
+	// 启动自检：gifsicle 不可用只警告，不影响服务启动，GIF 接口会返回友好错误。
+	if status := svc.gifToolStatus(context.Background()); !status.Available {
+		slog.Warn("GIF 压缩不可用：未找到可用的 gifsicle", "message", status.Message, "path", gifsiclePath)
+	} else {
+		slog.Info("GIF 压缩可用", "gifsicle", status.Version, "lossy", status.LossySupported)
+	}
+	return svc
 }
 
 // bundledFFmpegPath 优先使用与主程序同目录的 ffmpeg，未找到时回退到 PATH。
@@ -107,15 +153,20 @@ type CompressEncoders struct {
 }
 
 type CompressStatus struct {
-	Video          bool             `json:"video"`
-	Version        string           `json:"version,omitempty"`
-	Encoders       CompressEncoders `json:"encoders"`
-	MaxUploadBytes int64            `json:"maxUploadBytes"`
-	Message        string           `json:"message,omitempty"`
+	Video             bool             `json:"video"`
+	Version           string           `json:"version,omitempty"`
+	Encoders          CompressEncoders `json:"encoders"`
+	MaxUploadBytes    int64            `json:"maxUploadBytes"`
+	Message           string           `json:"message,omitempty"`
+	GIF               bool             `json:"gif"`
+	GIFVersion        string           `json:"gifVersion,omitempty"`
+	GIFLossy          bool             `json:"gifLossy"`
+	GIFMessage        string           `json:"gifMessage,omitempty"`
+	MaxGIFUploadBytes int64            `json:"maxGifUploadBytes"`
 }
 
-// Status 检查 FFmpeg 可执行文件、版本和实际可用的编码器。
-// 结果缓存 30 秒，避免每次页面加载都启动两个 FFmpeg 进程。
+// Status 检查 FFmpeg 与 gifsicle 是否可用。
+// 结果缓存 30 秒，避免每次页面加载都启动多个外部进程。
 func (s *CompressService) Status(ctx context.Context) CompressStatus {
 	s.probeMu.Lock()
 	if s.probeAt.After(time.Now().Add(-30 * time.Second)) {
@@ -126,6 +177,12 @@ func (s *CompressService) Status(ctx context.Context) CompressStatus {
 	s.probeMu.Unlock()
 
 	status := s.probeFFmpeg(ctx)
+	gif := s.gifToolStatus(ctx)
+	status.GIF = gif.Available
+	status.GIFVersion = gif.Version
+	status.GIFLossy = gif.LossySupported
+	status.GIFMessage = gif.Message
+	status.MaxGIFUploadBytes = s.maxGIFUploadBytes()
 	if ctx.Err() == nil {
 		s.probeMu.Lock()
 		s.probe = status

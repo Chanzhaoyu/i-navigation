@@ -29,10 +29,16 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		gzip.WithMinLength(512),
 	))
 	r.Use(cors.New(cors.Config{
-		AllowMethods:  []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowHeaders:  []string{"Authorization", "Content-Type"},
-		ExposeHeaders: []string{"Content-Disposition", "X-Original-Size", "X-Compressed-Size"},
-		MaxAge:        12 * 60 * 60,
+		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowHeaders: []string{"Authorization", "Content-Type"},
+		ExposeHeaders: []string{
+			"Content-Disposition",
+			"X-Original-Size",
+			"X-Compressed-Size",
+			"X-Compression-Ratio",
+			"X-Compression-Skipped",
+		},
+		MaxAge: 12 * 60 * 60,
 		AllowOriginFunc: func(origin string) bool {
 			return originAllowed(cfg, origin)
 		},
@@ -189,6 +195,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	{
 		tools.GET("/compress/status", compressH.Status)
 		tools.POST("/compress/video", compressH.Video)
+		tools.POST("/compress/gif", compressH.GIF)
 	}
 
 	mountSwagger(r)

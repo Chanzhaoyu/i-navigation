@@ -117,8 +117,10 @@ run: build
 docker:
 	docker build -t navigation:local .
 
-# 发布包会同时放入 navigation 和同目录 ffmpeg，服务器不需要额外安装。
+# 发布包会同时放入 navigation 和同目录 ffmpeg；Windows 发布包额外附带同目录 gifsicle.exe。
 # 默认从 FFmpeg-Builds 下载对应平台的 GPL 构建并校验 SHA256；也可以指定 FFMPEG_BIN。
+# Windows 的 gifsicle.exe 默认下载 eternallybored.org 的 1.97 构建并校验 SHA256；
+# 也可以指定 GIFSICLE_BIN / GIFSICLE_URL / GIFSICLE_SHA256。
 package: package-linux
 
 package-linux:

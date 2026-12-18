@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -157,5 +158,94 @@ func (h *CompressHandler) writeVideo(c *gin.Context, result *service.CompressedV
 	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": result.Filename}))
 	c.Header("X-Original-Size", strconv.FormatInt(result.OriginalSize, 10))
 	c.Header("X-Compressed-Size", strconv.FormatInt(result.Size, 10))
+	c.DataFromReader(http.StatusOK, result.Size, result.ContentType, output, nil)
+}
+
+// GIF 上传 GIF 动图并返回压缩后的 GIF。临时文件在响应后删除。
+//
+//	@Summary		压缩 GIF
+//	@Tags			tools-compress
+//	@Accept			multipart/form-data
+//	@Produce		octet-stream
+//	@Security		BearerAuth
+//	@Param			file	formData	file	true	"GIF 文件"
+//	@Param			colors	formData	int		false	"颜色数 2–256，默认 128"
+//	@Param			lossy	formData	int		false	"有损强度 0–200，默认 80，0 表示关闭"
+//	@Param			width	formData	int		false	"最大宽度，0 表示不缩放"
+//	@Success		200		{file}		file
+//	@Failure		400		{object}	response.Envelope
+//	@Failure		413		{object}	response.Envelope
+//	@Failure		401		{object}	response.Envelope
+//	@Failure		429		{object}	response.Envelope
+//	@Failure		503		{object}	response.Envelope
+//	@Failure		504		{object}	response.Envelope
+//	@Router			/api/tools/compress/gif [post]
+func (h *CompressHandler) GIF(c *gin.Context) {
+	maxUploadBytes := h.compress.GIFMaxUploadBytes()
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxUploadBytes+1<<20)
+	if err := c.Request.ParseMultipartForm(32 << 20); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) || errors.Is(err, multipart.ErrMessageTooLarge) {
+			response.Fail(c, http.StatusRequestEntityTooLarge, fmt.Sprintf("GIF 文件不能超过 %d MB", maxUploadBytes>>20))
+			return
+		}
+		response.Fail(c, http.StatusBadRequest, "上传内容格式不正确")
+		return
+	}
+	if c.Request.MultipartForm != nil {
+		defer c.Request.MultipartForm.RemoveAll()
+	}
+	file, header, err := c.Request.FormFile("file")
+	if err != nil {
+		response.Fail(c, http.StatusBadRequest, "请选择 GIF 文件")
+		return
+	}
+	defer file.Close()
+	if header.Size > maxUploadBytes {
+		response.Fail(c, http.StatusRequestEntityTooLarge, fmt.Sprintf("GIF 文件不能超过 %d MB", maxUploadBytes>>20))
+		return
+	}
+
+	colors, err := strconv.Atoi(c.DefaultPostForm("colors", "128"))
+	if err != nil {
+		response.Fail(c, http.StatusBadRequest, "颜色数不合法")
+		return
+	}
+	lossy, err := strconv.Atoi(c.DefaultPostForm("lossy", "80"))
+	if err != nil {
+		response.Fail(c, http.StatusBadRequest, "有损强度不合法")
+		return
+	}
+	width, err := strconv.Atoi(c.DefaultPostForm("width", "0"))
+	if err != nil {
+		response.Fail(c, http.StatusBadRequest, "最大宽度不合法")
+		return
+	}
+	options := service.GIFCompressOptions{
+		Colors: colors,
+		Lossy:  lossy,
+		Width:  width,
+	}
+
+	result, err := h.compress.CompressGIF(c.Request.Context(), file, header.Filename, options)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	defer result.Cleanup()
+
+	output, err := os.Open(result.Path)
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	defer output.Close()
+
+	c.Header("Cache-Control", "no-store")
+	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": result.Filename}))
+	c.Header("X-Original-Size", strconv.FormatInt(result.OriginalSize, 10))
+	c.Header("X-Compressed-Size", strconv.FormatInt(result.Size, 10))
+	c.Header("X-Compression-Ratio", strconv.FormatFloat(result.SavedPercent, 'f', 1, 64))
+	c.Header("X-Compression-Skipped", strconv.FormatBool(result.Skipped))
 	c.DataFromReader(http.StatusOK, result.Size, result.ContentType, output, nil)
 }

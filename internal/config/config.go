@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -27,6 +28,12 @@ type Config struct {
 	FFmpegPath             string
 	CompressTmpDir         string
 	CompressMaxConcurrency int
+	GifsiclePath           string
+	GIFMaxUploadBytes      int64
+	GIFMaxDimension        int
+	GIFMaxFrames           int
+	GIFTimeout             time.Duration
+	GIFMaxConcurrency      int
 }
 
 // Load 读取配置。没有 .env 文件不是错误：生产环境通常直接注入环境变量。
@@ -49,6 +56,12 @@ func Load() *Config {
 		FFmpegPath:             getenv("FFMPEG_PATH", ""),
 		CompressTmpDir:         getenv("COMPRESS_TMP_DIR", ""),
 		CompressMaxConcurrency: clampInt(getenvInt("COMPRESS_MAX_CONCURRENCY", 1), 1, 8),
+		GifsiclePath:           getenv("GIFSICLE_PATH", ""),
+		GIFMaxUploadBytes:      int64(clampInt(getenvInt("GIF_MAX_UPLOAD_MB", 30), 1, 500)) << 20,
+		GIFMaxDimension:        clampInt(getenvInt("GIF_MAX_DIMENSION", 4096), 64, 16384),
+		GIFMaxFrames:           clampInt(getenvInt("GIF_MAX_FRAMES", 2000), 1, 50000),
+		GIFTimeout:             time.Duration(clampInt(getenvInt("GIF_COMPRESS_TIMEOUT_SECONDS", 30), 1, 300)) * time.Second,
+		GIFMaxConcurrency:      clampInt(getenvInt("GIF_MAX_CONCURRENCY", 2), 1, 8),
 	}
 
 	if cfg.JWTSecret == "dev-only-change-me" {
