@@ -11,6 +11,7 @@ const gifQualityPoints: ReadonlyArray<{ quality: number } & GifQualityParams> = 
 ]
 
 export const defaultImageQuality = 80
+export const lowSavingsThresholdPercent = 15
 
 function interpolate(from: number, to: number, ratio: number) {
   return Math.round(from + (to - from) * ratio)

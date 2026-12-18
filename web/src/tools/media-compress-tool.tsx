@@ -69,7 +69,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { api, getToken } from '@/lib/api'
-import { defaultImageQuality, qualityToGifParams } from '@/lib/media-compress'
+import { defaultImageQuality, lowSavingsThresholdPercent, qualityToGifParams } from '@/lib/media-compress'
 import { queryKeys } from '@/lib/query'
 
 type Mode = 'image' | 'video'
@@ -209,6 +209,17 @@ function formatDuration(seconds: number) {
 function savingPercent(original: number, compressed: number) {
   if (original <= 0) return 0
   return Math.round((1 - compressed / original) * 100)
+}
+
+function savingsHint(entry: ImageEntry) {
+  if (entry.status !== 'done' || !entry.result) return ''
+  const original = entry.file.size
+  const compressed = entry.result.size
+  if (entry.result.skipped || compressed >= original) return '已接近最小，无需再压缩'
+  const saving = original > 0 ? (1 - compressed / original) * 100 : 0
+  if (saving <= 0) return '已接近最小，无需再压缩'
+  if (saving < lowSavingsThresholdPercent) return '节省较少，可降低质量后重新压缩'
+  return ''
 }
 
 function sizeChangeLabel(original: number, compressed: number) {
@@ -1662,6 +1673,9 @@ export function MediaCompressTool() {
                         )}
                         {entry.status === 'ready' && '等待压缩'}
                       </div>
+                      {savingsHint(entry) && (
+                        <p className="text-xs text-muted-foreground">{savingsHint(entry)}</p>
+                      )}
                     </div>
                     <div className="hidden items-baseline gap-1 text-xs text-muted-foreground sm:flex">
                       <span>{formatBytes(entry.file.size)}</span>
