@@ -108,12 +108,27 @@ else
   ARCHIVE="$CACHE_DIR/$ASSET_NAME"
   URL="${FFMPEG_URL:-https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/${FFMPEG_RELEASE_TAG}/$ASSET_NAME}"
   EXPECTED_SHA="${FFMPEG_SHA256:-}"
+  # 已知构建的内置校验值；上游 checksums 地址失效时仍可离线/用缓存打包。
+  if [[ -z "$EXPECTED_SHA" && -z "${FFMPEG_URL:-}" ]]; then
+    case "${FFMPEG_BUILD}/${FFMPEG_ASSET}/${FFMPEG_FLAVOR}" in
+      N-129288-gc81e35cf2b/win64/gpl)
+        EXPECTED_SHA="ee17bc29170b6f1d6685985260900c57c92967aaaabaf6f2bc8c65b67d76b8c5"
+        ;;
+    esac
+  fi
   if [[ -z "$EXPECTED_SHA" && -z "${FFMPEG_URL:-}" ]]; then
     CHECKSUMS_URL="${FFMPEG_CHECKSUMS_URL:-https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/${FFMPEG_RELEASE_TAG}/checksums.sha256}"
-    CHECKSUMS="$(curl -fsSL --retry 3 --connect-timeout 20 "$CHECKSUMS_URL")"
-    EXPECTED_SHA="$(printf '%s\n' "$CHECKSUMS" | awk -v name="$ASSET_NAME" '$2 == name { print $1; exit }')"
-    if [[ -z "$EXPECTED_SHA" ]]; then
-      echo "没有在 checksums.sha256 中找到 $ASSET_NAME。" >&2
+    if CHECKSUMS="$(curl -fsSL --retry 3 --connect-timeout 20 "$CHECKSUMS_URL" 2>/dev/null)"; then
+      EXPECTED_SHA="$(printf '%s\n' "$CHECKSUMS" | awk -v name="$ASSET_NAME" '$2 == name { print $1; exit }')"
+      if [[ -z "$EXPECTED_SHA" ]]; then
+        echo "没有在 checksums.sha256 中找到 $ASSET_NAME。" >&2
+        exit 1
+      fi
+    elif [[ -f "$ARCHIVE" ]]; then
+      echo "无法获取 FFmpeg 校验列表，改用本地缓存：$ARCHIVE" >&2
+    else
+      echo "无法获取 FFmpeg 校验列表，且本地没有缓存。" >&2
+      echo "请设置 FFMPEG_SHA256、FFMPEG_URL 或 FFMPEG_BIN 后重试。" >&2
       exit 1
     fi
   fi
