@@ -2302,9 +2302,13 @@ paths:
         in: formData
         name: lossy
         type: integer
-      - description: 最大宽度，0 表示不缩放
+      - description: 最大宽度，0 表示不限制（兼容旧参数）
         in: formData
         name: width
+        type: integer
+      - description: 最大高度，0 表示不限制
+        in: formData
+        name: height
         type: integer
       produces:
       - application/octet-stream

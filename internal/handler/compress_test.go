@@ -84,12 +84,15 @@ func TestGIFHandlerRejectsInvalidParametersAndContent(t *testing.T) {
 		{name: "non-numeric colors", fields: map[string]string{"colors": "abc"}, status: http.StatusBadRequest, message: "颜色数不合法"},
 		{name: "non-numeric lossy", fields: map[string]string{"lossy": "x"}, status: http.StatusBadRequest, message: "有损强度不合法"},
 		{name: "non-numeric width", fields: map[string]string{"width": "1.5"}, status: http.StatusBadRequest, message: "最大宽度不合法"},
+		{name: "non-numeric height", fields: map[string]string{"height": "1.5"}, status: http.StatusBadRequest, message: "最大高度不合法"},
 		{name: "negative colors", fields: map[string]string{"colors": "-1"}, status: http.StatusBadRequest, message: "颜色数需要在 2–256 之间"},
 		{name: "too many colors", fields: map[string]string{"colors": "257"}, status: http.StatusBadRequest, message: "颜色数需要在 2–256 之间"},
 		{name: "negative lossy", fields: map[string]string{"lossy": "-1"}, status: http.StatusBadRequest, message: "有损强度需要在 0–200 之间"},
 		{name: "lossy out of range", fields: map[string]string{"lossy": "201"}, status: http.StatusBadRequest, message: "有损强度需要在 0–200 之间"},
 		{name: "negative width", fields: map[string]string{"width": "-1"}, status: http.StatusBadRequest, message: "最大宽度需要在 0–4096 之间"},
 		{name: "width out of range", fields: map[string]string{"width": "5000"}, status: http.StatusBadRequest, message: "最大宽度需要在 0–4096 之间"},
+		{name: "negative height", fields: map[string]string{"height": "-1"}, status: http.StatusBadRequest, message: "最大高度需要在 0–4096 之间"},
+		{name: "height out of range", fields: map[string]string{"height": "5000"}, status: http.StatusBadRequest, message: "最大高度需要在 0–4096 之间"},
 		{name: "not a gif", fields: map[string]string{}, content: []byte("not a gif"), status: http.StatusBadRequest, message: "文件不是有效的 GIF"},
 	}
 	for _, tt := range cases {
@@ -155,6 +158,7 @@ func TestGIFHandlerCompressesAnimation(t *testing.T) {
 		"colors": "128",
 		"lossy":  "80",
 		"width":  "0",
+		"height": "0",
 	}, input))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())

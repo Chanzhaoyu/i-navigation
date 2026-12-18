@@ -515,12 +515,14 @@ export const api = {
     colors: number
     lossy: number
     width: number
+    height: number
   }, signal?: AbortSignal, onUploadProgress?: (percent: number) => void) {
     const body = new FormData()
     body.set('file', input.file)
     body.set('colors', String(input.colors))
     body.set('lossy', String(input.lossy))
     body.set('width', String(input.width))
+    body.set('height', String(input.height))
     return requestBlobWithProgress('/api/tools/compress/gif', body, signal, onUploadProgress)
   },
   recordVisit(linkId: number) {

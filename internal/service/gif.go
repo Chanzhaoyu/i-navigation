@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -31,6 +32,7 @@ type GIFCompressOptions struct {
 	Colors int
 	Lossy  int
 	Width  int
+	Height int
 }
 
 // CompressedGIF 是压缩结果。Path 指向临时文件，调用方响应结束后必须 Cleanup。
@@ -175,20 +177,35 @@ func probeGifsicle(ctx context.Context, path string) GIFToolStatus {
 	}
 }
 
-func normalizeGIFOptions(options GIFCompressOptions, maxWidth int) (GIFCompressOptions, error) {
+func normalizeGIFOptions(options GIFCompressOptions, maxDimension int) (GIFCompressOptions, error) {
 	if options.Colors < 2 || options.Colors > 256 {
 		return options, fmt.Errorf("%w: 颜色数需要在 2–256 之间", ErrBadRequest)
 	}
 	if options.Lossy < 0 || options.Lossy > 200 {
 		return options, fmt.Errorf("%w: 有损强度需要在 0–200 之间", ErrBadRequest)
 	}
-	if maxWidth <= 0 {
-		maxWidth = defaultGIFMaxDimension
+	if maxDimension <= 0 {
+		maxDimension = defaultGIFMaxDimension
 	}
-	if options.Width < 0 || options.Width > maxWidth {
-		return options, fmt.Errorf("%w: 最大宽度需要在 0–%d 之间", ErrBadRequest, maxWidth)
+	if options.Width < 0 || options.Width > maxDimension {
+		return options, fmt.Errorf("%w: 最大宽度需要在 0–%d 之间", ErrBadRequest, maxDimension)
+	}
+	if options.Height < 0 || options.Height > maxDimension {
+		return options, fmt.Errorf("%w: 最大高度需要在 0–%d 之间", ErrBadRequest, maxDimension)
 	}
 	return options, nil
+}
+
+func gifResizeFitSpec(width, height int) string {
+	widthPart := ""
+	if width > 0 {
+		widthPart = strconv.Itoa(width)
+	}
+	heightPart := ""
+	if height > 0 {
+		heightPart = strconv.Itoa(height)
+	}
+	return widthPart + "x" + heightPart
 }
 
 func gifCompressArgs(inputPath, outputPath string, options GIFCompressOptions) []string {
@@ -197,8 +214,9 @@ func gifCompressArgs(inputPath, outputPath string, options GIFCompressOptions) [
 		args = append(args, fmt.Sprintf("--lossy=%d", options.Lossy))
 	}
 	args = append(args, fmt.Sprintf("--colors=%d", options.Colors))
-	if options.Width > 0 {
-		args = append(args, fmt.Sprintf("--resize-width=%d", options.Width))
+	if options.Width > 0 || options.Height > 0 {
+		// gifsicle --resize-fit 只缩小不放大，宽高都传 0 时不传缩放参数。
+		args = append(args, "--resize-fit", gifResizeFitSpec(options.Width, options.Height))
 	}
 	return append(args, inputPath, "-o", outputPath)
 }
@@ -273,11 +291,6 @@ func (s *CompressService) CompressGIF(ctx context.Context, src io.Reader, inputN
 		return nil, ErrGIFUnavailable
 	}
 
-	effectiveWidth := options.Width
-	if effectiveWidth >= meta.Width {
-		// gifsicle 的 --resize-width 可能放大图片，这里只在确实能缩小时才传。
-		effectiveWidth = 0
-	}
 	effectiveLossy := options.Lossy
 	if effectiveLossy > 0 && !tool.LossySupported {
 		slog.Warn("当前 gifsicle 不支持 --lossy，已忽略有损压缩参数", "version", tool.Version, "lossy", options.Lossy)
@@ -288,7 +301,8 @@ func (s *CompressService) CompressGIF(ctx context.Context, src io.Reader, inputN
 	args := gifCompressArgs(inputPath, outputPath, GIFCompressOptions{
 		Colors: options.Colors,
 		Lossy:  effectiveLossy,
-		Width:  effectiveWidth,
+		Width:  options.Width,
+		Height: options.Height,
 	})
 
 	timeout := s.gifTimeoutValue()
@@ -308,7 +322,8 @@ func (s *CompressService) CompressGIF(ctx context.Context, src io.Reader, inputN
 				"duration", elapsed.Round(time.Millisecond).String(),
 				"colors", options.Colors,
 				"lossy", effectiveLossy,
-				"width", effectiveWidth,
+				"width", options.Width,
+				"height", options.Height,
 			)
 			return nil, ErrGIFTimeout
 		}
@@ -321,7 +336,8 @@ func (s *CompressService) CompressGIF(ctx context.Context, src io.Reader, inputN
 			"originalSize", originalSize,
 			"colors", options.Colors,
 			"lossy", effectiveLossy,
-			"width", effectiveWidth,
+			"width", options.Width,
+			"height", options.Height,
 		)
 		return nil, fmt.Errorf("%w: GIF 压缩失败，请检查文件或参数", ErrBadRequest)
 	}
@@ -346,7 +362,8 @@ func (s *CompressService) CompressGIF(ctx context.Context, src io.Reader, inputN
 				"compressedSize", compressedSize,
 				"colors", options.Colors,
 				"lossy", effectiveLossy,
-				"width", effectiveWidth,
+				"width", options.Width,
+				"height", options.Height,
 			)
 			return nil, fmt.Errorf("%w: GIF 压缩结果无效", ErrBadRequest)
 		}
@@ -356,7 +373,8 @@ func (s *CompressService) CompressGIF(ctx context.Context, src io.Reader, inputN
 				"outputFrames", outputMeta.Frames,
 				"colors", options.Colors,
 				"lossy", effectiveLossy,
-				"width", effectiveWidth,
+				"width", options.Width,
+				"height", options.Height,
 			)
 			return nil, fmt.Errorf("%w: GIF 压缩失败，未能保留动图", ErrBadRequest)
 		}
@@ -376,7 +394,8 @@ func (s *CompressService) CompressGIF(ctx context.Context, src io.Reader, inputN
 		"duration", elapsed.Round(time.Millisecond).String(),
 		"colors", options.Colors,
 		"lossy", effectiveLossy,
-		"width", effectiveWidth,
+		"width", options.Width,
+		"height", options.Height,
 		"frames", meta.Frames,
 		"skipped", skipped,
 	)

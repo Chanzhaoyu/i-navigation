@@ -171,7 +171,8 @@ func (h *CompressHandler) writeVideo(c *gin.Context, result *service.CompressedV
 //	@Param			file	formData	file	true	"GIF 文件"
 //	@Param			colors	formData	int		false	"颜色数 2–256，默认 128"
 //	@Param			lossy	formData	int		false	"有损强度 0–200，默认 80，0 表示关闭"
-//	@Param			width	formData	int		false	"最大宽度，0 表示不缩放"
+//	@Param			width	formData	int		false	"最大宽度，0 表示不限制（兼容旧参数）"
+//	@Param			height	formData	int		false	"最大高度，0 表示不限制"
 //	@Success		200		{file}		file
 //	@Failure		400		{object}	response.Envelope
 //	@Failure		413		{object}	response.Envelope
@@ -221,10 +222,16 @@ func (h *CompressHandler) GIF(c *gin.Context) {
 		response.Fail(c, http.StatusBadRequest, "最大宽度不合法")
 		return
 	}
+	height, err := strconv.Atoi(c.DefaultPostForm("height", "0"))
+	if err != nil {
+		response.Fail(c, http.StatusBadRequest, "最大高度不合法")
+		return
+	}
 	options := service.GIFCompressOptions{
 		Colors: colors,
 		Lossy:  lossy,
 		Width:  width,
+		Height: height,
 	}
 
 	result, err := h.compress.CompressGIF(c.Request.Context(), file, header.Filename, options)

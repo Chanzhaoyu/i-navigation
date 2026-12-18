@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { zip } from 'fflate'
 import {
+  ChevronDown,
   CircleAlert,
   Download,
   FileArchive,
@@ -65,10 +66,13 @@ import { Slider } from '@/components/ui/slider'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { api, getToken } from '@/lib/api'
+import { defaultImageQuality, qualityToGifParams } from '@/lib/media-compress'
 import { queryKeys } from '@/lib/query'
 
 type Mode = 'image' | 'video'
-type ImageFormat = 'webp' | 'jpeg' | 'png'
+type ImageFormat = 'auto' | 'webp' | 'jpeg' | 'png'
+type ResolvedImageFormat = 'webp' | 'jpeg' | 'png'
+type ImageSizeMode = 'original' | '1920' | '1280' | '800' | '512' | 'custom'
 type VideoFormat = 'mp4' | 'webm'
 type VideoAudio = 'compressed' | 'high' | 'mute'
 type ImageStatus = 'ready' | 'compressing' | 'done' | 'error'
@@ -132,23 +136,18 @@ type VideoResult = {
 const maxImages = 20
 const maxImageSize = 30 << 20
 const maxVideoSize = 500 << 20
-const defaultGifColors = 128
-const defaultGifLossy = 80
-const defaultGifWidth = 0
-
-const gifWidthOptions = [
-  { value: 0, label: '不缩放' },
-  { value: 1920, label: '1920 px' },
-  { value: 1280, label: '1280 px' },
-  { value: 800, label: '800 px' },
-  { value: 480, label: '480 px' },
-] as const
 
 const imagePresets = [
-  { id: 'wechat', label: '微信图', quality: 75, maxWidth: 1280, maxHeight: 1280, format: 'webp' as const },
-  { id: 'web', label: '网页图片', quality: 82, maxWidth: 1920, maxHeight: 1920, format: 'webp' as const },
-  { id: 'avatar', label: '头像', quality: 88, maxWidth: 512, maxHeight: 512, format: 'webp' as const },
-  { id: 'quality', label: '高质量', quality: 94, maxWidth: 0, maxHeight: 0, format: 'webp' as const },
+  { id: 'wechat', label: '微信图', description: '长边 1280，体积约 200KB', quality: 75, maxWidth: 1280, maxHeight: 1280, format: 'webp' as const },
+  { id: 'web', label: '网页图片', description: '长边 1920，适合网页展示', quality: 82, maxWidth: 1920, maxHeight: 1920, format: 'webp' as const },
+  { id: 'avatar', label: '头像', description: '长边 512，适合头像/图标', quality: 88, maxWidth: 512, maxHeight: 512, format: 'webp' as const },
+  { id: 'quality', label: '高质量', description: '保持原尺寸，画质优先', quality: 94, maxWidth: 0, maxHeight: 0, format: 'webp' as const },
+] as const
+
+const imageQualityTiers = [
+  { id: 'small', label: '体积优先', value: 40 },
+  { id: 'balanced', label: '均衡', value: 80 },
+  { id: 'high', label: '质量优先', value: 100 },
 ] as const
 
 const videoPresets = [
@@ -172,10 +171,18 @@ const cropAspects = [
   { label: '16:9', value: 16 / 9 },
 ] as const
 
-const imageFormatInfo: Record<ImageFormat, { mime: string; extension: string }> = {
+const imageFormatInfo: Record<ResolvedImageFormat, { mime: string; extension: string }> = {
   webp: { mime: 'image/webp', extension: 'webp' },
   jpeg: { mime: 'image/jpeg', extension: 'jpg' },
   png: { mime: 'image/png', extension: 'png' },
+}
+
+function imageSizeModeFor(maxWidth: number, maxHeight: number): ImageSizeMode {
+  if (maxWidth === 0 && maxHeight === 0) return 'original'
+  if (maxWidth === maxHeight && imageSizePresets.some((size) => size === maxWidth)) {
+    return String(maxWidth) as ImageSizeMode
+  }
+  return 'custom'
 }
 
 function formatBytes(bytes: number) {
@@ -268,6 +275,32 @@ function isVideoFile(file: File) {
   return file.type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(file.name)
 }
 
+function encodeCanvas(canvas: HTMLCanvasElement, format: ResolvedImageFormat, quality: number) {
+  const info = imageFormatInfo[format]
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) resolve(blob)
+        else reject(new Error('图片编码失败'))
+      },
+      info.mime,
+      format === 'png' ? undefined : Math.min(1, Math.max(0.01, quality / 100)),
+    )
+  })
+}
+
+function canvasHasTransparency(context: CanvasRenderingContext2D, width: number, height: number) {
+  try {
+    const data = context.getImageData(0, 0, width, height).data
+    for (let index = 3; index < data.length; index += 4) {
+      if (data[index] !== 255) return true
+    }
+    return false
+  } catch {
+    return true
+  }
+}
+
 async function compressImage(file: File, options: ImageOptions, crop?: CropArea): Promise<CompressedImage> {
   const originalBitmap = await createImageBitmap(file)
   let bitmap = originalBitmap
@@ -293,7 +326,8 @@ async function compressImage(file: File, options: ImageOptions, crop?: CropArea)
     bitmap.close()
     throw new Error('浏览器不支持 Canvas 压缩')
   }
-  if (options.format === 'jpeg') {
+  const requestedFormat: ResolvedImageFormat = options.format === 'auto' ? 'webp' : options.format
+  if (requestedFormat === 'jpeg') {
     context.fillStyle = '#ffffff'
     context.fillRect(0, 0, dimensions.width, dimensions.height)
   }
@@ -302,15 +336,25 @@ async function compressImage(file: File, options: ImageOptions, crop?: CropArea)
   context.drawImage(bitmap, 0, 0, dimensions.width, dimensions.height)
   bitmap.close()
 
-  const format = imageFormatInfo[options.format]
-  const blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob(
-      resolve,
-      format.mime,
-      options.format === 'png' ? undefined : Math.min(1, Math.max(0.01, options.quality / 100)),
-    )
-  })
-  if (!blob) throw new Error('图片编码失败')
+  let actualFormat = requestedFormat
+  let blob = await encodeCanvas(canvas, requestedFormat, options.quality)
+  // 部分 Safari 不支持 WebP 编码时会悄悄回退成 PNG，这里显式兜底：
+  // 有透明通道用 PNG，否则用 JPEG。
+  if (requestedFormat === 'webp' && blob.type !== 'image/webp') {
+    if (canvasHasTransparency(context, dimensions.width, dimensions.height)) {
+      actualFormat = 'png'
+      blob = await encodeCanvas(canvas, 'png', options.quality)
+    } else {
+      actualFormat = 'jpeg'
+      context.save()
+      context.globalCompositeOperation = 'destination-over'
+      context.fillStyle = '#ffffff'
+      context.fillRect(0, 0, dimensions.width, dimensions.height)
+      context.restore()
+      blob = await encodeCanvas(canvas, 'jpeg', options.quality)
+    }
+  }
+  const format = imageFormatInfo[actualFormat]
   return {
     blob,
     url: URL.createObjectURL(blob),
@@ -383,13 +427,15 @@ export function MediaCompressTool() {
   const [mode, setMode] = useState<Mode>('image')
   const [dragging, setDragging] = useState(false)
 
-  const [imageQuality, setImageQuality] = useState(80)
+  const [imageQuality, setImageQuality] = useState(defaultImageQuality)
+  const [imageSizeMode, setImageSizeMode] = useState<ImageSizeMode>('original')
   const [imageMaxWidth, setImageMaxWidth] = useState(0)
   const [imageMaxHeight, setImageMaxHeight] = useState(0)
-  const [imageFormat, setImageFormat] = useState<ImageFormat>('webp')
-  const [gifColors, setGifColors] = useState(defaultGifColors)
-  const [gifLossy, setGifLossy] = useState(defaultGifLossy)
-  const [gifWidth, setGifWidth] = useState(defaultGifWidth)
+  const [imageFormat, setImageFormat] = useState<ImageFormat>('auto')
+  const [gifCustom, setGifCustom] = useState(false)
+  const [gifColors, setGifColors] = useState(qualityToGifParams(defaultImageQuality).colors)
+  const [gifLossy, setGifLossy] = useState(qualityToGifParams(defaultImageQuality).lossy)
+  const [gifAdvancedOpen, setGifAdvancedOpen] = useState(false)
   const [images, setImages] = useState<ImageEntry[]>([])
   const [imageBusy, setImageBusy] = useState(false)
   const [imageZipBusy, setImageZipBusy] = useState(false)
@@ -440,6 +486,10 @@ export function MediaCompressTool() {
   const maxVideoBytes = status.data?.maxUploadBytes || maxVideoSize
   const maxGifBytes = status.data?.maxGifUploadBytes || maxImageSize
   const hasGif = images.some((entry) => isGifFile(entry.file))
+  const derivedGifParams = qualityToGifParams(imageQuality)
+  const effectiveGifParams = gifCustom
+    ? { colors: gifColors, lossy: gifLossy }
+    : derivedGifParams
 
   useEffect(() => {
     imagesRef.current = images
@@ -487,6 +537,35 @@ export function MediaCompressTool() {
     }
   }
 
+  function resetImageDefaults() {
+    setImageQuality(defaultImageQuality)
+    setImageSizeMode('original')
+    setImageMaxWidth(0)
+    setImageMaxHeight(0)
+    setImageFormat('auto')
+    setGifCustom(false)
+    setGifColors(qualityToGifParams(defaultImageQuality).colors)
+    setGifLossy(qualityToGifParams(defaultImageQuality).lossy)
+  }
+
+  function resetGifCustom() {
+    setGifCustom(false)
+    setGifColors(derivedGifParams.colors)
+    setGifLossy(derivedGifParams.lossy)
+  }
+
+  function applyImagePreset(preset: (typeof imagePresets)[number]) {
+    const gifParams = qualityToGifParams(preset.quality)
+    setImageQuality(preset.quality)
+    setImageSizeMode(imageSizeModeFor(preset.maxWidth, preset.maxHeight))
+    setImageMaxWidth(preset.maxWidth)
+    setImageMaxHeight(preset.maxHeight)
+    setImageFormat(preset.format)
+    setGifCustom(false)
+    setGifColors(gifParams.colors)
+    setGifLossy(gifParams.lossy)
+  }
+
   async function compressEntries(entries: ImageEntry[], options = imageOptions()) {
     if (!entries.length || imageBusy) return
     setImageBusy(true)
@@ -506,9 +585,10 @@ export function MediaCompressTool() {
             }
             const response = await api.compressGif({
               file: entry.file,
-              colors: gifColors,
-              lossy: gifLossy,
-              width: gifWidth,
+              colors: effectiveGifParams.colors,
+              lossy: effectiveGifParams.lossy,
+              width: options.maxWidth,
+              height: options.maxHeight,
             })
             const size = response.compressedSize || response.blob.size
             const filename = response.filename || `${outputBase(entry.file.name)}.gif`
@@ -797,7 +877,9 @@ export function MediaCompressTool() {
     && preset.maxWidth === imageMaxWidth
     && preset.maxHeight === imageMaxHeight
     && preset.format === imageFormat
+    && !gifCustom
   ))?.id
+  const activeImagePreset = imagePresets.find((preset) => preset.id === activeImagePresetId)
   const activeVideoPresetId = videoPresets.find((preset) => (
     preset.quality === videoQuality
     && preset.width === videoWidth
@@ -854,13 +936,7 @@ export function MediaCompressTool() {
                 disabled={settingsDisabled}
                 onClick={() => {
                   if (mode === 'image') {
-                    setImageQuality(80)
-                    setImageMaxWidth(0)
-                    setImageMaxHeight(0)
-                    setImageFormat('webp')
-                    setGifColors(defaultGifColors)
-                    setGifLossy(defaultGifLossy)
-                    setGifWidth(defaultGifWidth)
+                    resetImageDefaults()
                   } else {
                     setVideoQuality(70)
                     setVideoWidth(0)
@@ -874,7 +950,7 @@ export function MediaCompressTool() {
                 }}
               >
                 <RefreshCw />
-                默认
+                恢复默认
               </Button>
             </CardAction>
           </CardHeader>
@@ -895,41 +971,117 @@ export function MediaCompressTool() {
                         onValueChange={(value) => {
                           const preset = imagePresets.find((item) => item.id === value)
                           if (!preset) return
-                          setImageQuality(preset.quality)
-                          setImageMaxWidth(preset.maxWidth)
-                          setImageMaxHeight(preset.maxHeight)
-                          setImageFormat(preset.format)
+                          applyImagePreset(preset)
                         }}
                         className="flex-wrap"
                       >
                         {imagePresets.map((preset) => (
-                          <ToggleGroupItem key={preset.id} value={preset.id}>{preset.label}</ToggleGroupItem>
+                          <ToggleGroupItem key={preset.id} value={preset.id} title={preset.description}>
+                            {preset.label}
+                          </ToggleGroupItem>
                         ))}
                       </ToggleGroup>
+                      <FieldDescription>
+                        {activeImagePreset ? `${activeImagePreset.label}：${activeImagePreset.description}` : '选择预设可一键设置质量、尺寸和 GIF 参数。'}
+                      </FieldDescription>
                     </Field>
 
                     <Field>
                       <div className="flex items-center justify-between">
                         <FieldLabel>质量</FieldLabel>
-                        <Badge variant="secondary">{imageFormat === 'png' ? '无损' : imageQuality}</Badge>
+                        <Badge variant="secondary">{imageFormat === 'png' && !hasGif ? '无损' : imageQuality}</Badge>
                       </div>
                       <Slider
                         aria-label="图片压缩质量"
-                        min={1}
+                        min={0}
                         max={100}
                         step={1}
                         value={[imageQuality]}
-                        disabled={settingsDisabled || imageFormat === 'png'}
+                        disabled={settingsDisabled || (imageFormat === 'png' && !hasGif)}
                         onValueChange={(values) => {
                           const value = values[0]
                           if (value != null) setImageQuality(value)
                         }}
                       />
-                      <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>体积优先</span>
-                        <span>均衡</span>
-                        <span>质量优先</span>
-                      </div>
+                      <ToggleGroup
+                        type="single"
+                        variant="outline"
+                        size="sm"
+                        spacing={1}
+                        value={imageQualityTiers.find((tier) => tier.value === imageQuality)?.id ?? ''}
+                        onValueChange={(value) => {
+                          const tier = imageQualityTiers.find((item) => item.id === value)
+                          if (tier) setImageQuality(tier.value)
+                        }}
+                        className="flex-wrap"
+                      >
+                        {imageQualityTiers.map((tier) => (
+                          <ToggleGroupItem key={tier.id} value={tier.id}>
+                            {tier.label} {tier.value}
+                          </ToggleGroupItem>
+                        ))}
+                      </ToggleGroup>
+                    </Field>
+
+                    <Field>
+                      <FieldLabel>尺寸</FieldLabel>
+                      <Select
+                        value={imageSizeMode}
+                        onValueChange={(value) => {
+                          const mode = value as ImageSizeMode
+                          setImageSizeMode(mode)
+                          if (mode === 'original') {
+                            setImageMaxWidth(0)
+                            setImageMaxHeight(0)
+                            return
+                          }
+                          if (mode === 'custom') return
+                          const size = Number(mode)
+                          if (!Number.isFinite(size)) return
+                          setImageMaxWidth(size)
+                          setImageMaxHeight(size)
+                        }}
+                      >
+                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="original">不缩放</SelectItem>
+                          {imageSizePresets.map((size) => (
+                            <SelectItem key={size} value={String(size)}>{size} px</SelectItem>
+                          ))}
+                          <SelectItem value="custom">自定义</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      {imageSizeMode === 'custom' && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="grid gap-1">
+                            <Label htmlFor="image-max-width" className="text-xs text-muted-foreground">最大宽度</Label>
+                            <Input
+                              id="image-max-width"
+                              type="number"
+                              inputMode="numeric"
+                              min={1}
+                              max={7680}
+                              placeholder="不限制"
+                              value={imageMaxWidth || ''}
+                              onChange={(event) => setImageMaxWidth(dimensionFromInput(event.target.value))}
+                            />
+                          </div>
+                          <div className="grid gap-1">
+                            <Label htmlFor="image-max-height" className="text-xs text-muted-foreground">最大高度</Label>
+                            <Input
+                              id="image-max-height"
+                              type="number"
+                              inputMode="numeric"
+                              min={1}
+                              max={7680}
+                              placeholder="不限制"
+                              value={imageMaxHeight || ''}
+                              onChange={(event) => setImageMaxHeight(dimensionFromInput(event.target.value))}
+                            />
+                          </div>
+                        </div>
+                      )}
+                      <FieldDescription>等比缩放，只缩小不放大；自定义时留空表示不限制。</FieldDescription>
                     </Field>
 
                     <Field>
@@ -940,132 +1092,102 @@ export function MediaCompressTool() {
                       >
                         <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="webp">WebP · 推荐</SelectItem>
+                          <SelectItem value="auto">自动（推荐）</SelectItem>
+                          <SelectItem value="webp">WebP</SelectItem>
                           <SelectItem value="jpeg">JPEG · 兼容</SelectItem>
                           <SelectItem value="png">PNG · 无损</SelectItem>
                         </SelectContent>
                       </Select>
-                    </Field>
-
-                    <Field>
-                      <FieldLabel>输出尺寸</FieldLabel>
-                      <ToggleGroup
-                        type="single"
-                        variant="outline"
-                        size="sm"
-                        spacing={1}
-                        value={imageMaxWidth === imageMaxHeight ? String(imageMaxWidth) : ''}
-                        onValueChange={(value) => {
-                          const size = Number(value)
-                          if (!Number.isFinite(size)) return
-                          setImageMaxWidth(size)
-                          setImageMaxHeight(size)
-                        }}
-                        className="flex-wrap"
-                      >
-                        <ToggleGroupItem value="0">原尺寸</ToggleGroupItem>
-                        {imageSizePresets.map((size) => (
-                          <ToggleGroupItem key={size} value={String(size)}>{size}</ToggleGroupItem>
-                        ))}
-                      </ToggleGroup>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="grid gap-1">
-                          <Label htmlFor="image-max-width" className="text-xs text-muted-foreground">最大宽度</Label>
-                          <Input
-                            id="image-max-width"
-                            type="number"
-                            inputMode="numeric"
-                            min={1}
-                            max={7680}
-                            placeholder="自动"
-                            value={imageMaxWidth || ''}
-                            onChange={(event) => setImageMaxWidth(dimensionFromInput(event.target.value))}
-                          />
-                        </div>
-                        <div className="grid gap-1">
-                          <Label htmlFor="image-max-height" className="text-xs text-muted-foreground">最大高度</Label>
-                          <Input
-                            id="image-max-height"
-                            type="number"
-                            inputMode="numeric"
-                            min={1}
-                            max={7680}
-                            placeholder="自动"
-                            value={imageMaxHeight || ''}
-                            onChange={(event) => setImageMaxHeight(dimensionFromInput(event.target.value))}
-                          />
-                        </div>
-                      </div>
-                      <FieldDescription>保持比例，不放大原图；留空表示不限制。</FieldDescription>
+                      <FieldDescription>
+                        GIF 始终保持 GIF 格式；其他图片在自动模式下输出 WebP，不支持时自动回退 JPEG/PNG。
+                      </FieldDescription>
                     </Field>
 
                     {hasGif && (
-                      <>
-                        <Field>
-                          <div className="flex items-center justify-between">
-                            <FieldLabel>GIF 颜色数</FieldLabel>
-                            <Badge variant="secondary">{gifColors}</Badge>
-                          </div>
-                          <Slider
-                            aria-label="GIF 颜色数"
-                            min={2}
-                            max={256}
-                            step={1}
-                            value={[gifColors]}
-                            disabled={settingsDisabled}
-                            onValueChange={(values) => {
-                              const value = values[0]
-                              if (value != null) setGifColors(value)
-                            }}
-                          />
-                          <div className="flex justify-between text-xs text-muted-foreground">
-                            <span>更小体积</span>
-                            <span>更多色彩</span>
-                          </div>
-                        </Field>
-
-                        <Field>
-                          <div className="flex items-center justify-between">
-                            <FieldLabel>GIF 有损强度</FieldLabel>
-                            <Badge variant="secondary">{gifLossy === 0 ? '关闭' : gifLossy}</Badge>
-                          </div>
-                          <Slider
-                            aria-label="GIF 有损强度"
-                            min={0}
-                            max={200}
-                            step={1}
-                            value={[gifLossy]}
-                            disabled={settingsDisabled || status.data?.gifLossy === false}
-                            onValueChange={(values) => {
-                              const value = values[0]
-                              if (value != null) setGifLossy(value)
-                            }}
-                          />
-                          <FieldDescription>
-                            0 表示关闭有损压缩；数值越高体积越小，画质损失越明显。
-                            {status.data?.gifLossy === false && ' 当前服务器 gifsicle 不支持该参数，将自动忽略。'}
-                          </FieldDescription>
-                        </Field>
-
-                        <Field>
-                          <FieldLabel>GIF 最大宽度</FieldLabel>
-                          <Select
-                            value={String(gifWidth)}
-                            onValueChange={(value) => {
-                              const width = Number(value)
-                              if (Number.isFinite(width)) setGifWidth(width)
-                            }}
+                      <div className="grid gap-3 rounded-lg border p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-auto px-1"
+                            aria-expanded={gifAdvancedOpen}
+                            onClick={() => setGifAdvancedOpen((open) => !open)}
                           >
-                            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              {gifWidthOptions.map((option) => (
-                                <SelectItem key={option.value} value={String(option.value)}>{option.label}</SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <FieldDescription>只缩小不放大；选择“不缩放”保持原尺寸。</FieldDescription>
-                        </Field>
-                      </>
+                            <ChevronDown className={cn('transition-transform', gifAdvancedOpen && 'rotate-180')} />
+                            高级设置
+                          </Button>
+                          {gifCustom && (
+                            <div className="flex items-center gap-2">
+                              <Badge variant="secondary">已自定义</Badge>
+                              <Button
+                                type="button"
+                                variant="link"
+                                size="sm"
+                                className="h-auto p-0 text-xs"
+                                onClick={resetGifCustom}
+                              >
+                                重置
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                        {gifAdvancedOpen && (
+                          <FieldGroup className="gap-4">
+                            <Field>
+                              <div className="flex items-center justify-between">
+                                <FieldLabel>GIF 颜色数</FieldLabel>
+                                <Badge variant="secondary">{effectiveGifParams.colors}</Badge>
+                              </div>
+                              <Slider
+                                aria-label="GIF 颜色数"
+                                min={2}
+                                max={256}
+                                step={1}
+                                value={[effectiveGifParams.colors]}
+                                disabled={settingsDisabled}
+                                onValueChange={(values) => {
+                                  const value = values[0]
+                                  if (value == null) return
+                                  setGifCustom(true)
+                                  setGifColors(value)
+                                  setGifLossy(effectiveGifParams.lossy)
+                                }}
+                              />
+                              <div className="flex justify-between text-xs text-muted-foreground">
+                                <span>更小体积</span>
+                                <span>更多色彩</span>
+                              </div>
+                            </Field>
+
+                            <Field>
+                              <div className="flex items-center justify-between">
+                                <FieldLabel>GIF 有损强度</FieldLabel>
+                                <Badge variant="secondary">{effectiveGifParams.lossy === 0 ? '关闭' : effectiveGifParams.lossy}</Badge>
+                              </div>
+                              <Slider
+                                aria-label="GIF 有损强度"
+                                min={0}
+                                max={200}
+                                step={1}
+                                value={[effectiveGifParams.lossy]}
+                                disabled={settingsDisabled || status.data?.gifLossy === false}
+                                onValueChange={(values) => {
+                                  const value = values[0]
+                                  if (value == null) return
+                                  setGifCustom(true)
+                                  setGifColors(effectiveGifParams.colors)
+                                  setGifLossy(value)
+                                }}
+                              />
+                              <FieldDescription>
+                                0 表示关闭有损压缩；数值越高体积越小，画质损失越明显。
+                                {status.data?.gifLossy === false && ' 当前服务器 gifsicle 不支持该参数，将自动忽略。'}
+                              </FieldDescription>
+                            </Field>
+                          </FieldGroup>
+                        )}
+                      </div>
                     )}
                   </>
                 ) : (

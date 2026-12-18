@@ -66,14 +66,14 @@ func makeTestGIF(t *testing.T, width, height, frameCount int) []byte {
 }
 
 func TestNormalizeGIFOptions(t *testing.T) {
-	valid := GIFCompressOptions{Colors: 128, Lossy: 80, Width: 480}
+	valid := GIFCompressOptions{Colors: 128, Lossy: 80, Width: 480, Height: 360}
 	if got, err := normalizeGIFOptions(valid, 4096); err != nil || got != valid {
 		t.Fatalf("valid options = %#v, %v", got, err)
 	}
-	if _, err := normalizeGIFOptions(GIFCompressOptions{Colors: 2, Lossy: 0, Width: 0}, 4096); err != nil {
+	if _, err := normalizeGIFOptions(GIFCompressOptions{Colors: 2, Lossy: 0, Width: 0, Height: 0}, 4096); err != nil {
 		t.Fatalf("boundary options rejected: %v", err)
 	}
-	if _, err := normalizeGIFOptions(GIFCompressOptions{Colors: 256, Lossy: 200, Width: 4096}, 4096); err != nil {
+	if _, err := normalizeGIFOptions(GIFCompressOptions{Colors: 256, Lossy: 200, Width: 4096, Height: 4096}, 4096); err != nil {
 		t.Fatalf("boundary options rejected: %v", err)
 	}
 	for _, options := range []GIFCompressOptions{
@@ -83,6 +83,8 @@ func TestNormalizeGIFOptions(t *testing.T) {
 		{Colors: 128, Lossy: 201},
 		{Colors: 128, Lossy: 80, Width: -1},
 		{Colors: 128, Lossy: 80, Width: 4097},
+		{Colors: 128, Lossy: 80, Height: -1},
+		{Colors: 128, Lossy: 80, Height: 4097},
 	} {
 		if _, err := normalizeGIFOptions(options, 4096); err == nil {
 			t.Fatalf("expected %#v to fail", options)
@@ -92,13 +94,21 @@ func TestNormalizeGIFOptions(t *testing.T) {
 
 func TestGIFCompressArgs(t *testing.T) {
 	args := strings.Join(gifCompressArgs("in.gif", "out.gif", GIFCompressOptions{Colors: 128, Lossy: 80, Width: 480}), " ")
-	for _, want := range []string{"-O3", "--lossy=80", "--colors=128", "--resize-width=480", "in.gif -o out.gif"} {
+	for _, want := range []string{"-O3", "--lossy=80", "--colors=128", "--resize-fit 480x", "in.gif -o out.gif"} {
 		if !strings.Contains(args, want) {
 			t.Fatalf("args %q missing %q", args, want)
 		}
 	}
-	plain := strings.Join(gifCompressArgs("in.gif", "out.gif", GIFCompressOptions{Colors: 256, Lossy: 0, Width: 0}), " ")
-	if strings.Contains(plain, "--lossy") || strings.Contains(plain, "--resize-width") {
+	fit := strings.Join(gifCompressArgs("in.gif", "out.gif", GIFCompressOptions{Colors: 128, Width: 480, Height: 360}), " ")
+	if !strings.Contains(fit, "--resize-fit 480x360") {
+		t.Fatalf("fit args %q missing --resize-fit 480x360", fit)
+	}
+	heightOnly := strings.Join(gifCompressArgs("in.gif", "out.gif", GIFCompressOptions{Colors: 128, Height: 360}), " ")
+	if !strings.Contains(heightOnly, "--resize-fit x360") {
+		t.Fatalf("height-only args %q missing --resize-fit x360", heightOnly)
+	}
+	plain := strings.Join(gifCompressArgs("in.gif", "out.gif", GIFCompressOptions{Colors: 256, Lossy: 0}), " ")
+	if strings.Contains(plain, "--lossy") || strings.Contains(plain, "--resize-fit") {
 		t.Fatalf("unexpected optional args in %q", plain)
 	}
 	if !strings.Contains(plain, "--colors=256") {
@@ -195,6 +205,27 @@ func TestCompressGIFResizeOnlyShrinks(t *testing.T) {
 	}
 	if shrunkConfig.Width != 40 {
 		t.Fatalf("width = %d, want 40", shrunkConfig.Width)
+	}
+
+	heightShrunk, err := svc.CompressGIF(context.Background(), bytes.NewReader(input), "tall.gif", GIFCompressOptions{
+		Colors: 64,
+		Lossy:  0,
+		Height: 30,
+	})
+	if err != nil {
+		t.Fatalf("CompressGIF height shrink: %v", err)
+	}
+	defer heightShrunk.Cleanup()
+	heightOutput, err := os.ReadFile(heightShrunk.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	heightConfig, err := gif.DecodeConfig(bytes.NewReader(heightOutput))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if heightConfig.Height != 30 || heightConfig.Width != 40 {
+		t.Fatalf("dimensions = %dx%d, want 40x30", heightConfig.Width, heightConfig.Height)
 	}
 }
 
