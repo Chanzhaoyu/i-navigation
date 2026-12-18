@@ -1,16 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { zip } from 'fflate'
 import {
-  ChevronDown,
-  ChevronRight,
   CircleAlert,
   CircleHelp,
   Download,
-  FileArchive,
-  Gauge,
   Image as ImageIcon,
-  Images,
   LoaderCircle,
+  Pause,
+  Play,
   RefreshCw,
   Scissors,
   ShieldCheck,
@@ -25,6 +22,11 @@ import Cropper, { type Area } from 'react-easy-crop'
 import { cn } from 'cn'
 import { toast } from 'sonner'
 
+import { AdvancedSettings } from '@/components/media-compress/advanced-settings'
+import { PanelActions } from '@/components/media-compress/panel-actions'
+import { ParameterPanel } from '@/components/media-compress/parameter-panel'
+import { PresetPicker } from '@/components/media-compress/preset-picker'
+import { QualityControl } from '@/components/media-compress/quality-control'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -33,7 +35,6 @@ import {
   CardAction,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
@@ -55,10 +56,7 @@ import {
 } from '@/components/ui/empty'
 import {
   Field,
-  FieldDescription,
-  FieldGroup,
   FieldLabel,
-  FieldSet,
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -69,7 +67,16 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { api, getToken } from '@/lib/api'
-import { defaultImageQuality, lowSavingsThresholdPercent, qualityToGifParams } from '@/lib/media-compress'
+import {
+  defaultImageQuality,
+  estimateVideoOutput,
+  formatClock,
+  formatDurationChinese,
+  formatKeepDuration,
+  lowSavingsThresholdPercent,
+  parseTimeInput,
+  qualityToGifParams,
+} from '@/lib/media-compress'
 import { queryKeys } from '@/lib/query'
 
 type Mode = 'image' | 'video'
@@ -135,6 +142,7 @@ type VideoResult = {
   duration: number
   format: VideoFormat
   audio: VideoAudio
+  paramsSignature?: string
 }
 
 const maxImages = 20
@@ -142,7 +150,7 @@ const maxImageSize = 30 << 20
 const maxVideoSize = 500 << 20
 
 const imagePresets = [
-  { id: 'wechat', label: '微信图', description: '长边 1280，约 200KB', quality: 75, maxWidth: 1280, maxHeight: 1280, format: 'webp' as const },
+  { id: 'wechat', label: '微信图', description: '长边 1280，质量 75', quality: 75, maxWidth: 1280, maxHeight: 1280, format: 'webp' as const },
   { id: 'web', label: '网页图片', description: '长边 1920，质量 82', quality: 82, maxWidth: 1920, maxHeight: 1920, format: 'webp' as const },
   { id: 'avatar', label: '头像', description: '长边 512，质量 88', quality: 88, maxWidth: 512, maxHeight: 512, format: 'webp' as const },
   { id: 'quality', label: '高质量', description: '保持原尺寸，质量 94', quality: 94, maxWidth: 0, maxHeight: 0, format: 'webp' as const },
@@ -155,10 +163,10 @@ const imageQualityTiers = [
 ] as const
 
 const videoPresets = [
-  { id: 'wechat', label: '微信传输', quality: 62, width: 1280, height: 1280, fps: 30, format: 'mp4' as const, audio: 'compressed' as const },
-  { id: 'web', label: '网页播放', quality: 78, width: 1920, height: 1080, fps: 30, format: 'mp4' as const, audio: 'compressed' as const },
-  { id: 'space', label: '体积优先', quality: 42, width: 1280, height: 720, fps: 24, format: 'mp4' as const, audio: 'compressed' as const },
-  { id: 'quality', label: '高质量', quality: 90, width: 0, height: 0, fps: 0, format: 'mp4' as const, audio: 'high' as const },
+  { id: 'wechat', label: '微信传输', description: '长边 1280，30 fps，适合微信发送', quality: 62, width: 1280, height: 1280, fps: 30, format: 'mp4' as const, audio: 'compressed' as const },
+  { id: 'web', label: '网页播放', description: '1080p，30 fps，网页播放', quality: 78, width: 1920, height: 1080, fps: 30, format: 'mp4' as const, audio: 'compressed' as const },
+  { id: 'space', label: '体积优先', description: '720p，24 fps，更小体积', quality: 42, width: 1280, height: 720, fps: 24, format: 'mp4' as const, audio: 'compressed' as const },
+  { id: 'quality', label: '高质量', description: '保持原尺寸，原始帧率，高音质', quality: 90, width: 0, height: 0, fps: 0, format: 'mp4' as const, audio: 'high' as const },
 ] as const
 
 const imageSizePresets = [1920, 1280, 800, 512] as const
@@ -211,15 +219,31 @@ function savingPercent(original: number, compressed: number) {
   return Math.round((1 - compressed / original) * 100)
 }
 
-function savingsHint(entry: ImageEntry) {
-  if (entry.status !== 'done' || !entry.result) return ''
+type SavingsHint = {
+  text: string
+  tone: 'warning' | 'muted'
+}
+
+function savingsHint(entry: ImageEntry): SavingsHint | null {
+  if (entry.status !== 'done' || !entry.result) return null
   const original = entry.file.size
   const compressed = entry.result.size
-  if (entry.result.skipped || compressed >= original) return '已接近最小，无需再压缩'
+  if (entry.result.skipped || compressed >= original) {
+    return { text: '已接近最小，无需再压缩', tone: 'muted' }
+  }
   const saving = original > 0 ? (1 - compressed / original) * 100 : 0
-  if (saving <= 0) return '已接近最小，无需再压缩'
-  if (saving < lowSavingsThresholdPercent) return '节省较少，可降低质量后重新压缩'
-  return ''
+  if (saving <= 0) return { text: '已接近最小，无需再压缩', tone: 'muted' }
+  if (saving < lowSavingsThresholdPercent) {
+    return { text: '节省较少，可降低质量后重新压缩', tone: 'warning' }
+  }
+  return null
+}
+
+function savingBadgeClass(original: number, compressed: number) {
+  const percent = savingPercent(original, compressed)
+  if (percent < 0) return 'border-destructive/30 bg-destructive/10 text-destructive'
+  if (percent < lowSavingsThresholdPercent) return 'border-warning/35 bg-warning/12 text-warning'
+  return 'border-success/25 bg-success/12 text-success'
 }
 
 function sizeChangeLabel(original: number, compressed: number) {
@@ -267,11 +291,6 @@ function dimensionFromInput(value: string) {
 function clampDimension(value: number, minimum: number) {
   if (value <= 0) return 0
   return Math.min(7680, Math.max(minimum, value))
-}
-
-function secondsFromInput(value: string) {
-  const number = Number(value)
-  return Number.isFinite(number) && number > 0 ? number : 0
 }
 
 function fileKey(file: File) {
@@ -456,6 +475,8 @@ export function MediaCompressTool() {
   const [imageBusy, setImageBusy] = useState(false)
   const [imageZipBusy, setImageZipBusy] = useState(false)
   const [previewImageId, setPreviewImageId] = useState<string | null>(null)
+  const [previewOriginalSize, setPreviewOriginalSize] = useState<{ width: number; height: number } | null>(null)
+  const [previewResultSize, setPreviewResultSize] = useState<{ width: number; height: number } | null>(null)
   const [cropImageId, setCropImageId] = useState<string | null>(null)
   const [cropPosition, setCropPosition] = useState({ x: 0, y: 0 })
   const [cropZoom, setCropZoom] = useState(1)
@@ -471,6 +492,10 @@ export function MediaCompressTool() {
   const [videoFps, setVideoFps] = useState(0)
   const [videoFormat, setVideoFormat] = useState<VideoFormat>('mp4')
   const [videoAudio, setVideoAudio] = useState<VideoAudio>('compressed')
+  const [videoSizeCustom, setVideoSizeCustom] = useState(false)
+  const [videoAdvancedOpen, setVideoAdvancedOpen] = useState(false)
+  const [videoPlaying, setVideoPlaying] = useState(false)
+  const [videoCurrentTime, setVideoCurrentTime] = useState(0)
   const [trimStart, setTrimStart] = useState('')
   const [trimEnd, setTrimEnd] = useState('')
   const [videoBusy, setVideoBusy] = useState(false)
@@ -481,6 +506,7 @@ export function MediaCompressTool() {
 
   const imageInputRef = useRef<HTMLInputElement>(null)
   const videoInputRef = useRef<HTMLInputElement>(null)
+  const videoElementRef = useRef<HTMLVideoElement>(null)
   const imagesRef = useRef<ImageEntry[]>([])
   const addImagesRef = useRef<(files: File[]) => void>(() => {})
   const videoResultRef = useRef<VideoResult | null>(null)
@@ -504,7 +530,9 @@ export function MediaCompressTool() {
   const imageLimitText = maxGifBytes === maxImageSize
     ? `最多 ${maxImages} 张 · 单张 ${formatBytes(maxImageSize)}`
     : `最多 ${maxImages} 张 · 单张 ${formatBytes(maxImageSize)} · GIF ${formatBytes(maxGifBytes)}`
+  const imageFormatList = 'JPEG · PNG · WebP · AVIF · GIF'
   const hasGif = images.some((entry) => isGifFile(entry.file))
+  const gifCount = images.filter((entry) => isGifFile(entry.file)).length
   const derivedGifParams = qualityToGifParams(imageQuality)
   const effectiveGifParams = gifCustom
     ? { colors: gifColors, lossy: gifLossy }
@@ -521,6 +549,18 @@ export function MediaCompressTool() {
   useEffect(() => {
     videoSourceUrlRef.current = videoSourceUrl
   }, [videoSourceUrl])
+
+  useEffect(() => {
+    setVideoPlaying(false)
+    setVideoCurrentTime(0)
+  }, [videoSourceUrl])
+
+  useEffect(() => {
+    if (mode !== 'video') {
+      setVideoPlaying(false)
+      setVideoCurrentTime(0)
+    }
+  }, [mode])
 
   useEffect(() => {
     if (mode !== 'image') return
@@ -595,6 +635,81 @@ export function MediaCompressTool() {
     setGifCustom(false)
     setGifColors(gifParams.colors)
     setGifLossy(gifParams.lossy)
+  }
+
+  function videoParamsSignature(start: number, duration: number) {
+    return JSON.stringify({
+      quality: videoQuality,
+      width: videoWidth,
+      height: videoHeight,
+      fps: videoFps,
+      format: videoFormat,
+      audio: videoAudio,
+      start,
+      duration,
+    })
+  }
+
+  function resetVideoDefaults() {
+    setVideoQuality(70)
+    setVideoWidth(0)
+    setVideoHeight(0)
+    setVideoFps(0)
+    setVideoFormat('mp4')
+    setVideoAudio('compressed')
+    setVideoSizeCustom(false)
+    if (videoMeta && videoMeta.duration > 0) {
+      setTrimStart(formatClock(0))
+      setTrimEnd(formatClock(videoMeta.duration))
+    } else {
+      setTrimStart('')
+      setTrimEnd('')
+    }
+  }
+
+  function applyVideoPreset(preset: (typeof videoPresets)[number]) {
+    setVideoQuality(preset.quality)
+    setVideoWidth(preset.width)
+    setVideoHeight(preset.height)
+    setVideoFps(preset.fps)
+    setVideoFormat(preset.format)
+    setVideoAudio(preset.audio)
+    setVideoSizeCustom(false)
+  }
+
+  function handleVideoSizeChange(value: string) {
+    if (value === 'original') {
+      setVideoSizeCustom(false)
+      setVideoWidth(0)
+      setVideoHeight(0)
+      return
+    }
+    if (value === 'custom') {
+      setVideoSizeCustom(true)
+      setVideoAdvancedOpen(true)
+      return
+    }
+    const preset = videoSizePresets.find((item) => item.id === value)
+    if (!preset) return
+    setVideoSizeCustom(false)
+    setVideoWidth(preset.width)
+    setVideoHeight(preset.height)
+  }
+
+  function resetTrimRange() {
+    if (!videoMeta || videoMeta.duration <= 0) return
+    setTrimStart(formatClock(0))
+    setTrimEnd(formatClock(videoMeta.duration))
+  }
+
+  function toggleVideoPlayback() {
+    const element = videoElementRef.current
+    if (!element) return
+    if (element.paused) {
+      void element.play().catch(() => toast.error('浏览器无法播放该视频'))
+    } else {
+      element.pause()
+    }
   }
 
   async function compressEntries(entries: ImageEntry[], options = imageOptions()) {
@@ -739,10 +854,18 @@ export function MediaCompressTool() {
     }
   }
 
+  function openImagePreview(id: string) {
+    setPreviewOriginalSize(null)
+    setPreviewResultSize(null)
+    setPreviewImageId(id)
+  }
+
   function openImageCrop(id: string) {
     const entry = images.find((item) => item.id === id)
     if (entry && isGifFile(entry.file)) return
     setPreviewImageId(null)
+    setPreviewOriginalSize(null)
+    setPreviewResultSize(null)
     setCropPosition({ x: 0, y: 0 })
     setCropZoom(1)
     setCropAspect(1)
@@ -789,7 +912,12 @@ export function MediaCompressTool() {
     setTrimEnd('')
     void readVideoMeta(url)
       .then((meta) => {
-        if (videoSelectionRef.current === selection) setVideoMeta(meta)
+        if (videoSelectionRef.current !== selection) return
+        setVideoMeta(meta)
+        if (meta.duration > 0) {
+          setTrimStart(formatClock(0))
+          setTrimEnd(formatClock(meta.duration))
+        }
       })
       .catch(() => {
         if (videoSelectionRef.current === selection) toast.warning('无法读取视频信息，裁剪暂不可用')
@@ -809,6 +937,8 @@ export function MediaCompressTool() {
     setVideoBusy(false)
     setVideoStage('idle')
     setVideoUploadProgress(0)
+    setVideoPlaying(false)
+    setVideoCurrentTime(0)
     setTrimStart('')
     setTrimEnd('')
   }
@@ -821,9 +951,15 @@ export function MediaCompressTool() {
   async function compressVideo() {
     if (!videoFile || videoUnavailable || videoBusy) return
     const sourceDuration = videoMeta?.duration ?? 0
-    const start = secondsFromInput(trimStart)
-    const end = trimEnd.trim() ? secondsFromInput(trimEnd) : sourceDuration
-    if (sourceDuration > 0 && trimEnd.trim() && end <= start) {
+    const parsedStart = parseTimeInput(trimStart)
+    const parsedEnd = parseTimeInput(trimEnd)
+    if ((trimStart.trim() && parsedStart === null) || (trimEnd.trim() && parsedEnd === null)) {
+      setVideoError('时间格式不正确，请使用 分:秒，例如 00:18')
+      return
+    }
+    const start = parsedStart ?? 0
+    const end = parsedEnd ?? sourceDuration
+    if (sourceDuration > 0 && end <= start) {
       setVideoError('结束时间必须晚于开始时间')
       return
     }
@@ -840,6 +976,7 @@ export function MediaCompressTool() {
       return
     }
     const duration = end > start ? end - start : 0
+    const signature = videoParamsSignature(start, duration)
     const controller = new AbortController()
     videoAbortRef.current = controller
     setVideoBusy(true)
@@ -880,6 +1017,7 @@ export function MediaCompressTool() {
         duration: duration > 0 ? duration : sourceDuration,
         format: videoFormat,
         audio: videoAudio,
+        paramsSignature: signature,
       })
       toast.success('视频压缩完成')
     } catch (error) {
@@ -903,6 +1041,14 @@ export function MediaCompressTool() {
   const imageProgress = images.length ? Math.round((settledImages / images.length) * 100) : 0
   const previewImage = previewImageId ? images.find((entry) => entry.id === previewImageId) : undefined
   const cropImage = cropImageId ? images.find((entry) => entry.id === cropImageId) : undefined
+  const previewOriginalDimensions = previewOriginalSize
+    ?? (previewImage?.result && previewImage.result.sourceWidth > 0
+      ? { width: previewImage.result.sourceWidth, height: previewImage.result.sourceHeight }
+      : null)
+  const previewOutputDimensions = previewResultSize
+    ?? (previewImage?.result && previewImage.result.width > 0
+      ? { width: previewImage.result.width, height: previewImage.result.height }
+      : null)
   const currentImageSignature = imageParamsSignature(imageOptions())
   const imageDirty = completedImages.length > 0
     && completedImages.some((entry) => entry.paramsSignature !== currentImageSignature)
@@ -914,7 +1060,6 @@ export function MediaCompressTool() {
     && preset.format === imageFormat
     && !gifCustom
   ))?.id
-  const activeImagePreset = imagePresets.find((preset) => preset.id === activeImagePresetId)
   const activeVideoPresetId = videoPresets.find((preset) => (
     preset.quality === videoQuality
     && preset.width === videoWidth
@@ -922,990 +1067,952 @@ export function MediaCompressTool() {
     && preset.fps === videoFps
     && preset.format === videoFormat
     && preset.audio === videoAudio
+    && !videoSizeCustom
   ))?.id
   const activeCropAspect = cropAspects.find((item) => Math.abs(item.value - cropAspect) < 0.001)?.label ?? ''
 
-  const trimStartValue = secondsFromInput(trimStart)
-  const trimEndValue = trimEnd.trim()
-    ? secondsFromInput(trimEnd)
-    : videoMeta?.duration ?? 0
   const trimAvailable = Boolean(videoMeta && videoMeta.duration > 0)
-  const trimInvalid = Boolean(trimAvailable && trimEnd.trim() && trimEndValue <= trimStartValue)
-  const trimStartInvalid = Boolean(trimAvailable && trimStartValue >= (videoMeta?.duration ?? 0))
-  const trimEndInvalid = Boolean(trimAvailable && trimEnd.trim() && trimEndValue > (videoMeta?.duration ?? 0) + 0.05)
+  const parsedTrimStart = parseTimeInput(trimStart)
+  const parsedTrimEnd = parseTimeInput(trimEnd)
+  const trimStartFormatInvalid = Boolean(trimStart.trim() && parsedTrimStart === null)
+  const trimEndFormatInvalid = Boolean(trimEnd.trim() && parsedTrimEnd === null)
+  const trimStartValue = parsedTrimStart ?? 0
+  const trimEndValue = parsedTrimEnd ?? videoMeta?.duration ?? 0
+  const trimInvalid = Boolean(
+    trimAvailable
+    && !trimStartFormatInvalid
+    && !trimEndFormatInvalid
+    && trimEndValue <= trimStartValue,
+  )
+  const trimStartInvalid = Boolean(
+    trimAvailable
+    && !trimStartFormatInvalid
+    && trimStartValue >= (videoMeta?.duration ?? 0),
+  )
+  const trimEndInvalid = Boolean(
+    trimAvailable
+    && !trimEndFormatInvalid
+    && trimEnd.trim() !== ''
+    && trimEndValue > (videoMeta?.duration ?? 0) + 0.05,
+  )
+  const trimError = !trimAvailable
+    ? ''
+    : trimStartFormatInvalid || trimEndFormatInvalid
+      ? '时间格式不正确，请使用 分:秒，例如 00:18'
+      : trimInvalid
+        ? '结束时间必须晚于开始时间'
+        : trimStartInvalid
+          ? '开始时间不能超过视频时长'
+          : trimEndInvalid
+            ? '结束时间不能超过视频时长'
+            : ''
+  const trimValid = trimAvailable && !trimError
+  const trimDuration = trimValid ? Math.max(0, trimEndValue - trimStartValue) : 0
+  const trimModified = trimValid
+    && (trimStartValue > 0.05 || Math.abs(trimEndValue - (videoMeta?.duration ?? 0)) > 0.05)
+  const sliderDuration = videoMeta?.duration ?? 0
+  const sliderTrimStart = trimAvailable
+    ? Math.min(Math.max(trimStartFormatInvalid ? 0 : trimStartValue, 0), sliderDuration)
+    : 0
+  const sliderTrimEnd = trimAvailable
+    ? Math.min(Math.max(trimEndFormatInvalid ? sliderDuration : trimEndValue, sliderTrimStart), sliderDuration)
+    : 0
   const videoSizePresetId = videoSizePresets.find((preset) => (
     preset.width === videoWidth && preset.height === videoHeight
-  ))?.id
+  ))?.id ?? (videoWidth === 1280 && videoHeight === 1280 ? '720p' : undefined)
+  const videoSizeValue = videoSizeCustom
+    ? 'custom'
+    : videoSizePresetId ?? (videoWidth === 0 && videoHeight === 0 ? 'original' : 'custom')
   const videoDimensionInvalid = (videoWidth > 0 && videoWidth < 64) || (videoHeight > 0 && videoHeight < 64)
-  const settingsDisabled = mode === 'image' ? imageBusy : videoBusy
+  const videoAdvancedSummary = `${videoFormat === 'mp4' ? 'MP4' : 'WebM'} · ${videoFps === 0 ? '原始帧率' : `${videoFps} fps`} · ${videoAudio === 'mute' ? '移除音轨' : videoAudio === 'high' ? '高音质' : '压缩音轨'}`
+  const currentVideoSignature = videoParamsSignature(trimStartValue, trimDuration)
+  const videoDirty = Boolean(videoResult) && videoResult?.paramsSignature !== currentVideoSignature
+  const videoEstimate = videoFile && videoMeta && trimValid && !videoDimensionInvalid
+    ? estimateVideoOutput({
+      sourceWidth: videoMeta.width,
+      sourceHeight: videoMeta.height,
+      sourceDuration: videoMeta.duration,
+      sourceSize: videoFile.size,
+      trimDuration,
+      quality: videoQuality,
+      maxWidth: videoWidth,
+      maxHeight: videoHeight,
+      fps: videoFps,
+      audio: videoAudio,
+    })
+    : null
   const videoProcessingLabel = videoStage === 'processing'
     ? 'FFmpeg 转码中…'
     : `上传 ${videoUploadProgress}%`
 
+  const videoStatusAlerts = (
+    <>
+      {!loggedIn && (
+        <Alert>
+          <ShieldCheck />
+          <AlertTitle>登录后压缩视频</AlertTitle>
+          <AlertDescription>视频体积大且消耗 CPU，需要登录后处理。</AlertDescription>
+          <AlertAction>
+            <Button asChild size="sm" variant="outline">
+              <a href="/admin/login?redirect=/apps/compress">去登录</a>
+            </Button>
+          </AlertAction>
+        </Alert>
+      )}
+      {loggedIn && status.data?.video === false && (
+        <Alert>
+          <CircleAlert />
+          <AlertTitle>视频压缩不可用</AlertTitle>
+          <AlertDescription>
+            {status.data.message || '请安装 FFmpeg 4.4+（需要 libx264 或 libvpx-vp9），或使用带内置 FFmpeg 的发布包。'}
+          </AlertDescription>
+        </Alert>
+      )}
+      {loggedIn && status.data?.video === true && !videoFormatAvailable && (
+        <Alert>
+          <CircleAlert />
+          <AlertTitle>当前格式不可用</AlertTitle>
+          <AlertDescription>
+            {videoFormat === 'mp4'
+              ? '服务器 FFmpeg 未启用 libx264，请切换到 WebM。'
+              : '服务器 FFmpeg 未启用 libvpx-vp9，请切换到 MP4。'}
+          </AlertDescription>
+        </Alert>
+      )}
+      {loggedIn && status.isError && (
+        <Alert variant="destructive">
+          <CircleAlert />
+          <AlertTitle>无法读取压缩服务状态</AlertTitle>
+          <AlertDescription>请检查网络或服务端日志。</AlertDescription>
+          <AlertAction>
+            <Button size="sm" variant="outline" onClick={() => void status.refetch()}>重试</Button>
+          </AlertAction>
+        </Alert>
+      )}
+    </>
+  )
+
   return (
     <Tabs value={mode} onValueChange={(value) => setMode(value as Mode)} className="media-compress gap-4">
-      <TabsList aria-label="压缩类型">
-        <TabsTrigger value="image"><ImageIcon />图片压缩</TabsTrigger>
-        <TabsTrigger value="video"><Video />视频压缩</TabsTrigger>
-      </TabsList>
+      <div className="flex justify-end">
+        <TabsList aria-label="压缩类型">
+          <TabsTrigger value="image"><ImageIcon />图片压缩</TabsTrigger>
+          <TabsTrigger value="video"><Video />视频压缩</TabsTrigger>
+        </TabsList>
+      </div>
 
-      <div className="media-compress-layout min-w-0">
-        <Card className="min-w-0">
-          <CardHeader className="border-b">
-            <CardTitle className="flex items-center gap-2">
-              <Gauge className="size-4 text-primary" />
-              压缩参数
-            </CardTitle>
-            <CardAction>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={settingsDisabled}
-                onClick={() => {
-                  if (mode === 'image') {
-                    resetImageDefaults()
-                  } else {
-                    setVideoQuality(70)
-                    setVideoWidth(0)
-                    setVideoHeight(0)
-                    setVideoFps(0)
-                    setVideoFormat('mp4')
-                    setVideoAudio('compressed')
-                    setTrimStart('')
-                    setTrimEnd('')
+      <TabsContent value="image" className="min-w-0">
+        <div className="media-compress-layout min-w-0">
+          <ParameterPanel
+            onReset={resetImageDefaults}
+            resetDisabled={imageBusy}
+            disabled={imageBusy}
+            footer={(
+              <PanelActions
+                primaryLabel={completedImages.length > 0 ? '重新压缩' : '开始压缩'}
+                busyLabel="处理中…"
+                busy={imageBusy}
+                dirty={imageDirty}
+                primaryDisabled={images.length === 0}
+                onPrimary={() => void compressEntries(images)}
+                clearDisabled={images.length === 0 || imageBusy}
+                onClear={clearImages}
+              />
+            )}
+          >
+            <PresetPicker
+              options={imagePresets}
+              value={activeImagePresetId}
+              disabled={imageBusy}
+              onValueChange={(value) => {
+                const preset = imagePresets.find((item) => item.id === value)
+                if (preset) applyImagePreset(preset)
+              }}
+            />
+
+            <QualityControl
+              label="质量"
+              value={imageQuality}
+              ariaLabel="图片压缩质量"
+              badge={imageFormat === 'png' && !hasGif ? '无损' : imageQuality}
+              disabled={imageBusy || (imageFormat === 'png' && !hasGif)}
+              onValueChange={setImageQuality}
+              tiers={imageQualityTiers}
+            />
+
+            <div className="grid gap-2">
+              <Label className="text-sm font-medium">尺寸</Label>
+              <Select
+                value={imageSizeMode}
+                onValueChange={(value) => {
+                  const nextMode = value as ImageSizeMode
+                  setImageSizeMode(nextMode)
+                  if (nextMode === 'original') {
+                    setImageMaxWidth(0)
+                    setImageMaxHeight(0)
+                    return
                   }
+                  if (nextMode === 'custom') return
+                  const size = Number(nextMode)
+                  if (!Number.isFinite(size)) return
+                  setImageMaxWidth(size)
+                  setImageMaxHeight(size)
                 }}
               >
-                <RefreshCw />
-                恢复默认
-              </Button>
-            </CardAction>
-          </CardHeader>
-
-          <CardContent>
-            <FieldSet disabled={settingsDisabled}>
-              <FieldGroup className="gap-4">
-                {mode === 'image' ? (
-                  <>
-                    <Field>
-                      <FieldLabel>预设</FieldLabel>
-                      <ToggleGroup
-                        type="single"
-                        variant="outline"
-                        size="sm"
-                        spacing={1}
-                        value={activeImagePresetId ?? ''}
-                        onValueChange={(value) => {
-                          const preset = imagePresets.find((item) => item.id === value)
-                          if (!preset) return
-                          applyImagePreset(preset)
-                        }}
-                        className="flex-wrap"
-                      >
-                        {imagePresets.map((preset) => (
-                          <ToggleGroupItem key={preset.id} value={preset.id} title={preset.description}>
-                            {preset.label}
-                          </ToggleGroupItem>
-                        ))}
-                      </ToggleGroup>
-                      {activeImagePreset && (
-                        <FieldDescription>{activeImagePreset.description}</FieldDescription>
-                      )}
-                    </Field>
-
-                    <Field>
-                      <div className="flex items-center justify-between">
-                        <FieldLabel>质量</FieldLabel>
-                        <Badge variant="secondary">{imageFormat === 'png' && !hasGif ? '无损' : imageQuality}</Badge>
-                      </div>
-                      <Slider
-                        aria-label="图片压缩质量"
-                        min={0}
-                        max={100}
-                        step={1}
-                        value={[imageQuality]}
-                        disabled={settingsDisabled || (imageFormat === 'png' && !hasGif)}
-                        onValueChange={(values) => {
-                          const value = values[0]
-                          if (value != null) setImageQuality(value)
-                        }}
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="original">不缩放</SelectItem>
+                  {imageSizePresets.map((size) => (
+                    <SelectItem key={size} value={String(size)}>{size} px</SelectItem>
+                  ))}
+                  <SelectItem value="custom">自定义</SelectItem>
+                </SelectContent>
+              </Select>
+              {imageSizeMode === 'custom' && (
+                <div className="grid gap-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="grid gap-1">
+                      <Label htmlFor="image-max-width" className="text-xs font-normal text-muted-foreground">最大宽度</Label>
+                      <Input
+                        id="image-max-width"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={7680}
+                        placeholder="不限制"
+                        value={imageMaxWidth || ''}
+                        onChange={(event) => setImageMaxWidth(dimensionFromInput(event.target.value))}
                       />
-                      <ToggleGroup
-                        type="single"
-                        variant="outline"
+                    </div>
+                    <div className="grid gap-1">
+                      <Label htmlFor="image-max-height" className="text-xs font-normal text-muted-foreground">最大高度</Label>
+                      <Input
+                        id="image-max-height"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={7680}
+                        placeholder="不限制"
+                        value={imageMaxHeight || ''}
+                        onChange={(event) => setImageMaxHeight(dimensionFromInput(event.target.value))}
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">留空表示不限制</p>
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground">只缩小，不放大</p>
+            </div>
+
+            <AdvancedSettings open={advancedOpen} onOpenChange={setAdvancedOpen} disabled={imageBusy}>
+              <div className="grid gap-2">
+                <Label className="text-sm font-medium">输出格式</Label>
+                <Select
+                  value={imageFormat}
+                  onValueChange={(value) => setImageFormat(value as ImageFormat)}
+                >
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">自动（推荐）</SelectItem>
+                    <SelectItem value="webp">WebP</SelectItem>
+                    <SelectItem value="jpeg">JPEG · 兼容</SelectItem>
+                    <SelectItem value="png">PNG · 无损</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">GIF 保持原格式，其他图片优先输出 WebP</p>
+              </div>
+            </AdvancedSettings>
+
+            {hasGif && (
+              <div className="rounded-xl border border-primary/20 bg-primary/5 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-primary">检测到 {gifCount} 个 GIF</span>
+                  {gifCustom && (
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant="secondary" className="h-5">已自定义</Badge>
+                      <Button
+                        type="button"
+                        variant="link"
                         size="sm"
-                        spacing={1}
-                        value={imageQualityTiers.find((tier) => tier.value === imageQuality)?.id ?? ''}
-                        onValueChange={(value) => {
-                          const tier = imageQualityTiers.find((item) => item.id === value)
-                          if (tier) setImageQuality(tier.value)
-                        }}
-                        className="flex-wrap"
+                        className="h-auto p-0 text-xs"
+                        onClick={resetGifCustom}
                       >
-                        {imageQualityTiers.map((tier) => (
-                          <ToggleGroupItem
-                            key={tier.id}
-                            value={tier.id}
-                            className="data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary data-[state=on]:hover:bg-primary/15"
+                        重置
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                <div className="mt-3 grid gap-3">
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5">
+                    <Label className="text-xs font-medium">颜色数</Label>
+                    <Slider
+                      aria-label="GIF 颜色数"
+                      min={2}
+                      max={256}
+                      step={1}
+                      value={[effectiveGifParams.colors]}
+                      disabled={imageBusy}
+                      onValueChange={(values) => {
+                        const value = values[0]
+                        if (value == null) return
+                        setGifCustom(true)
+                        setGifColors(value)
+                        setGifLossy(effectiveGifParams.lossy)
+                      }}
+                    />
+                    <span className="min-w-7 text-right text-xs tabular-nums text-muted-foreground">
+                      {effectiveGifParams.colors}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5">
+                    <div className="flex items-center gap-0.5">
+                      <Label className="text-xs font-medium">有损强度</Label>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="size-4 p-0 text-muted-foreground hover:bg-transparent"
+                            aria-label="GIF 有损强度说明"
                           >
-                            {tier.label} {tier.value}
-                          </ToggleGroupItem>
-                        ))}
-                      </ToggleGroup>
-                    </Field>
+                            <CircleHelp className="size-3.5" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          0 表示关闭有损压缩；数值越高体积越小，画质损失越明显。
+                          {status.data?.gifLossy === false && ' 当前服务器 gifsicle 不支持该参数，将自动忽略。'}
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
+                    <Slider
+                      aria-label="GIF 有损强度"
+                      min={0}
+                      max={200}
+                      step={1}
+                      value={[effectiveGifParams.lossy]}
+                      disabled={imageBusy || status.data?.gifLossy === false}
+                      onValueChange={(values) => {
+                        const value = values[0]
+                        if (value == null) return
+                        setGifCustom(true)
+                        setGifColors(effectiveGifParams.colors)
+                        setGifLossy(value)
+                      }}
+                    />
+                    <span className="min-w-7 text-right text-xs tabular-nums text-muted-foreground">
+                      {effectiveGifParams.lossy === 0 ? '关闭' : effectiveGifParams.lossy}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </ParameterPanel>
+          <div className="min-w-0">
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif,image/gif,.gif"
+              multiple
+              className="hidden"
+              onChange={(event) => {
+                addImages(Array.from(event.target.files ?? []))
+                event.target.value = ''
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={imageBusy}
+              className={cn(
+                'whitespace-normal rounded-xl border-2 border-dashed bg-card hover:bg-muted/30 disabled:opacity-70',
+                images.length === 0
+                  ? 'grid h-auto min-h-[22rem] w-full place-items-center px-6 py-10 text-center'
+                  : 'flex h-auto min-h-0 w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 text-left',
+                dragging && 'border-primary bg-primary/5 hover:bg-primary/5',
+              )}
+              onClick={() => imageInputRef.current?.click()}
+              onDragEnter={(event) => { event.preventDefault(); setDragging(true) }}
+              onDragOver={(event) => event.preventDefault()}
+              onDragLeave={() => setDragging(false)}
+              onDrop={handleImageDrop}
+            >
+              {images.length === 0 ? (
+                <Empty className="border-0 p-0">
+                  <EmptyHeader className="max-w-xl gap-2">
+                    <EmptyMedia
+                      variant="icon"
+                      className="mb-1 size-14 rounded-full bg-primary text-primary-foreground [&_svg:not([class*=size-])]:size-6"
+                    >
+                      {imageBusy ? <LoaderCircle className="animate-spin" /> : <Upload />}
+                    </EmptyMedia>
+                    <EmptyTitle className="text-base">
+                      {imageBusy ? '正在压缩图片…' : '拖拽、点击或粘贴图片'}
+                    </EmptyTitle>
+                    <EmptyDescription className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs">
+                      <span>{imageFormatList}</span>
+                      <span>{imageLimitText}</span>
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : (
+                <>
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground [&_svg:not([class*=size-])]:size-4">
+                      {imageBusy ? <LoaderCircle className="animate-spin" /> : <Upload />}
+                    </span>
+                    <span className="text-sm font-medium text-foreground">继续添加图片</span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-normal text-muted-foreground sm:justify-end">
+                    <span>{imageFormatList}</span>
+                    <span>{imageLimitText}</span>
+                  </span>
+                </>
+              )}
+            </Button>
 
-                    <Field>
-                      <FieldLabel>尺寸</FieldLabel>
-                      <Select
-                        value={imageSizeMode}
-                        onValueChange={(value) => {
-                          const mode = value as ImageSizeMode
-                          setImageSizeMode(mode)
-                          if (mode === 'original') {
-                            setImageMaxWidth(0)
-                            setImageMaxHeight(0)
-                            return
-                          }
-                          if (mode === 'custom') return
-                          const size = Number(mode)
-                          if (!Number.isFinite(size)) return
-                          setImageMaxWidth(size)
-                          setImageMaxHeight(size)
-                        }}
-                      >
-                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="original">不缩放</SelectItem>
-                          {imageSizePresets.map((size) => (
-                            <SelectItem key={size} value={String(size)}>{size} px</SelectItem>
-                          ))}
-                          <SelectItem value="custom">自定义</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      {imageSizeMode === 'custom' && (
-                        <>
-                          <div className="grid grid-cols-2 gap-2">
-                            <div className="grid gap-1">
-                              <Label htmlFor="image-max-width" className="text-xs text-muted-foreground">最大宽度</Label>
-                              <Input
-                                id="image-max-width"
-                                type="number"
-                                inputMode="numeric"
-                                min={1}
-                                max={7680}
-                                placeholder="不限制"
-                                value={imageMaxWidth || ''}
-                                onChange={(event) => setImageMaxWidth(dimensionFromInput(event.target.value))}
-                              />
-                            </div>
-                            <div className="grid gap-1">
-                              <Label htmlFor="image-max-height" className="text-xs text-muted-foreground">最大高度</Label>
-                              <Input
-                                id="image-max-height"
-                                type="number"
-                                inputMode="numeric"
-                                min={1}
-                                max={7680}
-                                placeholder="不限制"
-                                value={imageMaxHeight || ''}
-                                onChange={(event) => setImageMaxHeight(dimensionFromInput(event.target.value))}
-                              />
-                            </div>
-                          </div>
-                          <FieldDescription>留空表示不限制</FieldDescription>
-                        </>
-                      )}
-                      <FieldDescription>只缩小，不放大</FieldDescription>
-                    </Field>
+            {hasGif && !loggedIn && (
+              <Alert className="mt-3">
+                <ShieldCheck />
+                <AlertTitle>登录后压缩 GIF</AlertTitle>
+                <AlertDescription>GIF 动图需要服务器压缩，请登录后重新压缩。</AlertDescription>
+                <AlertAction>
+                  <Button asChild size="sm" variant="outline">
+                    <a href="/admin/login?redirect=/apps/compress">去登录</a>
+                  </Button>
+                </AlertAction>
+              </Alert>
+            )}
+            {hasGif && loggedIn && status.data?.gif === false && (
+              <Alert className="mt-3">
+                <CircleAlert />
+                <AlertTitle>GIF 压缩不可用</AlertTitle>
+                <AlertDescription>
+                  {status.data.gifMessage || '服务器未安装 gifsicle，无法压缩 GIF。'}
+                </AlertDescription>
+              </Alert>
+            )}
 
-                    <div className="grid gap-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-auto gap-1.5 px-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
-                          aria-expanded={advancedOpen}
-                          onClick={() => setAdvancedOpen((open) => !open)}
-                        >
-                          {advancedOpen ? <ChevronDown /> : <ChevronRight />}
-                          高级设置
-                        </Button>
-                        {gifCustom && (
-                          <div className="flex items-center gap-2">
-                            <Badge variant="secondary">已自定义</Badge>
-                            <Button
-                              type="button"
-                              variant="link"
-                              size="sm"
-                              className="h-auto p-0 text-xs"
-                              onClick={resetGifCustom}
-                            >
-                              重置
-                            </Button>
-                          </div>
+            {images.length > 0 && (
+              <Card className="mt-4 gap-0 overflow-hidden py-0" aria-live="polite">
+                {images.length >= 2 && (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="text-base font-semibold">{images.length} 张图片</span>
+                        {imageBusy || settledImages < images.length ? (
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            已完成 {settledImages} / {images.length}
+                          </span>
+                        ) : (
+                          <>
+                            <span className="text-xs text-muted-foreground">全部完成</span>
+                            {completedImages.length > 0 && (
+                              <>
+                                <span className="text-sm text-muted-foreground tabular-nums">
+                                  {formatBytes(totalOriginal)} → {formatBytes(totalCompressed)}
+                                </span>
+                                <Badge
+                                  variant="outline"
+                                  className={cn('font-medium', savingBadgeClass(totalOriginal, totalCompressed))}
+                                >
+                                  {sizeChangeLabel(totalOriginal, totalCompressed)}
+                                </Badge>
+                              </>
+                            )}
+                          </>
                         )}
                       </div>
-                      {advancedOpen && (
-                        <FieldGroup className="gap-4">
-                          <Field>
-                            <FieldLabel>输出格式</FieldLabel>
-                            <Select
-                              value={imageFormat}
-                              onValueChange={(value) => setImageFormat(value as ImageFormat)}
-                            >
-                              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="auto">自动（推荐）</SelectItem>
-                                <SelectItem value="webp">WebP</SelectItem>
-                                <SelectItem value="jpeg">JPEG · 兼容</SelectItem>
-                                <SelectItem value="png">PNG · 无损</SelectItem>
-                              </SelectContent>
-                            </Select>
-                            <FieldDescription>GIF 保持原格式，其他图片优先输出 WebP</FieldDescription>
-                          </Field>
-
-                          {hasGif && (
-                            <>
-                              <Field>
-                                <div className="flex items-center justify-between">
-                                  <FieldLabel>GIF 颜色数</FieldLabel>
-                                  <Badge variant="secondary">{effectiveGifParams.colors}</Badge>
-                                </div>
-                                <Slider
-                                  aria-label="GIF 颜色数"
-                                  min={2}
-                                  max={256}
-                                  step={1}
-                                  value={[effectiveGifParams.colors]}
-                                  disabled={settingsDisabled}
-                                  onValueChange={(values) => {
-                                    const value = values[0]
-                                    if (value == null) return
-                                    setGifCustom(true)
-                                    setGifColors(value)
-                                    setGifLossy(effectiveGifParams.lossy)
-                                  }}
-                                />
-                                <div className="flex justify-between text-xs text-muted-foreground">
-                                  <span>更小体积</span>
-                                  <span>更多色彩</span>
-                                </div>
-                              </Field>
-
-                              <Field>
-                                <div className="flex items-center justify-between">
-                                  <div className="flex items-center gap-1.5">
-                                    <FieldLabel>GIF 有损强度</FieldLabel>
-                                    <Tooltip>
-                                      <TooltipTrigger asChild>
-                                        <Button
-                                          type="button"
-                                          variant="ghost"
-                                          size="icon-sm"
-                                          className="size-5 text-muted-foreground"
-                                          aria-label="GIF 有损强度说明"
-                                        >
-                                          <CircleHelp className="size-3.5" />
-                                        </Button>
-                                      </TooltipTrigger>
-                                      <TooltipContent>
-                                        0 表示关闭有损压缩；数值越高体积越小，画质损失越明显。
-                                        {status.data?.gifLossy === false && ' 当前服务器 gifsicle 不支持该参数，将自动忽略。'}
-                                      </TooltipContent>
-                                    </Tooltip>
-                                  </div>
-                                  <Badge variant="secondary">{effectiveGifParams.lossy === 0 ? '关闭' : effectiveGifParams.lossy}</Badge>
-                                </div>
-                                <Slider
-                                  aria-label="GIF 有损强度"
-                                  min={0}
-                                  max={200}
-                                  step={1}
-                                  value={[effectiveGifParams.lossy]}
-                                  disabled={settingsDisabled || status.data?.gifLossy === false}
-                                  onValueChange={(values) => {
-                                    const value = values[0]
-                                    if (value == null) return
-                                    setGifCustom(true)
-                                    setGifColors(effectiveGifParams.colors)
-                                    setGifLossy(value)
-                                  }}
-                                />
-                                <FieldDescription>0 表示关闭，数值越高体积越小</FieldDescription>
-                              </Field>
-                            </>
-                          )}
-                        </FieldGroup>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <Field>
-                      <FieldLabel>预设</FieldLabel>
-                      <ToggleGroup
-                        type="single"
-                        variant="outline"
-                        size="sm"
-                        spacing={1}
-                        value={activeVideoPresetId ?? ''}
-                        onValueChange={(value) => {
-                          const preset = videoPresets.find((item) => item.id === value)
-                          if (!preset) return
-                          setVideoQuality(preset.quality)
-                          setVideoWidth(preset.width)
-                          setVideoHeight(preset.height)
-                          setVideoFps(preset.fps)
-                          setVideoFormat(preset.format)
-                          setVideoAudio(preset.audio)
-                        }}
-                        className="flex-wrap"
-                      >
-                        {videoPresets.map((preset) => (
-                          <ToggleGroupItem key={preset.id} value={preset.id}>{preset.label}</ToggleGroupItem>
-                        ))}
-                      </ToggleGroup>
-                    </Field>
-
-                    <Field>
-                      <div className="flex items-center justify-between">
-                        <FieldLabel>质量</FieldLabel>
-                        <Badge variant="secondary">{videoQuality}</Badge>
-                      </div>
-                      <Slider
-                        aria-label="视频压缩质量"
-                        min={1}
-                        max={100}
-                        step={1}
-                        value={[videoQuality]}
-                        disabled={settingsDisabled}
-                        onValueChange={(values) => {
-                          const value = values[0]
-                          if (value != null) setVideoQuality(value)
-                        }}
-                      />
-                      <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>更小体积</span>
-                        <span>均衡</span>
-                        <span>更高画质</span>
-                      </div>
-                    </Field>
-
-                    <Field>
-                      <FieldLabel>输出格式</FieldLabel>
-                      <Select
-                        value={videoFormat}
-                        onValueChange={(value) => setVideoFormat(value as VideoFormat)}
-                      >
-                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="mp4" disabled={status.data?.encoders?.h264 === false}>MP4 · H.264</SelectItem>
-                          <SelectItem value="webm" disabled={status.data?.encoders?.vp9 === false}>WebM · VP9</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </Field>
-
-                    <Field>
-                      <FieldLabel>输出尺寸</FieldLabel>
-                      <ToggleGroup
-                        type="single"
-                        variant="outline"
-                        size="sm"
-                        spacing={1}
-                        value={videoSizePresetId ?? (videoWidth === 0 && videoHeight === 0 ? 'original' : '')}
-                        onValueChange={(value) => {
-                          if (value === 'original') {
-                            setVideoWidth(0)
-                            setVideoHeight(0)
-                            return
-                          }
-                          const preset = videoSizePresets.find((item) => item.id === value)
-                          if (!preset) return
-                          setVideoWidth(preset.width)
-                          setVideoHeight(preset.height)
-                        }}
-                        className="flex-wrap"
-                      >
-                        <ToggleGroupItem value="original">原尺寸</ToggleGroupItem>
-                        {videoSizePresets.map((preset) => (
-                          <ToggleGroupItem key={preset.id} value={preset.id}>{preset.label}</ToggleGroupItem>
-                        ))}
-                      </ToggleGroup>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="grid gap-1">
-                          <Label htmlFor="video-max-width" className="text-xs text-muted-foreground">最大宽度</Label>
-                          <Input
-                            id="video-max-width"
-                            type="number"
-                            inputMode="numeric"
-                            min={64}
-                            max={7680}
-                            placeholder="自动"
-                            value={videoWidth || ''}
-                            onChange={(event) => setVideoWidth(dimensionFromInput(event.target.value))}
-                            onBlur={() => setVideoWidth((value) => clampDimension(value, 64))}
-                          />
-                        </div>
-                        <div className="grid gap-1">
-                          <Label htmlFor="video-max-height" className="text-xs text-muted-foreground">最大高度</Label>
-                          <Input
-                            id="video-max-height"
-                            type="number"
-                            inputMode="numeric"
-                            min={64}
-                            max={7680}
-                            placeholder="自动"
-                            value={videoHeight || ''}
-                            onChange={(event) => setVideoHeight(dimensionFromInput(event.target.value))}
-                            onBlur={() => setVideoHeight((value) => clampDimension(value, 64))}
-                          />
-                        </div>
-                      </div>
-                      <FieldDescription>等比缩放到宽度和高度上限内，不放大原视频。</FieldDescription>
-                    </Field>
-
-                    <Field>
-                      <FieldLabel>帧率</FieldLabel>
-                      <ToggleGroup
-                        type="single"
-                        variant="outline"
-                        size="sm"
-                        spacing={1}
-                        value={String(videoFps)}
-                        onValueChange={(value) => {
-                          const fps = Number(value)
-                          if (Number.isFinite(fps)) setVideoFps(fps)
-                        }}
-                        className="flex-wrap"
-                      >
-                        <ToggleGroupItem value="0">原始</ToggleGroupItem>
-                        {videoFpsOptions.map((fps) => (
-                          <ToggleGroupItem key={fps} value={String(fps)}>{fps} fps</ToggleGroupItem>
-                        ))}
-                      </ToggleGroup>
-                    </Field>
-
-                    <Field>
-                      <FieldLabel>音频</FieldLabel>
-                      <Select
-                        value={videoAudio}
-                        onValueChange={(value) => setVideoAudio(value as VideoAudio)}
-                      >
-                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="compressed">压缩音轨</SelectItem>
-                          <SelectItem value="high">高音质</SelectItem>
-                          <SelectItem value="mute">移除音轨</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </Field>
-
-                    <Field>
-                      <FieldLabel className="flex items-center gap-2"><Scissors className="size-3.5" />裁剪片段</FieldLabel>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="grid gap-1">
-                          <Label htmlFor="video-trim-start" className="text-xs text-muted-foreground">开始（秒）</Label>
-                          <Input
-                            id="video-trim-start"
-                            type="number"
-                            inputMode="decimal"
-                            min={0}
-                            step={0.1}
-                            placeholder="0"
-                            value={trimStart}
-                            disabled={!trimAvailable}
-                            onChange={(event) => setTrimStart(event.target.value)}
-                          />
-                        </div>
-                        <div className="grid gap-1">
-                          <Label htmlFor="video-trim-end" className="text-xs text-muted-foreground">结束（秒）</Label>
-                          <Input
-                            id="video-trim-end"
-                            type="number"
-                            inputMode="decimal"
-                            min={0}
-                            step={0.1}
-                            placeholder={videoMeta?.duration ? videoMeta.duration.toFixed(1) : '自动'}
-                            value={trimEnd}
-                            disabled={!trimAvailable}
-                            onChange={(event) => setTrimEnd(event.target.value)}
-                          />
-                        </div>
-                      </div>
-                      <FieldDescription className={cn((trimInvalid || trimStartInvalid || trimEndInvalid) && 'text-destructive')}>
-                        {!trimAvailable
-                          ? videoMeta
-                            ? '无法读取可裁剪时长，将处理整段视频。'
-                            : '选择视频后可以按秒裁剪。'
-                          : trimInvalid
-                            ? '结束时间必须晚于开始时间。'
-                            : trimStartInvalid
-                              ? '开始时间不能超过视频时长。'
-                              : trimEndInvalid
-                                ? '结束时间不能超过视频时长。'
-                              : `原视频时长 ${formatDuration(videoMeta?.duration ?? 0)}，留空表示处理整段。`}
-                      </FieldDescription>
-                    </Field>
-                  </>
-                )}
-              </FieldGroup>
-            </FieldSet>
-          </CardContent>
-
-          <CardFooter className="flex-wrap gap-2">
-            {mode === 'image' ? (
-              <>
-                <Button
-                  type="button"
-                  variant="default"
-                  className="flex-1 gap-2"
-                  disabled={images.length === 0 || imageBusy}
-                  onClick={() => void compressEntries(images)}
-                >
-                  {imageBusy ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
-                  <span>{imageBusy ? '处理中…' : completedImages.length > 0 ? '重新压缩' : '开始压缩'}</span>
-                  {imageDirty && !imageBusy && (
-                    <span className="text-xs font-normal opacity-90">参数已更改</span>
-                  )}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={images.length === 0 || imageBusy}
-                  onClick={clearImages}
-                >
-                  <Trash2 />
-                  清空
-                </Button>
-              </>
-            ) : (
-              <>
-                {videoBusy ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="flex-1"
-                    onClick={cancelVideo}
-                  >
-                    <X />
-                    取消压缩
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="flex-1"
-                    disabled={!videoFile || videoUnavailable || trimInvalid || trimStartInvalid || trimEndInvalid || videoDimensionInvalid}
-                    onClick={() => void compressVideo()}
-                  >
-                    <RefreshCw />
-                    开始压缩
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={!videoFile || videoBusy}
-                  onClick={clearVideo}
-                >
-                  <Trash2 />
-                  清空
-                </Button>
-              </>
-            )}
-          </CardFooter>
-        </Card>
-
-        <TabsContent value="image" className="min-w-0">
-          <input
-            ref={imageInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/avif,image/gif,.gif"
-            multiple
-            className="hidden"
-            onChange={(event) => {
-              addImages(Array.from(event.target.files ?? []))
-              event.target.value = ''
-            }}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            disabled={imageBusy}
-            className={cn(
-              'whitespace-normal rounded-xl border-2 border-dashed bg-card hover:bg-muted/30 disabled:opacity-70',
-              images.length === 0
-                ? 'grid h-auto min-h-[22rem] w-full place-items-center px-6 py-10 text-center'
-                : 'flex h-auto min-h-0 w-full flex-wrap items-center justify-start gap-x-3 gap-y-1 px-4 py-3 text-left text-sm font-normal',
-              dragging && 'border-primary bg-primary/5 hover:bg-primary/5',
-            )}
-            onClick={() => imageInputRef.current?.click()}
-            onDragEnter={(event) => { event.preventDefault(); setDragging(true) }}
-            onDragOver={(event) => event.preventDefault()}
-            onDragLeave={() => setDragging(false)}
-            onDrop={handleImageDrop}
-          >
-            {images.length === 0 ? (
-              <Empty className="border-0 p-0">
-                <EmptyHeader className="max-w-xl gap-2">
-                  <EmptyMedia
-                    variant="icon"
-                    className="mb-1 size-14 rounded-full bg-primary text-primary-foreground [&_svg:not([class*=size-])]:size-6"
-                  >
-                    {imageBusy ? <LoaderCircle className="animate-spin" /> : <Upload />}
-                  </EmptyMedia>
-                  <EmptyTitle className="text-base">
-                    {imageBusy ? '正在压缩图片…' : '拖拽、点击或粘贴图片'}
-                  </EmptyTitle>
-                  <EmptyDescription className="text-xs">
-                    {imageLimitText}
-                  </EmptyDescription>
-                </EmptyHeader>
-                <EmptyContent className="mt-1">
-                  <p className="text-xs text-muted-foreground">支持 JPEG、PNG、WebP、AVIF、GIF</p>
-                </EmptyContent>
-              </Empty>
-            ) : (
-              <>
-                {imageBusy && <LoaderCircle className="size-4 animate-spin" />}
-                <span className="font-medium text-foreground">+ 继续添加图片</span>
-                <span className="text-xs text-muted-foreground">{imageLimitText}</span>
-              </>
-            )}
-          </Button>
-
-          {hasGif && !loggedIn && (
-            <Alert className="mt-3">
-              <ShieldCheck />
-              <AlertTitle>登录后压缩 GIF</AlertTitle>
-              <AlertDescription>GIF 动图需要服务器压缩，请登录后重新压缩。</AlertDescription>
-              <AlertAction>
-                <Button asChild size="sm" variant="outline">
-                  <a href="/admin/login?redirect=/apps/compress">去登录</a>
-                </Button>
-              </AlertAction>
-            </Alert>
-          )}
-          {hasGif && loggedIn && status.data?.gif === false && (
-            <Alert className="mt-3">
-              <CircleAlert />
-              <AlertTitle>GIF 压缩不可用</AlertTitle>
-              <AlertDescription>
-                {status.data.gifMessage || '服务器未安装 gifsicle，无法压缩 GIF。'}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {images.length > 0 && (
-            <Card className="mt-4 gap-0 overflow-hidden py-0" aria-live="polite">
-              {images.length >= 2 && (
-                <>
-                  <CardHeader className="border-b p-4 pb-3">
-                    <CardTitle className="flex items-center gap-2 text-sm"><Images />{images.length} 张图片</CardTitle>
-                    <CardDescription>
-                      {imageBusy || settledImages < images.length
-                        ? `已完成 ${settledImages} / ${images.length}`
-                        : completedImages.length
-                          ? `全部完成 · ${formatBytes(totalOriginal)} → ${formatBytes(totalCompressed)} · ${sizeChangeLabel(totalOriginal, totalCompressed)}`
-                          : '等待处理'}
-                    </CardDescription>
-                    <CardAction className="flex flex-wrap items-center justify-end gap-2">
                       <Button
                         size="sm"
                         variant="outline"
                         disabled={!completedImages.length || imageZipBusy || imageBusy}
                         onClick={() => void downloadAllImages()}
                       >
-                        {imageZipBusy ? <LoaderCircle className="animate-spin" /> : <FileArchive />}
+                        {imageZipBusy ? <LoaderCircle className="animate-spin" /> : <Download />}
                         打包下载
                       </Button>
-                    </CardAction>
-                  </CardHeader>
-                  <Progress value={imageProgress} className="h-0.5 rounded-none" />
-                </>
-              )}
-              <CardContent className="divide-y p-0">
-                {images.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-3 p-3 sm:grid-cols-[3.75rem_minmax(0,1fr)_auto_auto]"
-                  >
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-13 shrink-0 overflow-hidden rounded-lg p-0 sm:size-15"
-                      aria-label={`预览 ${entry.file.name}`}
-                      onClick={() => setPreviewImageId(entry.id)}
-                    >
-                      <img
-                        src={entry.result?.url ?? entry.sourceUrl}
-                        alt=""
-                        className="size-full bg-muted object-cover"
-                      />
-                    </Button>
-                    <div className="grid min-w-0 gap-1">
-                      <span className="truncate text-sm font-medium">{entry.file.name}</span>
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                        <Badge variant="outline" className="font-normal text-muted-foreground">
-                          {isGifFile(entry.file) ? '服务器处理' : '本地处理'}
-                        </Badge>
-                        {entry.status === 'compressing' && (
-                          <><LoaderCircle className="size-3.5 animate-spin" />正在压缩</>
-                        )}
-                        {entry.status === 'error' && <span className="text-destructive">{entry.error}</span>}
-                        {entry.status === 'done' && entry.result && (
-                          <>
-                            {entry.result.kind === 'gif' ? (
-                              <Badge variant="outline">GIF</Badge>
-                            ) : (
-                              <Badge variant="outline">{entry.result.width} × {entry.result.height}</Badge>
-                            )}
-                            {entry.result.skipped ? (
-                              <Badge variant="outline">未压缩有效</Badge>
-                            ) : (
-                              <Badge variant="secondary">{sizeChangeLabel(entry.file.size, entry.result.size)}</Badge>
-                            )}
-                            {entry.crop && <Badge variant="outline">已裁剪</Badge>}
-                          </>
-                        )}
-                        {entry.status === 'ready' && '等待压缩'}
-                      </div>
-                      {savingsHint(entry) && (
-                        <p className="text-xs text-muted-foreground">{savingsHint(entry)}</p>
-                      )}
                     </div>
-                    <div className="hidden items-baseline gap-1 text-xs text-muted-foreground sm:flex">
-                      <span>{formatBytes(entry.file.size)}</span>
-                      <span>→</span>
-                      <strong className="text-sm text-foreground">{entry.result ? formatBytes(entry.result.size) : '—'}</strong>
-                    </div>
-                    <div className="flex gap-1">
-                      {entry.status !== 'compressing' && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              type="button"
-                              size="icon-sm"
-                              variant="ghost"
-                              aria-label={`重新压缩 ${entry.file.name}`}
-                              disabled={imageBusy}
-                              onClick={() => void compressEntries([entry])}
-                            >
-                              <RefreshCw />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>重新压缩这一张</TooltipContent>
-                        </Tooltip>
-                      )}
-                      {entry.result && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              type="button"
-                              size="icon-sm"
+                    {imageBusy && <Progress value={imageProgress} className="h-0.5 rounded-none" />}
+                  </>
+                )}
+                <CardContent className="divide-y p-0">
+                  {images.map((entry) => {
+                    const gif = isGifFile(entry.file)
+                    const hint = savingsHint(entry)
+                    return (
+                      <div
+                        key={entry.id}
+                        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3"
+                      >
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-12 shrink-0 overflow-hidden rounded-lg p-0 sm:size-14"
+                          aria-label={`预览 ${entry.file.name}`}
+                          onClick={() => openImagePreview(entry.id)}
+                        >
+                          <img
+                            src={entry.result?.url ?? entry.sourceUrl}
+                            alt=""
+                            className="size-full bg-muted object-cover"
+                          />
+                        </Button>
+                        <div className="min-w-0 flex-1 basis-[min(12rem,100%)]">
+                          <div className="truncate text-sm font-medium" title={entry.file.name}>{entry.file.name}</div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            {entry.status === 'done' && entry.result && (
+                              entry.result.skipped ? (
+                                <Badge variant="outline" className="font-normal text-muted-foreground">
+                                  未压缩有效
+                                </Badge>
+                              ) : (
+                                <Badge
+                                  variant="outline"
+                                  className={cn('font-medium', savingBadgeClass(entry.file.size, entry.result.size))}
+                                >
+                                  {sizeChangeLabel(entry.file.size, entry.result.size)}
+                                </Badge>
+                              )
+                            )}
+                            <Badge
                               variant="outline"
-                              aria-label={`下载 ${entry.result.filename}`}
-                              onClick={() => triggerDownload(entry.result!.url, entry.result!.filename)}
+                              className={cn(
+                                'font-normal',
+                                gif
+                                  ? 'border-primary/20 bg-primary/10 text-primary'
+                                  : 'border-border bg-muted/60 text-muted-foreground',
+                              )}
                             >
-                              <Download />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>下载</TooltipContent>
-                        </Tooltip>
-                      )}
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            size="icon-sm"
-                            variant="ghost"
-                            className="hover:text-destructive"
-                            aria-label={`移除 ${entry.file.name}`}
-                            disabled={imageBusy}
-                            onClick={() => removeImage(entry.id)}
-                          >
-                            <Trash2 />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>删除</TooltipContent>
-                      </Tooltip>
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          )}
-        </TabsContent>
-
-        <TabsContent value="video" className="min-w-0">
-          <input
-            ref={videoInputRef}
-            type="file"
-            accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo"
-            className="hidden"
-            onChange={(event) => {
-              chooseVideo(event.target.files?.[0] ?? null)
-              event.target.value = ''
-            }}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            disabled={videoBusy}
-            className={cn(
-              'grid h-auto min-h-[22rem] w-full place-items-center whitespace-normal rounded-xl border-2 border-dashed bg-card px-6 py-10 text-center hover:bg-muted/30 disabled:opacity-70 aria-expanded:bg-card',
-              videoFile && 'min-h-40 py-6',
-              dragging && 'border-primary bg-primary/5 hover:bg-primary/5',
+                              {gif ? '服务器处理' : '本地处理'}
+                            </Badge>
+                            {entry.crop && (
+                              <Badge variant="outline" className="font-normal text-muted-foreground">
+                                已裁剪
+                              </Badge>
+                            )}
+                            {entry.status === 'compressing' && (
+                              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                                <LoaderCircle className="size-3.5 animate-spin" />
+                                正在压缩
+                              </span>
+                            )}
+                            {entry.status === 'error' && (
+                              <span className="text-xs text-destructive">{entry.error}</span>
+                            )}
+                            {entry.status === 'ready' && (
+                              <span className="text-xs text-muted-foreground">等待压缩</span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex w-full items-center justify-between gap-2 ps-[3.75rem] sm:w-auto sm:justify-end sm:ps-0">
+                          <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+                            <span className="text-xs text-muted-foreground line-through decoration-muted-foreground/60 tabular-nums">
+                              {formatBytes(entry.file.size)}
+                            </span>
+                            <span className="text-sm font-semibold tabular-nums">
+                              {entry.result ? formatBytes(entry.result.size) : '—'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-0.5">
+                            {entry.status !== 'compressing' && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    size="icon-sm"
+                                    variant="ghost"
+                                    aria-label={`重新压缩 ${entry.file.name}`}
+                                    disabled={imageBusy}
+                                    onClick={() => void compressEntries([entry])}
+                                  >
+                                    <RefreshCw />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>重新压缩这一张</TooltipContent>
+                              </Tooltip>
+                            )}
+                            {entry.result && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    size="icon-sm"
+                                    variant="ghost"
+                                    aria-label={`下载 ${entry.result.filename}`}
+                                    onClick={() => triggerDownload(entry.result!.url, entry.result!.filename)}
+                                  >
+                                    <Download />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>下载</TooltipContent>
+                              </Tooltip>
+                            )}
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  className="hover:text-destructive"
+                                  aria-label={`移除 ${entry.file.name}`}
+                                  disabled={imageBusy}
+                                  onClick={() => removeImage(entry.id)}
+                                >
+                                  <Trash2 />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>删除</TooltipContent>
+                            </Tooltip>
+                          </div>
+                        </div>
+                        {hint && (
+                          <div className="w-full ps-[3.75rem]">
+                            {hint.tone === 'warning' ? (
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-xs leading-relaxed text-warning">
+                                <span>{hint.text}</span>
+                              </div>
+                            ) : (
+                              <p className="text-xs text-muted-foreground">{hint.text}</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </CardContent>
+              </Card>
             )}
-            onClick={() => videoInputRef.current?.click()}
-            onDragEnter={(event) => { event.preventDefault(); setDragging(true) }}
-            onDragOver={(event) => event.preventDefault()}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(event) => {
-              event.preventDefault()
-              setDragging(false)
-              chooseVideo(event.dataTransfer.files[0] ?? null)
-            }}
-          >
-            <Empty className="border-0 p-0">
-              <EmptyHeader className="max-w-xl gap-2">
-                <EmptyMedia
-                  variant="icon"
-                  className={cn(
-                    'mb-1 size-14 rounded-full bg-primary text-primary-foreground [&_svg:not([class*=size-])]:size-6',
-                    videoFile && 'size-10 [&_svg:not([class*=size-])]:size-4',
-                  )}
-                >
-                  <Video />
-                </EmptyMedia>
-                <EmptyTitle className="text-base">{videoFile ? '更换视频' : '拖拽或点击选择视频'}</EmptyTitle>
-                <EmptyDescription className="text-xs">
-                  最大 {formatBytes(maxVideoBytes)}
-                  <span className="mt-1 block">
-                    {!loggedIn
-                      ? '视频压缩需要登录后使用'
-                      : status.isError
-                        ? '无法确认服务器 FFmpeg 状态'
-                        : status.data?.video === false
-                          ? status.data.message || '服务器尚未安装可用的 FFmpeg'
-                        : '支持裁剪、缩放、帧率、音轨和 MP4 / WebM 输出'}
-                  </span>
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent className="mt-1">
-                <div className="flex flex-wrap justify-center gap-1">
-                  {['MP4', 'MOV', 'WebM', 'MKV', 'AVI'].map((format) => (
-                    <Badge key={format} variant="outline">{format}</Badge>
-                  ))}
+          </div>
+        </div>
+      </TabsContent>
+
+      <TabsContent value="video" className="min-w-0">
+        <input
+          ref={videoInputRef}
+          type="file"
+          accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo"
+          className="hidden"
+          onChange={(event) => {
+            chooseVideo(event.target.files?.[0] ?? null)
+            event.target.value = ''
+          }}
+        />
+        {videoFile ? (
+          <div className="media-compress-layout min-w-0">
+            <ParameterPanel
+              onReset={resetVideoDefaults}
+              resetDisabled={videoBusy}
+              disabled={videoBusy}
+              footer={(
+                <PanelActions
+                  primaryLabel={videoResult ? '重新压缩' : '开始压缩'}
+                  busyLabel="取消压缩"
+                  busy={videoBusy}
+                  busyIcon={<X />}
+                  onBusyClick={cancelVideo}
+                  dirty={videoDirty}
+                  primaryIcon={videoResult ? <RefreshCw /> : <Play />}
+                  primaryDisabled={!videoFile || videoUnavailable || trimInvalid || trimStartInvalid || trimEndInvalid || trimStartFormatInvalid || trimEndFormatInvalid || videoDimensionInvalid}
+                  onPrimary={() => void compressVideo()}
+                  clearDisabled={!videoFile || videoBusy}
+                  onClear={clearVideo}
+                />
+              )}
+            >
+              <PresetPicker
+                options={videoPresets}
+                value={activeVideoPresetId}
+                disabled={videoBusy}
+                onValueChange={(value) => {
+                  const preset = videoPresets.find((item) => item.id === value)
+                  if (preset) applyVideoPreset(preset)
+                }}
+              />
+              <QualityControl
+                label="质量"
+                value={videoQuality}
+                min={1}
+                max={100}
+                ariaLabel="视频压缩质量"
+                disabled={videoBusy}
+                onValueChange={setVideoQuality}
+                endLabels={['更小体积', '更高画质']}
+              />
+              <div className="grid gap-2">
+                <Label className="text-sm font-medium">尺寸</Label>
+                <Select value={videoSizeValue} onValueChange={handleVideoSizeChange}>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="original">原尺寸</SelectItem>
+                    {videoSizePresets.map((preset) => (
+                      <SelectItem key={preset.id} value={preset.id}>{preset.label}</SelectItem>
+                    ))}
+                    <SelectItem value="custom">自定义</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">只缩小，不放大</p>
+              </div>
+              <AdvancedSettings
+                open={videoAdvancedOpen}
+                onOpenChange={setVideoAdvancedOpen}
+                summary={videoAdvancedSummary}
+                disabled={videoBusy}
+              >
+                <div className="grid gap-2">
+                  <Label className="text-sm font-medium">输出格式</Label>
+                  <Select value={videoFormat} onValueChange={(value) => setVideoFormat(value as VideoFormat)}>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="mp4" disabled={status.data?.encoders?.h264 === false}>MP4 · H.264</SelectItem>
+                      <SelectItem value="webm" disabled={status.data?.encoders?.vp9 === false}>WebM · VP9</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
-              </EmptyContent>
-            </Empty>
-          </Button>
-
-          {!loggedIn && (
-            <Alert className="mt-3">
-              <ShieldCheck />
-              <AlertTitle>登录后压缩视频</AlertTitle>
-              <AlertDescription>视频体积大且消耗 CPU，需要登录后处理。</AlertDescription>
-              <AlertAction>
-                <Button asChild size="sm" variant="outline">
-                  <a href="/admin/login?redirect=/apps/compress">去登录</a>
-                </Button>
-              </AlertAction>
-            </Alert>
-          )}
-          {loggedIn && status.data?.video === false && (
-            <Alert className="mt-3">
-              <CircleAlert />
-              <AlertTitle>视频压缩不可用</AlertTitle>
-              <AlertDescription>
-                {status.data.message || '请安装 FFmpeg 4.4+（需要 libx264 或 libvpx-vp9），或使用带内置 FFmpeg 的发布包。'}
-              </AlertDescription>
-            </Alert>
-          )}
-          {loggedIn && status.data?.video === true && !videoFormatAvailable && (
-            <Alert className="mt-3">
-              <CircleAlert />
-              <AlertTitle>当前格式不可用</AlertTitle>
-              <AlertDescription>
-                {videoFormat === 'mp4'
-                  ? '服务器 FFmpeg 未启用 libx264，请切换到 WebM。'
-                  : '服务器 FFmpeg 未启用 libvpx-vp9，请切换到 MP4。'}
-              </AlertDescription>
-            </Alert>
-          )}
-          {loggedIn && status.isError && (
-            <Alert className="mt-3" variant="destructive">
-              <CircleAlert />
-              <AlertTitle>无法读取压缩服务状态</AlertTitle>
-              <AlertDescription>请检查网络或服务端日志。</AlertDescription>
-              <AlertAction>
-                <Button size="sm" variant="outline" onClick={() => void status.refetch()}>重试</Button>
-              </AlertAction>
-            </Alert>
-          )}
-
-          {videoFile && (
-            <Card size="sm" className="mt-4">
-              <CardHeader className="border-b">
-                <CardTitle className="flex min-w-0 items-center gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground [&_svg]:size-4">
-                    <Video />
-                  </span>
-                  <span className="truncate">{videoFile.name}</span>
-                </CardTitle>
-                <CardDescription>
-                  {formatBytes(videoFile.size)}
-                  {videoMeta && (
-                    <> · {videoMeta.width} × {videoMeta.height} · {formatDuration(videoMeta.duration)}</>
-                  )}
-                </CardDescription>
-                {videoBusy && (
-                  <CardAction>
-                    <Badge variant="secondary">
-                      <LoaderCircle className="animate-spin" />
-                      {videoStage === 'processing' ? '转码中' : '上传中'}
-                    </Badge>
-                  </CardAction>
-                )}
-              </CardHeader>
-              <CardContent className="grid gap-3">
-                {videoSourceUrl && !videoResult && (
-                  <video
-                    src={videoSourceUrl}
-                    controls
-                    preload="metadata"
-                    className="max-h-72 w-full rounded-lg bg-black object-contain"
-                  />
-                )}
-                {videoBusy && (
-                  <div className="grid gap-1.5 rounded-lg bg-muted/50 p-3">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1.5">
-                        <LoaderCircle className="size-3.5 animate-spin" />
-                        {videoProcessingLabel}
-                      </span>
-                      {videoStage === 'uploading' && <span>{videoUploadProgress}%</span>}
+                <div className="grid gap-2">
+                  <Label className="text-sm font-medium">帧率</Label>
+                  <Select
+                    value={String(videoFps)}
+                    onValueChange={(value) => {
+                      const fps = Number(value)
+                      if (Number.isFinite(fps)) setVideoFps(fps)
+                    }}
+                  >
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">原始帧率</SelectItem>
+                      {videoFpsOptions.map((fps) => (
+                        <SelectItem key={fps} value={String(fps)}>{fps} fps</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label className="text-sm font-medium">音频</Label>
+                  <Select value={videoAudio} onValueChange={(value) => setVideoAudio(value as VideoAudio)}>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="compressed">压缩音轨</SelectItem>
+                      <SelectItem value="high">高音质</SelectItem>
+                      <SelectItem value="mute">移除音轨</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {videoSizeValue === 'custom' && (
+                  <div className="grid gap-2">
+                    <Label className="text-sm font-medium">自定义宽高</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="grid gap-1">
+                        <Label htmlFor="video-max-width" className="text-xs font-normal text-muted-foreground">最大宽度</Label>
+                        <Input
+                          id="video-max-width"
+                          type="number"
+                          inputMode="numeric"
+                          min={64}
+                          max={7680}
+                          placeholder="不限制"
+                          value={videoWidth || ''}
+                          onChange={(event) => setVideoWidth(dimensionFromInput(event.target.value))}
+                          onBlur={() => setVideoWidth((value) => clampDimension(value, 64))}
+                        />
+                      </div>
+                      <div className="grid gap-1">
+                        <Label htmlFor="video-max-height" className="text-xs font-normal text-muted-foreground">最大高度</Label>
+                        <Input
+                          id="video-max-height"
+                          type="number"
+                          inputMode="numeric"
+                          min={64}
+                          max={7680}
+                          placeholder="不限制"
+                          value={videoHeight || ''}
+                          onChange={(event) => setVideoHeight(dimensionFromInput(event.target.value))}
+                          onBlur={() => setVideoHeight((value) => clampDimension(value, 64))}
+                        />
+                      </div>
                     </div>
-                    <Progress value={videoStage === 'processing' ? 100 : videoUploadProgress} />
+                    <p className="text-xs text-muted-foreground">留空表示不限制</p>
                   </div>
                 )}
-                {videoError && (
-                  <Alert variant="destructive">
-                    <CircleAlert />
-                    <AlertTitle>压缩失败</AlertTitle>
-                    <AlertDescription>{videoError}</AlertDescription>
-                  </Alert>
-                )}
-              </CardContent>
-            </Card>
-          )}
+              </AdvancedSettings>
+            </ParameterPanel>
 
+            <div className="grid min-w-0 gap-4">
+              {videoStatusAlerts}
+              <Card className="min-w-0 gap-0 overflow-hidden py-0">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
+                  <div className="grid min-w-0 gap-1.5">
+                    <div className="truncate text-base font-semibold sm:text-lg" title={videoFile.name}>{videoFile.name}</div>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                      <span className="tabular-nums">
+                        {videoMeta
+                          ? `${videoMeta.width}×${videoMeta.height} · ${formatDurationChinese(videoMeta.duration)} · ${formatBytes(videoFile.size)}`
+                          : `${formatBytes(videoFile.size)} · 读取视频信息…`}
+                      </span>
+                      <Badge variant="outline" className="border-primary/20 bg-primary/10 font-normal text-primary">
+                        服务器处理，完成后自动清理
+                      </Badge>
+                      {videoBusy && (
+                        <Badge variant="secondary" className="font-normal">
+                          <LoaderCircle className="animate-spin" />
+                          {videoStage === 'processing' ? '转码中' : '上传中'}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={videoBusy}
+                    onClick={() => videoInputRef.current?.click()}
+                  >
+                    更换视频
+                  </Button>
+                </div>
+                <div className="grid gap-4 p-5">
+                  {videoSourceUrl && (
+                    <div className="group/player relative aspect-video w-full overflow-hidden rounded-xl bg-black">
+                      <video
+                        ref={videoElementRef}
+                        src={videoSourceUrl}
+                        playsInline
+                        preload="metadata"
+                        className="size-full cursor-pointer object-contain"
+                        onClick={toggleVideoPlayback}
+                        onPlay={() => setVideoPlaying(true)}
+                        onPause={() => setVideoPlaying(false)}
+                        onEnded={() => setVideoPlaying(false)}
+                        onTimeUpdate={(event) => setVideoCurrentTime(event.currentTarget.currentTime)}
+                      />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+                      <button
+                        type="button"
+                        aria-label={videoPlaying ? '暂停视频' : '播放视频'}
+                        onClick={toggleVideoPlayback}
+                        className={cn(
+                          'absolute left-1/2 top-1/2 z-10 grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-black shadow-lg transition-opacity hover:bg-white/90 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-white/70 focus-visible:outline-none',
+                          videoPlaying ? 'opacity-0 group-hover/player:opacity-100' : 'opacity-100',
+                        )}
+                      >
+                        {videoPlaying
+                          ? <Pause className="size-5 fill-current" />
+                          : <Play className="size-5 translate-x-0.5 fill-current" />}
+                      </button>
+                      <span className="pointer-events-none absolute bottom-3 left-4 z-10 text-xs font-medium tabular-nums text-white">
+                        {formatClock(videoCurrentTime)} / {formatClock(videoMeta?.duration ?? 0)}
+                      </span>
+                    </div>
+                  )}
+                  {videoBusy && (
+                    <div className="grid gap-1.5 rounded-lg bg-muted/50 p-3">
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <span className="flex items-center gap-1.5">
+                          <LoaderCircle className="size-3.5 animate-spin" />
+                          {videoProcessingLabel}
+                        </span>
+                        {videoStage === 'uploading' && <span>{videoUploadProgress}%</span>}
+                      </div>
+                      <Progress value={videoStage === 'processing' ? 100 : videoUploadProgress} />
+                    </div>
+                  )}
+                  {trimAvailable && (
+                    <div className="grid gap-3 rounded-xl border border-border p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium">裁剪片段</span>
+                        <span className="text-xs text-muted-foreground">
+                          {trimError ? '保留 —' : `保留 ${formatKeepDuration(trimDuration)}`}
+                        </span>
+                      </div>
+                      <Slider
+                        aria-label="裁剪区间"
+                        min={0}
+                        max={videoMeta?.duration ?? 0}
+                        step={1}
+                        value={[sliderTrimStart, sliderTrimEnd]}
+                        disabled={videoBusy}
+                        className="[&_[data-slot=slider-track]]:h-2 [&_[data-slot=slider-thumb]]:size-4"
+                        onValueChange={(values) => {
+                          const [nextStart, nextEnd] = values
+                          if (nextStart != null) setTrimStart(formatClock(Math.round(nextStart)))
+                          if (nextEnd != null) setTrimEnd(formatClock(Math.round(nextEnd)))
+                        }}
+                      />
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <div className="flex items-center gap-2">
+                          <Label htmlFor="video-trim-start" className="text-sm font-normal">开始</Label>
+                          <Input
+                            id="video-trim-start"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            spellCheck={false}
+                            placeholder="00:00"
+                            value={trimStart}
+                            disabled={videoBusy}
+                            onChange={(event) => setTrimStart(event.target.value)}
+                            onBlur={() => {
+                              const parsed = parseTimeInput(trimStart)
+                              if (parsed != null) setTrimStart(formatClock(parsed))
+                            }}
+                            className="h-9 w-24 tabular-nums"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Label htmlFor="video-trim-end" className="text-sm font-normal">结束</Label>
+                          <Input
+                            id="video-trim-end"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            spellCheck={false}
+                            placeholder={formatClock(videoMeta?.duration ?? 0)}
+                            value={trimEnd}
+                            disabled={videoBusy}
+                            onChange={(event) => setTrimEnd(event.target.value)}
+                            onBlur={() => {
+                              const parsed = parseTimeInput(trimEnd)
+                              if (parsed != null) setTrimEnd(formatClock(parsed))
+                            }}
+                            className="h-9 w-24 tabular-nums"
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="ms-auto h-auto px-1 text-xs font-normal text-muted-foreground hover:bg-transparent hover:text-foreground"
+                          disabled={videoBusy || (!trimModified && !trimError)}
+                          onClick={resetTrimRange}
+                        >
+                          重置
+                        </Button>
+                      </div>
+                      {trimError && <p className="text-xs text-destructive">{trimError}</p>}
+                    </div>
+                  )}
+                  {videoEstimate && (
+                    <div className="rounded-xl border border-success/25 bg-success/10 px-4 py-3 text-sm text-success">
+                      预计输出约 {formatBytes(videoEstimate.bytes)}，比原视频小约 {videoEstimate.savingPercent}%
+                    </div>
+                  )}
+                  {videoError && (
+                    <Alert variant="destructive">
+                      <CircleAlert />
+                      <AlertTitle>压缩失败</AlertTitle>
+                      <AlertDescription>{videoError}</AlertDescription>
+                      <AlertAction>
+                        <Button size="sm" variant="outline" disabled={videoBusy} onClick={() => void compressVideo()}>
+                          重试
+                        </Button>
+                      </AlertAction>
+                    </Alert>
+                  )}
+                </div>
+              </Card>
           {videoResult && (
-            <Card size="sm" className="mt-4">
+            <Card size="sm">
               <CardHeader className="border-b">
                 <CardTitle className="flex items-center gap-2">
                   <Download className="size-4 text-primary" />
@@ -1956,8 +2063,63 @@ export function MediaCompressTool() {
               </CardContent>
             </Card>
           )}
-        </TabsContent>
-      </div>
+            </div>
+          </div>
+        ) : (
+          <div className="mx-auto grid w-full max-w-3xl gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={videoBusy}
+              className={cn(
+                'grid h-auto min-h-[22rem] w-full place-items-center whitespace-normal rounded-xl border-2 border-dashed bg-card px-6 py-10 text-center hover:bg-muted/30 disabled:opacity-70',
+                dragging && 'border-primary bg-primary/5 hover:bg-primary/5',
+              )}
+              onClick={() => videoInputRef.current?.click()}
+              onDragEnter={(event) => { event.preventDefault(); setDragging(true) }}
+              onDragOver={(event) => event.preventDefault()}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(event) => {
+                event.preventDefault()
+                setDragging(false)
+                chooseVideo(event.dataTransfer.files[0] ?? null)
+              }}
+            >
+              <Empty className="border-0 p-0">
+                <EmptyHeader className="max-w-xl gap-2">
+                  <EmptyMedia
+                    variant="icon"
+                    className="mb-1 size-14 rounded-full bg-primary text-primary-foreground [&_svg:not([class*=size-])]:size-6"
+                  >
+                    <Video />
+                  </EmptyMedia>
+                  <EmptyTitle className="text-base">拖拽或点击选择视频</EmptyTitle>
+                  <EmptyDescription className="text-xs">
+                    最大 {formatBytes(maxVideoBytes)}
+                    <span className="mt-1 block">
+                      {!loggedIn
+                        ? '视频压缩需要登录后使用'
+                        : status.isError
+                          ? '无法确认服务器 FFmpeg 状态'
+                          : status.data?.video === false
+                            ? status.data.message || '服务器尚未安装可用的 FFmpeg'
+                            : '支持裁剪、缩放、帧率、音轨和 MP4 / WebM 输出'}
+                    </span>
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent className="mt-1">
+                  <div className="flex flex-wrap justify-center gap-1">
+                    {['MP4', 'MOV', 'WebM', 'MKV', 'AVI'].map((format) => (
+                      <Badge key={format} variant="outline">{format}</Badge>
+                    ))}
+                  </div>
+                </EmptyContent>
+              </Empty>
+            </Button>
+            {videoStatusAlerts}
+          </div>
+        )}
+      </TabsContent>
 
       <Dialog open={Boolean(previewImage)} onOpenChange={(open) => !open && setPreviewImageId(null)}>
         <DialogContent className="sm:max-w-5xl">
@@ -1982,13 +2144,19 @@ export function MediaCompressTool() {
                       src={previewImage.sourceUrl}
                       alt=""
                       className="max-h-[55vh] w-full object-contain"
+                      onLoad={(event) => {
+                        const { naturalWidth, naturalHeight } = event.currentTarget
+                        if (naturalWidth > 0 && naturalHeight > 0) {
+                          setPreviewOriginalSize({ width: naturalWidth, height: naturalHeight })
+                        }
+                      }}
                     />
                   </div>
-                  {previewImage.result && (
-                    <span className="text-xs text-muted-foreground">
-                      {previewImage.result.sourceWidth} × {previewImage.result.sourceHeight}
-                    </span>
-                  )}
+                  <span className="text-xs text-muted-foreground">
+                    {previewOriginalDimensions
+                      ? `原尺寸 ${previewOriginalDimensions.width} × ${previewOriginalDimensions.height}`
+                      : '原尺寸读取中…'}
+                  </span>
                 </div>
                 <div className="grid gap-2">
                   <div className="flex items-center justify-between gap-2">
@@ -2003,6 +2171,12 @@ export function MediaCompressTool() {
                         src={previewImage.result.url}
                         alt=""
                         className="max-h-[55vh] w-full object-contain"
+                        onLoad={(event) => {
+                          const { naturalWidth, naturalHeight } = event.currentTarget
+                          if (naturalWidth > 0 && naturalHeight > 0) {
+                            setPreviewResultSize({ width: naturalWidth, height: naturalHeight })
+                          }
+                        }}
                       />
                     ) : (
                       <span className="text-sm text-muted-foreground">
@@ -2010,13 +2184,19 @@ export function MediaCompressTool() {
                       </span>
                     )}
                   </div>
+                  <span className="text-xs text-muted-foreground">
+                    {previewImage.result
+                      ? previewOutputDimensions
+                        ? `输出尺寸 ${previewOutputDimensions.width} × ${previewOutputDimensions.height}`
+                        : '输出尺寸读取中…'
+                      : previewImage.status === 'error'
+                        ? `输出尺寸 —（${previewImage.error}）`
+                        : '输出尺寸 —（尚未完成压缩）'}
+                  </span>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                     <div className="flex flex-wrap items-center gap-2">
                       {previewImage.result && previewImage.result.kind === 'gif' && (
                         <Badge variant="outline">GIF</Badge>
-                      )}
-                      {previewImage.result && previewImage.result.kind !== 'gif' && (
-                        <span>{previewImage.result.width} × {previewImage.result.height}</span>
                       )}
                       {previewImage.result?.skipped ? (
                         <Badge variant="outline">未压缩有效</Badge>
