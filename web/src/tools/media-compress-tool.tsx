@@ -3,6 +3,7 @@ import { zip } from 'fflate'
 import {
   ChevronDown,
   CircleAlert,
+  CircleHelp,
   Download,
   FileArchive,
   Gauge,
@@ -65,6 +66,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { api, getToken } from '@/lib/api'
 import { defaultImageQuality, qualityToGifParams } from '@/lib/media-compress'
 import { queryKeys } from '@/lib/query'
@@ -138,10 +140,10 @@ const maxImageSize = 30 << 20
 const maxVideoSize = 500 << 20
 
 const imagePresets = [
-  { id: 'wechat', label: '微信图', description: '长边 1280，体积约 200KB', quality: 75, maxWidth: 1280, maxHeight: 1280, format: 'webp' as const },
-  { id: 'web', label: '网页图片', description: '长边 1920，适合网页展示', quality: 82, maxWidth: 1920, maxHeight: 1920, format: 'webp' as const },
-  { id: 'avatar', label: '头像', description: '长边 512，适合头像/图标', quality: 88, maxWidth: 512, maxHeight: 512, format: 'webp' as const },
-  { id: 'quality', label: '高质量', description: '保持原尺寸，画质优先', quality: 94, maxWidth: 0, maxHeight: 0, format: 'webp' as const },
+  { id: 'wechat', label: '微信图', description: '长边 1280，约 200KB', quality: 75, maxWidth: 1280, maxHeight: 1280, format: 'webp' as const },
+  { id: 'web', label: '网页图片', description: '长边 1920，质量 82', quality: 82, maxWidth: 1920, maxHeight: 1920, format: 'webp' as const },
+  { id: 'avatar', label: '头像', description: '长边 512，质量 88', quality: 88, maxWidth: 512, maxHeight: 512, format: 'webp' as const },
+  { id: 'quality', label: '高质量', description: '保持原尺寸，质量 94', quality: 94, maxWidth: 0, maxHeight: 0, format: 'webp' as const },
 ] as const
 
 const imageQualityTiers = [
@@ -187,8 +189,9 @@ function imageSizeModeFor(maxWidth: number, maxHeight: number): ImageSizeMode {
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  const formatValue = (value: number) => String(Number(value.toFixed(1)))
+  if (bytes < 1024 * 1024) return `${formatValue(bytes / 1024)} KB`
+  return `${formatValue(bytes / (1024 * 1024))} MB`
 }
 
 function formatDuration(seconds: number) {
@@ -485,6 +488,9 @@ export function MediaCompressTool() {
   const videoUnavailable = !loggedIn || status.data?.video !== true || !videoFormatAvailable
   const maxVideoBytes = status.data?.maxUploadBytes || maxVideoSize
   const maxGifBytes = status.data?.maxGifUploadBytes || maxImageSize
+  const imageLimitText = maxGifBytes === maxImageSize
+    ? `最多 ${maxImages} 张 · 单张 ${formatBytes(maxImageSize)}`
+    : `最多 ${maxImages} 张 · 单张 ${formatBytes(maxImageSize)} · GIF ${formatBytes(maxGifBytes)}`
   const hasGif = images.some((entry) => isGifFile(entry.file))
   const derivedGifParams = qualityToGifParams(imageQuality)
   const effectiveGifParams = gifCustom
@@ -921,13 +927,6 @@ export function MediaCompressTool() {
               <Gauge className="size-4 text-primary" />
               压缩参数
             </CardTitle>
-            <CardDescription>
-              {mode === 'image'
-                ? hasGif
-                  ? '普通图片在浏览器本地压缩；GIF 上传到服务器压缩，调整参数后重新处理。'
-                  : '批量压缩，调整参数后重新处理。'
-                : '本机 FFmpeg 转码，临时文件自动清理。'}
-            </CardDescription>
             <CardAction>
               <Button
                 type="button"
@@ -981,9 +980,9 @@ export function MediaCompressTool() {
                           </ToggleGroupItem>
                         ))}
                       </ToggleGroup>
-                      <FieldDescription>
-                        {activeImagePreset ? `${activeImagePreset.label}：${activeImagePreset.description}` : '选择预设可一键设置质量、尺寸和 GIF 参数。'}
-                      </FieldDescription>
+                      {activeImagePreset && (
+                        <FieldDescription>{activeImagePreset.description}</FieldDescription>
+                      )}
                     </Field>
 
                     <Field>
@@ -1052,36 +1051,39 @@ export function MediaCompressTool() {
                         </SelectContent>
                       </Select>
                       {imageSizeMode === 'custom' && (
-                        <div className="grid grid-cols-2 gap-2">
-                          <div className="grid gap-1">
-                            <Label htmlFor="image-max-width" className="text-xs text-muted-foreground">最大宽度</Label>
-                            <Input
-                              id="image-max-width"
-                              type="number"
-                              inputMode="numeric"
-                              min={1}
-                              max={7680}
-                              placeholder="不限制"
-                              value={imageMaxWidth || ''}
-                              onChange={(event) => setImageMaxWidth(dimensionFromInput(event.target.value))}
-                            />
+                        <>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="grid gap-1">
+                              <Label htmlFor="image-max-width" className="text-xs text-muted-foreground">最大宽度</Label>
+                              <Input
+                                id="image-max-width"
+                                type="number"
+                                inputMode="numeric"
+                                min={1}
+                                max={7680}
+                                placeholder="不限制"
+                                value={imageMaxWidth || ''}
+                                onChange={(event) => setImageMaxWidth(dimensionFromInput(event.target.value))}
+                              />
+                            </div>
+                            <div className="grid gap-1">
+                              <Label htmlFor="image-max-height" className="text-xs text-muted-foreground">最大高度</Label>
+                              <Input
+                                id="image-max-height"
+                                type="number"
+                                inputMode="numeric"
+                                min={1}
+                                max={7680}
+                                placeholder="不限制"
+                                value={imageMaxHeight || ''}
+                                onChange={(event) => setImageMaxHeight(dimensionFromInput(event.target.value))}
+                              />
+                            </div>
                           </div>
-                          <div className="grid gap-1">
-                            <Label htmlFor="image-max-height" className="text-xs text-muted-foreground">最大高度</Label>
-                            <Input
-                              id="image-max-height"
-                              type="number"
-                              inputMode="numeric"
-                              min={1}
-                              max={7680}
-                              placeholder="不限制"
-                              value={imageMaxHeight || ''}
-                              onChange={(event) => setImageMaxHeight(dimensionFromInput(event.target.value))}
-                            />
-                          </div>
-                        </div>
+                          <FieldDescription>留空表示不限制</FieldDescription>
+                        </>
                       )}
-                      <FieldDescription>等比缩放，只缩小不放大；自定义时留空表示不限制。</FieldDescription>
+                      <FieldDescription>只缩小，不放大</FieldDescription>
                     </Field>
 
                     <Field>
@@ -1098,9 +1100,7 @@ export function MediaCompressTool() {
                           <SelectItem value="png">PNG · 无损</SelectItem>
                         </SelectContent>
                       </Select>
-                      <FieldDescription>
-                        GIF 始终保持 GIF 格式；其他图片在自动模式下输出 WebP，不支持时自动回退 JPEG/PNG。
-                      </FieldDescription>
+                      <FieldDescription>GIF 保持原格式，其他图片优先输出 WebP</FieldDescription>
                     </Field>
 
                     {hasGif && (
@@ -1162,7 +1162,26 @@ export function MediaCompressTool() {
 
                             <Field>
                               <div className="flex items-center justify-between">
-                                <FieldLabel>GIF 有损强度</FieldLabel>
+                                <div className="flex items-center gap-1.5">
+                                  <FieldLabel>GIF 有损强度</FieldLabel>
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        className="size-5 text-muted-foreground"
+                                        aria-label="GIF 有损强度说明"
+                                      >
+                                        <CircleHelp className="size-3.5" />
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                      0 表示关闭有损压缩；数值越高体积越小，画质损失越明显。
+                                      {status.data?.gifLossy === false && ' 当前服务器 gifsicle 不支持该参数，将自动忽略。'}
+                                    </TooltipContent>
+                                  </Tooltip>
+                                </div>
                                 <Badge variant="secondary">{effectiveGifParams.lossy === 0 ? '关闭' : effectiveGifParams.lossy}</Badge>
                               </div>
                               <Slider
@@ -1180,10 +1199,7 @@ export function MediaCompressTool() {
                                   setGifLossy(value)
                                 }}
                               />
-                              <FieldDescription>
-                                0 表示关闭有损压缩；数值越高体积越小，画质损失越明显。
-                                {status.data?.gifLossy === false && ' 当前服务器 gifsicle 不支持该参数，将自动忽略。'}
-                              </FieldDescription>
+                              <FieldDescription>0 表示关闭，数值越高体积越小</FieldDescription>
                             </Field>
                           </FieldGroup>
                         )}
@@ -1506,18 +1522,11 @@ export function MediaCompressTool() {
                   {imageBusy ? '正在压缩图片…' : images.length ? '继续添加图片' : '拖拽、点击或粘贴图片'}
                 </EmptyTitle>
                 <EmptyDescription className="text-xs">
-                  最多 20 张 · 单张 {formatBytes(maxImageSize)} · GIF 最大 {formatBytes(maxGifBytes)}
-                  {!images.length && (
-                    <span className="mt-1 block">普通图片在浏览器本地压缩；GIF 上传到服务器处理</span>
-                  )}
+                  {imageLimitText}
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent className="mt-1">
-                <div className="flex flex-wrap justify-center gap-1">
-                  {['JPEG', 'PNG', 'WebP', 'AVIF', 'GIF'].map((format) => (
-                    <Badge key={format} variant="outline">{format}</Badge>
-                  ))}
-                </div>
+                <p className="text-xs text-muted-foreground">支持 JPEG、PNG、WebP、AVIF、GIF</p>
               </EmptyContent>
             </Empty>
           </Button>
