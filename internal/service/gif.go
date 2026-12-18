@@ -151,7 +151,9 @@ func (s *CompressService) gifToolStatus(ctx context.Context) GIFToolStatus {
 func probeGifsicle(ctx context.Context, path string) GIFToolStatus {
 	if strings.ContainsAny(path, `/\`) {
 		info, err := os.Stat(path)
-		if err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
+		// Windows 的 os.Stat 不会设置 Unix 的 0o111 执行位（普通文件是 0666），
+		// 不能按执行位判断；是否真的能运行交给后面的 --version 探测。
+		if err != nil || info.IsDir() || (runtime.GOOS != "windows" && info.Mode()&0o111 == 0) {
 			return GIFToolStatus{Message: "服务器未找到 gifsicle"}
 		}
 	} else if _, err := exec.LookPath(path); err != nil {
