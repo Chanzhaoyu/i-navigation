@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { zip } from 'fflate'
 import {
   ChevronDown,
+  ChevronRight,
   CircleAlert,
   CircleHelp,
   Download,
@@ -108,6 +109,7 @@ type ImageEntry = {
   crop?: CropArea
   result?: CompressedImage
   error?: string
+  paramsSignature?: string
 }
 
 type CropArea = {
@@ -438,7 +440,7 @@ export function MediaCompressTool() {
   const [gifCustom, setGifCustom] = useState(false)
   const [gifColors, setGifColors] = useState(qualityToGifParams(defaultImageQuality).colors)
   const [gifLossy, setGifLossy] = useState(qualityToGifParams(defaultImageQuality).lossy)
-  const [gifAdvancedOpen, setGifAdvancedOpen] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
   const [images, setImages] = useState<ImageEntry[]>([])
   const [imageBusy, setImageBusy] = useState(false)
   const [imageZipBusy, setImageZipBusy] = useState(false)
@@ -543,6 +545,18 @@ export function MediaCompressTool() {
     }
   }
 
+  function imageParamsSignature(options: ImageOptions) {
+    return JSON.stringify({
+      quality: options.quality,
+      maxWidth: options.maxWidth,
+      maxHeight: options.maxHeight,
+      format: options.format,
+      sizeMode: imageSizeMode,
+      gifColors: effectiveGifParams.colors,
+      gifLossy: effectiveGifParams.lossy,
+    })
+  }
+
   function resetImageDefaults() {
     setImageQuality(defaultImageQuality)
     setImageSizeMode('original')
@@ -574,6 +588,7 @@ export function MediaCompressTool() {
 
   async function compressEntries(entries: ImageEntry[], options = imageOptions()) {
     if (!entries.length || imageBusy) return
+    const signature = imageParamsSignature(options)
     setImageBusy(true)
     setImages((current) => current.map((entry) => (
       entries.some((item) => item.id === entry.id)
@@ -616,7 +631,7 @@ export function MediaCompressTool() {
           setImages((current) => current.map((item) => {
             if (item.id !== entry.id) return item
             if (item.result) URL.revokeObjectURL(item.result.url)
-            return { ...item, status: 'done', result, error: undefined }
+            return { ...item, status: 'done', result, error: undefined, paramsSignature: signature }
           }))
         } catch (error) {
           setImages((current) => current.map((item) => (
@@ -877,6 +892,9 @@ export function MediaCompressTool() {
   const imageProgress = images.length ? Math.round((settledImages / images.length) * 100) : 0
   const previewImage = previewImageId ? images.find((entry) => entry.id === previewImageId) : undefined
   const cropImage = cropImageId ? images.find((entry) => entry.id === cropImageId) : undefined
+  const currentImageSignature = imageParamsSignature(imageOptions())
+  const imageDirty = completedImages.length > 0
+    && completedImages.some((entry) => entry.paramsSignature !== currentImageSignature)
 
   const activeImagePresetId = imagePresets.find((preset) => (
     preset.quality === imageQuality
@@ -1015,7 +1033,11 @@ export function MediaCompressTool() {
                         className="flex-wrap"
                       >
                         {imageQualityTiers.map((tier) => (
-                          <ToggleGroupItem key={tier.id} value={tier.id}>
+                          <ToggleGroupItem
+                            key={tier.id}
+                            value={tier.id}
+                            className="data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary data-[state=on]:hover:bg-primary/15"
+                          >
                             {tier.label} {tier.value}
                           </ToggleGroupItem>
                         ))}
@@ -1086,125 +1108,127 @@ export function MediaCompressTool() {
                       <FieldDescription>只缩小，不放大</FieldDescription>
                     </Field>
 
-                    <Field>
-                      <FieldLabel>输出格式</FieldLabel>
-                      <Select
-                        value={imageFormat}
-                        onValueChange={(value) => setImageFormat(value as ImageFormat)}
-                      >
-                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="auto">自动（推荐）</SelectItem>
-                          <SelectItem value="webp">WebP</SelectItem>
-                          <SelectItem value="jpeg">JPEG · 兼容</SelectItem>
-                          <SelectItem value="png">PNG · 无损</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FieldDescription>GIF 保持原格式，其他图片优先输出 WebP</FieldDescription>
-                    </Field>
-
-                    {hasGif && (
-                      <div className="grid gap-3 rounded-lg border p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="h-auto px-1"
-                            aria-expanded={gifAdvancedOpen}
-                            onClick={() => setGifAdvancedOpen((open) => !open)}
-                          >
-                            <ChevronDown className={cn('transition-transform', gifAdvancedOpen && 'rotate-180')} />
-                            高级设置
-                          </Button>
-                          {gifCustom && (
-                            <div className="flex items-center gap-2">
-                              <Badge variant="secondary">已自定义</Badge>
-                              <Button
-                                type="button"
-                                variant="link"
-                                size="sm"
-                                className="h-auto p-0 text-xs"
-                                onClick={resetGifCustom}
-                              >
-                                重置
-                              </Button>
-                            </div>
-                          )}
-                        </div>
-                        {gifAdvancedOpen && (
-                          <FieldGroup className="gap-4">
-                            <Field>
-                              <div className="flex items-center justify-between">
-                                <FieldLabel>GIF 颜色数</FieldLabel>
-                                <Badge variant="secondary">{effectiveGifParams.colors}</Badge>
-                              </div>
-                              <Slider
-                                aria-label="GIF 颜色数"
-                                min={2}
-                                max={256}
-                                step={1}
-                                value={[effectiveGifParams.colors]}
-                                disabled={settingsDisabled}
-                                onValueChange={(values) => {
-                                  const value = values[0]
-                                  if (value == null) return
-                                  setGifCustom(true)
-                                  setGifColors(value)
-                                  setGifLossy(effectiveGifParams.lossy)
-                                }}
-                              />
-                              <div className="flex justify-between text-xs text-muted-foreground">
-                                <span>更小体积</span>
-                                <span>更多色彩</span>
-                              </div>
-                            </Field>
-
-                            <Field>
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-1.5">
-                                  <FieldLabel>GIF 有损强度</FieldLabel>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        className="size-5 text-muted-foreground"
-                                        aria-label="GIF 有损强度说明"
-                                      >
-                                        <CircleHelp className="size-3.5" />
-                                      </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent>
-                                      0 表示关闭有损压缩；数值越高体积越小，画质损失越明显。
-                                      {status.data?.gifLossy === false && ' 当前服务器 gifsicle 不支持该参数，将自动忽略。'}
-                                    </TooltipContent>
-                                  </Tooltip>
-                                </div>
-                                <Badge variant="secondary">{effectiveGifParams.lossy === 0 ? '关闭' : effectiveGifParams.lossy}</Badge>
-                              </div>
-                              <Slider
-                                aria-label="GIF 有损强度"
-                                min={0}
-                                max={200}
-                                step={1}
-                                value={[effectiveGifParams.lossy]}
-                                disabled={settingsDisabled || status.data?.gifLossy === false}
-                                onValueChange={(values) => {
-                                  const value = values[0]
-                                  if (value == null) return
-                                  setGifCustom(true)
-                                  setGifColors(effectiveGifParams.colors)
-                                  setGifLossy(value)
-                                }}
-                              />
-                              <FieldDescription>0 表示关闭，数值越高体积越小</FieldDescription>
-                            </Field>
-                          </FieldGroup>
+                    <div className="grid gap-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-auto gap-1.5 px-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
+                          aria-expanded={advancedOpen}
+                          onClick={() => setAdvancedOpen((open) => !open)}
+                        >
+                          {advancedOpen ? <ChevronDown /> : <ChevronRight />}
+                          高级设置
+                        </Button>
+                        {gifCustom && (
+                          <div className="flex items-center gap-2">
+                            <Badge variant="secondary">已自定义</Badge>
+                            <Button
+                              type="button"
+                              variant="link"
+                              size="sm"
+                              className="h-auto p-0 text-xs"
+                              onClick={resetGifCustom}
+                            >
+                              重置
+                            </Button>
+                          </div>
                         )}
                       </div>
-                    )}
+                      {advancedOpen && (
+                        <FieldGroup className="gap-4">
+                          <Field>
+                            <FieldLabel>输出格式</FieldLabel>
+                            <Select
+                              value={imageFormat}
+                              onValueChange={(value) => setImageFormat(value as ImageFormat)}
+                            >
+                              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="auto">自动（推荐）</SelectItem>
+                                <SelectItem value="webp">WebP</SelectItem>
+                                <SelectItem value="jpeg">JPEG · 兼容</SelectItem>
+                                <SelectItem value="png">PNG · 无损</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <FieldDescription>GIF 保持原格式，其他图片优先输出 WebP</FieldDescription>
+                          </Field>
+
+                          {hasGif && (
+                            <>
+                              <Field>
+                                <div className="flex items-center justify-between">
+                                  <FieldLabel>GIF 颜色数</FieldLabel>
+                                  <Badge variant="secondary">{effectiveGifParams.colors}</Badge>
+                                </div>
+                                <Slider
+                                  aria-label="GIF 颜色数"
+                                  min={2}
+                                  max={256}
+                                  step={1}
+                                  value={[effectiveGifParams.colors]}
+                                  disabled={settingsDisabled}
+                                  onValueChange={(values) => {
+                                    const value = values[0]
+                                    if (value == null) return
+                                    setGifCustom(true)
+                                    setGifColors(value)
+                                    setGifLossy(effectiveGifParams.lossy)
+                                  }}
+                                />
+                                <div className="flex justify-between text-xs text-muted-foreground">
+                                  <span>更小体积</span>
+                                  <span>更多色彩</span>
+                                </div>
+                              </Field>
+
+                              <Field>
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-1.5">
+                                    <FieldLabel>GIF 有损强度</FieldLabel>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon-sm"
+                                          className="size-5 text-muted-foreground"
+                                          aria-label="GIF 有损强度说明"
+                                        >
+                                          <CircleHelp className="size-3.5" />
+                                        </Button>
+                                      </TooltipTrigger>
+                                      <TooltipContent>
+                                        0 表示关闭有损压缩；数值越高体积越小，画质损失越明显。
+                                        {status.data?.gifLossy === false && ' 当前服务器 gifsicle 不支持该参数，将自动忽略。'}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  </div>
+                                  <Badge variant="secondary">{effectiveGifParams.lossy === 0 ? '关闭' : effectiveGifParams.lossy}</Badge>
+                                </div>
+                                <Slider
+                                  aria-label="GIF 有损强度"
+                                  min={0}
+                                  max={200}
+                                  step={1}
+                                  value={[effectiveGifParams.lossy]}
+                                  disabled={settingsDisabled || status.data?.gifLossy === false}
+                                  onValueChange={(values) => {
+                                    const value = values[0]
+                                    if (value == null) return
+                                    setGifCustom(true)
+                                    setGifColors(effectiveGifParams.colors)
+                                    setGifLossy(value)
+                                  }}
+                                />
+                                <FieldDescription>0 表示关闭，数值越高体积越小</FieldDescription>
+                              </Field>
+                            </>
+                          )}
+                        </FieldGroup>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <>
@@ -1424,13 +1448,16 @@ export function MediaCompressTool() {
               <>
                 <Button
                   type="button"
-                  variant="outline"
-                  className="flex-1"
+                  variant="default"
+                  className="flex-1 gap-2"
                   disabled={images.length === 0 || imageBusy}
                   onClick={() => void compressEntries(images)}
                 >
                   {imageBusy ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
-                  {imageBusy ? '处理中…' : '重新压缩'}
+                  <span>{imageBusy ? '处理中…' : completedImages.length > 0 ? '重新压缩' : '开始压缩'}</span>
+                  {imageDirty && !imageBusy && (
+                    <span className="text-xs font-normal opacity-90">参数已更改</span>
+                  )}
                 </Button>
                 <Button
                   type="button"
@@ -1497,8 +1524,10 @@ export function MediaCompressTool() {
             variant="outline"
             disabled={imageBusy}
             className={cn(
-              'grid h-auto min-h-[22rem] w-full place-items-center whitespace-normal rounded-xl border-2 border-dashed bg-card px-6 py-10 text-center hover:bg-muted/30 disabled:opacity-70 aria-expanded:bg-card',
-              images.length > 0 && 'min-h-40 py-6',
+              'whitespace-normal rounded-xl border-2 border-dashed bg-card hover:bg-muted/30 disabled:opacity-70',
+              images.length === 0
+                ? 'grid h-auto min-h-[22rem] w-full place-items-center px-6 py-10 text-center'
+                : 'flex h-auto min-h-0 w-full flex-wrap items-center justify-start gap-x-3 gap-y-1 px-4 py-3 text-left text-sm font-normal',
               dragging && 'border-primary bg-primary/5 hover:bg-primary/5',
             )}
             onClick={() => imageInputRef.current?.click()}
@@ -1507,28 +1536,33 @@ export function MediaCompressTool() {
             onDragLeave={() => setDragging(false)}
             onDrop={handleImageDrop}
           >
-            <Empty className="border-0 p-0">
-              <EmptyHeader className="max-w-xl gap-2">
-                <EmptyMedia
-                  variant="icon"
-                  className={cn(
-                    'mb-1 size-14 rounded-full bg-primary text-primary-foreground [&_svg:not([class*=size-])]:size-6',
-                    images.length > 0 && 'size-10 [&_svg:not([class*=size-])]:size-4',
-                  )}
-                >
-                  {imageBusy ? <LoaderCircle className="animate-spin" /> : <Upload />}
-                </EmptyMedia>
-                <EmptyTitle className="text-base">
-                  {imageBusy ? '正在压缩图片…' : images.length ? '继续添加图片' : '拖拽、点击或粘贴图片'}
-                </EmptyTitle>
-                <EmptyDescription className="text-xs">
-                  {imageLimitText}
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent className="mt-1">
-                <p className="text-xs text-muted-foreground">支持 JPEG、PNG、WebP、AVIF、GIF</p>
-              </EmptyContent>
-            </Empty>
+            {images.length === 0 ? (
+              <Empty className="border-0 p-0">
+                <EmptyHeader className="max-w-xl gap-2">
+                  <EmptyMedia
+                    variant="icon"
+                    className="mb-1 size-14 rounded-full bg-primary text-primary-foreground [&_svg:not([class*=size-])]:size-6"
+                  >
+                    {imageBusy ? <LoaderCircle className="animate-spin" /> : <Upload />}
+                  </EmptyMedia>
+                  <EmptyTitle className="text-base">
+                    {imageBusy ? '正在压缩图片…' : '拖拽、点击或粘贴图片'}
+                  </EmptyTitle>
+                  <EmptyDescription className="text-xs">
+                    {imageLimitText}
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent className="mt-1">
+                  <p className="text-xs text-muted-foreground">支持 JPEG、PNG、WebP、AVIF、GIF</p>
+                </EmptyContent>
+              </Empty>
+            ) : (
+              <>
+                {imageBusy && <LoaderCircle className="size-4 animate-spin" />}
+                <span className="font-medium text-foreground">+ 继续添加图片</span>
+                <span className="text-xs text-muted-foreground">{imageLimitText}</span>
+              </>
+            )}
           </Button>
 
           {hasGif && !loggedIn && (
@@ -1636,35 +1670,54 @@ export function MediaCompressTool() {
                     </div>
                     <div className="flex gap-1">
                       {entry.status !== 'compressing' && (
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={`重新压缩 ${entry.file.name}`}
-                          disabled={imageBusy}
-                          onClick={() => void compressEntries([entry])}
-                        >
-                          <RefreshCw />
-                        </Button>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              type="button"
+                              size="icon-sm"
+                              variant="ghost"
+                              aria-label={`重新压缩 ${entry.file.name}`}
+                              disabled={imageBusy}
+                              onClick={() => void compressEntries([entry])}
+                            >
+                              <RefreshCw />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>重新压缩这一张</TooltipContent>
+                        </Tooltip>
                       )}
                       {entry.result && (
-                        <Button
-                          size="icon-sm"
-                          variant="outline"
-                          aria-label={`下载 ${entry.result.filename}`}
-                          onClick={() => triggerDownload(entry.result!.url, entry.result!.filename)}
-                        >
-                          <Download />
-                        </Button>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              type="button"
+                              size="icon-sm"
+                              variant="outline"
+                              aria-label={`下载 ${entry.result.filename}`}
+                              onClick={() => triggerDownload(entry.result!.url, entry.result!.filename)}
+                            >
+                              <Download />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>下载</TooltipContent>
+                        </Tooltip>
                       )}
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={`移除 ${entry.file.name}`}
-                        disabled={imageBusy}
-                        onClick={() => removeImage(entry.id)}
-                      >
-                        <Trash2 />
-                      </Button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            size="icon-sm"
+                            variant="ghost"
+                            className="hover:text-destructive"
+                            aria-label={`移除 ${entry.file.name}`}
+                            disabled={imageBusy}
+                            onClick={() => removeImage(entry.id)}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>删除</TooltipContent>
+                      </Tooltip>
                     </div>
                   </div>
                 ))}
