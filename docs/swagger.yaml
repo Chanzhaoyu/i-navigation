@@ -2321,10 +2321,6 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/response.Envelope'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/response.Envelope'
         "413":
           description: Request Entity Too Large
           schema:
@@ -2341,8 +2337,6 @@ paths:
           description: Gateway Timeout
           schema:
             $ref: '#/definitions/response.Envelope'
-      security:
-      - BearerAuth: []
       summary: 压缩 GIF
       tags:
       - tools-compress
@@ -2355,8 +2349,6 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/response.Envelope'
-      security:
-      - BearerAuth: []
       summary: 压缩工具状态
       tags:
       - tools-compress
@@ -2414,10 +2406,6 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/response.Envelope'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/response.Envelope'
         "413":
           description: Request Entity Too Large
           schema:
@@ -2430,8 +2418,6 @@ paths:
           description: Service Unavailable
           schema:
             $ref: '#/definitions/response.Envelope'
-      security:
-      - BearerAuth: []
       summary: 压缩视频
       tags:
       - tools-compress

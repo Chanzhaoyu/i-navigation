@@ -3326,11 +3326,6 @@
         },
         "/api/tools/compress/gif": {
             "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -3387,12 +3382,6 @@
                             "$ref": "#/definitions/response.Envelope"
                         }
                     },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/response.Envelope"
-                        }
-                    },
                     "413": {
                         "description": "Request Entity Too Large",
                         "schema": {
@@ -3422,11 +3411,6 @@
         },
         "/api/tools/compress/status": {
             "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
                 "produces": [
                     "application/json"
                 ],
@@ -3446,11 +3430,6 @@
         },
         "/api/tools/compress/video": {
             "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -3528,12 +3507,6 @@
                     },
                     "400": {
                         "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/response.Envelope"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/response.Envelope"
                         }

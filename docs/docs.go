@@ -3332,11 +3332,6 @@ const docTemplate = `{
         },
         "/api/tools/compress/gif": {
             "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -3393,12 +3388,6 @@ const docTemplate = `{
                             "$ref": "#/definitions/response.Envelope"
                         }
                     },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/response.Envelope"
-                        }
-                    },
                     "413": {
                         "description": "Request Entity Too Large",
                         "schema": {
@@ -3428,11 +3417,6 @@ const docTemplate = `{
         },
         "/api/tools/compress/status": {
             "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
                 "produces": [
                     "application/json"
                 ],
@@ -3452,11 +3436,6 @@ const docTemplate = `{
         },
         "/api/tools/compress/video": {
             "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -3534,12 +3513,6 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/response.Envelope"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/response.Envelope"
                         }
