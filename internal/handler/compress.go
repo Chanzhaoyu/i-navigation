@@ -29,7 +29,6 @@ func NewCompressHandler(compress *service.CompressService) *CompressHandler {
 //	@Summary		压缩工具状态
 //	@Tags			tools-compress
 //	@Produce		json
-//	@Security		BearerAuth
 //	@Success		200	{object}	response.Envelope
 //	@Router			/api/tools/compress/status [get]
 func (h *CompressHandler) Status(c *gin.Context) {
@@ -42,7 +41,6 @@ func (h *CompressHandler) Status(c *gin.Context) {
 //	@Tags			tools-compress
 //	@Accept			multipart/form-data
 //	@Produce		octet-stream
-//	@Security		BearerAuth
 //	@Param			file	formData	file	true	"视频文件，最大 500MB"
 //	@Param			quality	formData	int		true	"压缩质量 1–100"
 //	@Param			width	formData	int		false	"最大宽度，0 表示不限制"
@@ -53,10 +51,9 @@ func (h *CompressHandler) Status(c *gin.Context) {
 //	@Param			start	formData	number	false	"裁剪开始时间（秒）"
 //	@Param			duration formData	number	false	"裁剪时长（秒）"
 //	@Success		200		{file}		file
-//	@Failure		400		{object}	response.Envelope
-//	@Failure		413		{object}	response.Envelope
-//	@Failure		401		{object}	response.Envelope
-//	@Failure		429		{object}	response.Envelope
+//	@Failure		400	{object}	response.Envelope
+//	@Failure		413	{object}	response.Envelope
+//	@Failure		429	{object}	response.Envelope
 //	@Failure		503		{object}	response.Envelope
 //	@Router			/api/tools/compress/video [post]
 func (h *CompressHandler) Video(c *gin.Context) {
@@ -167,17 +164,15 @@ func (h *CompressHandler) writeVideo(c *gin.Context, result *service.CompressedV
 //	@Tags			tools-compress
 //	@Accept			multipart/form-data
 //	@Produce		octet-stream
-//	@Security		BearerAuth
 //	@Param			file	formData	file	true	"GIF 文件"
 //	@Param			colors	formData	int		false	"颜色数 2–256，默认 128"
 //	@Param			lossy	formData	int		false	"有损强度 0–200，默认 80，0 表示关闭"
 //	@Param			width	formData	int		false	"最大宽度，0 表示不限制（兼容旧参数）"
 //	@Param			height	formData	int		false	"最大高度，0 表示不限制"
 //	@Success		200		{file}		file
-//	@Failure		400		{object}	response.Envelope
-//	@Failure		413		{object}	response.Envelope
-//	@Failure		401		{object}	response.Envelope
-//	@Failure		429		{object}	response.Envelope
+//	@Failure		400	{object}	response.Envelope
+//	@Failure		413	{object}	response.Envelope
+//	@Failure		429	{object}	response.Envelope
 //	@Failure		503		{object}	response.Envelope
 //	@Failure		504		{object}	response.Envelope
 //	@Router			/api/tools/compress/gif [post]

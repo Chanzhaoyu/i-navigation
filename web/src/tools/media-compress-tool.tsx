@@ -10,7 +10,6 @@ import {
   Play,
   RefreshCw,
   Scissors,
-  ShieldCheck,
   Trash2,
   Upload,
   Video,
@@ -66,7 +65,7 @@ import { Slider } from '@/components/ui/slider'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { api, getToken } from '@/lib/api'
+import { api } from '@/lib/api'
 import {
   defaultImageQuality,
   estimateVideoOutput,
@@ -514,17 +513,15 @@ export function MediaCompressTool() {
   const videoAbortRef = useRef<AbortController | null>(null)
   const videoSelectionRef = useRef(0)
 
-  const loggedIn = Boolean(getToken())
   const status = useQuery({
     queryKey: queryKeys.compressStatus,
     queryFn: api.compressStatus,
-    enabled: loggedIn,
     staleTime: 60_000,
   })
   const videoFormatAvailable = videoFormat === 'mp4'
     ? status.data?.encoders?.h264 !== false
     : status.data?.encoders?.vp9 !== false
-  const videoUnavailable = !loggedIn || status.data?.video !== true || !videoFormatAvailable
+  const videoUnavailable = status.data?.video !== true || !videoFormatAvailable
   const maxVideoBytes = status.data?.maxUploadBytes || maxVideoSize
   const maxGifBytes = status.data?.maxGifUploadBytes || maxImageSize
   const imageLimitText = maxGifBytes === maxImageSize
@@ -726,7 +723,6 @@ export function MediaCompressTool() {
         try {
           let result: CompressedImage
           if (isGifFile(entry.file)) {
-            if (!loggedIn) throw new Error('GIF 压缩需要登录后使用')
             if (status.data?.gif === false) {
               throw new Error(status.data.gifMessage || '服务器未安装 gifsicle，无法压缩 GIF')
             }
@@ -1147,19 +1143,7 @@ export function MediaCompressTool() {
 
   const videoStatusAlerts = (
     <>
-      {!loggedIn && (
-        <Alert>
-          <ShieldCheck />
-          <AlertTitle>登录后压缩视频</AlertTitle>
-          <AlertDescription>视频体积大且消耗 CPU，需要登录后处理。</AlertDescription>
-          <AlertAction>
-            <Button asChild size="sm" variant="outline">
-              <a href="/admin/login?redirect=/apps/compress">去登录</a>
-            </Button>
-          </AlertAction>
-        </Alert>
-      )}
-      {loggedIn && status.data?.video === false && (
+      {status.data?.video === false && (
         <Alert>
           <CircleAlert />
           <AlertTitle>视频压缩不可用</AlertTitle>
@@ -1168,7 +1152,7 @@ export function MediaCompressTool() {
           </AlertDescription>
         </Alert>
       )}
-      {loggedIn && status.data?.video === true && !videoFormatAvailable && (
+      {status.data?.video === true && !videoFormatAvailable && (
         <Alert>
           <CircleAlert />
           <AlertTitle>当前格式不可用</AlertTitle>
@@ -1179,7 +1163,7 @@ export function MediaCompressTool() {
           </AlertDescription>
         </Alert>
       )}
-      {loggedIn && status.isError && (
+      {status.isError && (
         <Alert variant="destructive">
           <CircleAlert />
           <AlertTitle>无法读取压缩服务状态</AlertTitle>
@@ -1471,19 +1455,7 @@ export function MediaCompressTool() {
               )}
             </Button>
 
-            {hasGif && !loggedIn && (
-              <Alert className="mt-3">
-                <ShieldCheck />
-                <AlertTitle>登录后压缩 GIF</AlertTitle>
-                <AlertDescription>GIF 动图需要服务器压缩，请登录后重新压缩。</AlertDescription>
-                <AlertAction>
-                  <Button asChild size="sm" variant="outline">
-                    <a href="/admin/login?redirect=/apps/compress">去登录</a>
-                  </Button>
-                </AlertAction>
-              </Alert>
-            )}
-            {hasGif && loggedIn && status.data?.gif === false && (
+            {hasGif && status.data?.gif === false && (
               <Alert className="mt-3">
                 <CircleAlert />
                 <AlertTitle>GIF 压缩不可用</AlertTitle>
@@ -2097,13 +2069,11 @@ export function MediaCompressTool() {
                   <EmptyDescription className="text-xs">
                     最大 {formatBytes(maxVideoBytes)}
                     <span className="mt-1 block">
-                      {!loggedIn
-                        ? '视频压缩需要登录后使用'
-                        : status.isError
-                          ? '无法确认服务器 FFmpeg 状态'
-                          : status.data?.video === false
-                            ? status.data.message || '服务器尚未安装可用的 FFmpeg'
-                            : '支持裁剪、缩放、帧率、音轨和 MP4 / WebM 输出'}
+                      {status.isError
+                        ? '无法确认服务器 FFmpeg 状态'
+                        : status.data?.video === false
+                          ? status.data.message || '服务器尚未安装可用的 FFmpeg'
+                          : '支持裁剪、缩放、帧率、音轨和 MP4 / WebM 输出'}
                     </span>
                   </EmptyDescription>
                 </EmptyHeader>

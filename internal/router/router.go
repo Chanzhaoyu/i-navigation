@@ -191,7 +191,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		}
 	}
 
-	tools := r.Group("/api/tools", middleware.RequireAuth(authSvc))
+	tools := r.Group("/api/tools")
 	{
 		tools.GET("/compress/status", compressH.Status)
 		tools.POST("/compress/video", compressH.Video)
