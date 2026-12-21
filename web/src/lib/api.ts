@@ -13,6 +13,7 @@ import type {
   LinkRecord,
   LoginResult,
   LoginSession,
+  Poetry,
   PublicCategory,
   Tag,
   TransferResult,
@@ -472,6 +473,9 @@ export const api = {
   },
   searchWeather(query: string) {
     return request<WeatherPlace[]>(`/api/me/widgets/weather/search?q=${encodeURIComponent(query)}`)
+  },
+  poetry() {
+    return request<Poetry>('/api/poetry/random', { cache: 'no-store' })
   },
   compressStatus() {
     return request<{

@@ -3254,6 +3254,25 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/poetry/random": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "portal"
+                ],
+                "summary": "随机古诗词",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Envelope"
+                        }
+                    }
+                }
+            }
+        },
         "/api/settings/branding": {
             "get": {
                 "produces": [

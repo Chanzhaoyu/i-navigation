@@ -943,6 +943,42 @@ html[data-card] .nav-card:focus-within { transform: none; }
       #12283a var(--banner-image, url('/banners/alpine-preview.webp')) center 40% / cover no-repeat;
   }
   .hero-body { position: relative; display: grid; gap: .55rem; min-inline-size: 0; }
+  .hero-side {
+    position: relative;
+    display: flex;
+    flex: 1 1 16rem;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    min-inline-size: 0;
+    align-self: stretch;
+  }
+  .hero-poetry-slot {
+    display: flex;
+    justify-content: flex-end;
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 1.6rem;
+  }
+  .hero-poetry {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    color: var(--muted-foreground);
+    font-size: .9375rem;
+    line-height: 1.5;
+    text-decoration: none;
+    transition: color 140ms;
+  }
+  .hero-poetry:hover { color: var(--foreground); }
+  .hero-poetry:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: .25rem; }
+  .hero-poetry-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hero-poetry svg { inline-size: .95rem; block-size: .95rem; flex: none; opacity: .65; }
+  .hero[data-style="image"] .hero-poetry { color: oklch(1 0 0 / 82%); text-shadow: 0 1px 12px oklch(0 0 0 / 35%); }
+  .hero[data-style="image"] .hero-poetry:hover { color: white; }
   .hero-eyebrow {
     display: inline-flex;
     align-items: center;
@@ -1981,6 +2017,8 @@ html[data-card] .nav-card:focus-within { transform: none; }
     .workspace-toolbar { min-block-size: 3.4rem; }
     .workspace-utilities [data-size="icon"] { inline-size: 2.1rem; }
     .hero { border-radius: 1rem; }
+    .hero-side { align-items: stretch; }
+    .hero-poetry-slot { justify-content: flex-start; }
   }
 }
 

@@ -259,6 +259,13 @@ export type WeatherPlace = {
   longitude: number
 }
 
+export type Poetry = {
+  content: string
+  origin: string
+  author: string
+  category: string
+}
+
 export type LoginSession = {
   id: number
   userAgent: string

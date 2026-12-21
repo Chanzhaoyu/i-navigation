@@ -105,6 +105,7 @@ test('frontend DTO types match Go struct json tags', () => {
   const extraGo = readRepoFile('internal/model/extra.go')
   const widgetGo = readRepoFile('internal/service/widget.go')
   const transferGo = readRepoFile('internal/service/transfer.go')
+  const poetryGo = readRepoFile('internal/service/poetry.go')
   const typesTs = readRepoFile('web/src/lib/types.ts')
 
   const pairs: Array<{ goSrc: string; goName: string; tsName: string; allowGoOnly?: string[] }> = [
@@ -131,6 +132,7 @@ test('frontend DTO types match Go struct json tags', () => {
     { goSrc: widgetGo, goName: 'WidgetData', tsName: 'WidgetData' },
     { goSrc: widgetGo, goName: 'VisitStat', tsName: 'VisitStat' },
     { goSrc: widgetGo, goName: 'WeatherPlace', tsName: 'WeatherPlace' },
+    { goSrc: poetryGo, goName: 'Poetry', tsName: 'Poetry' },
     { goSrc: modelGo, goName: 'SessionDTO', tsName: 'LoginSession' },
   ]
 

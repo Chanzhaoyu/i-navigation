@@ -52,6 +52,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	hides := service.NewHideService(db)
 	events := service.NewCalendarService(db)
 	feeds := service.NewFeedService(db)
+	poetry := service.NewPoetryService()
 	transfer := service.NewTransferService(db)
 	widgets := service.NewWidgetService(db)
 	changelogSvc := service.NewChangelogService(db)
@@ -66,7 +67,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	widgetH := handler.NewWidgetHandler(widgets)
 	changelogH := handler.NewChangelogHandler(changelogSvc)
 	compressH := handler.NewCompressHandler(compressSvc)
-	portal := handler.NewPortal(authSvc, settings, categories, links, tags, hides, events, feeds)
+	portal := handler.NewPortal(authSvc, settings, categories, links, tags, hides, events, feeds, poetry)
 
 	api := r.Group("/api")
 	api.Use(func(c *gin.Context) {
@@ -78,6 +79,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		api.GET("/settings/registration", portal.Registration)
 		api.GET("/settings/theme", portal.Theme)
 		api.GET("/settings/branding", portal.Branding)
+		api.GET("/poetry/random", portal.Poetry)
 		api.GET("/changelog", changelogH.PublicList)
 
 		auth := api.Group("/auth")

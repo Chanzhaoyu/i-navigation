@@ -24,6 +24,7 @@ type Portal struct {
 	hides      *service.HideService
 	events     *service.CalendarService
 	feeds      *service.FeedService
+	poetry     *service.PoetryService
 }
 
 func NewPortal(
@@ -35,10 +36,11 @@ func NewPortal(
 	hides *service.HideService,
 	events *service.CalendarService,
 	feeds *service.FeedService,
+	poetry *service.PoetryService,
 ) *Portal {
 	return &Portal{
 		auth: auth, settings: settings, categories: categories, links: links,
-		tags: tags, hides: hides, events: events, feeds: feeds,
+		tags: tags, hides: hides, events: events, feeds: feeds, poetry: poetry,
 	}
 }
 
@@ -83,6 +85,11 @@ func (h *Portal) Branding(c *gin.Context) {
 		return
 	}
 	response.OK(c, brand)
+}
+
+func (h *Portal) Poetry(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	response.OK(c, h.poetry.Random(c.Request.Context()))
 }
 
 func (h *Portal) SetBranding(c *gin.Context) {

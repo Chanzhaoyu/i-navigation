@@ -2236,6 +2236,18 @@ paths:
       summary: 公开导航
       tags:
       - navigation
+  /api/poetry/random:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      summary: 随机古诗词
+      tags:
+      - portal
   /api/settings/branding:
     get:
       produces:

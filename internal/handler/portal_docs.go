@@ -42,6 +42,13 @@ func swaggerThemeDoc() {}
 // @Router			/api/settings/branding [get]
 func swaggerBrandingDoc() {}
 
+// @Summary		随机古诗词
+// @Tags			portal
+// @Produce		json
+// @Success		200	{object}	response.Envelope
+// @Router			/api/poetry/random [get]
+func swaggerPoetryDoc() {}
+
 // @Summary		可见快捷标签
 // @Tags			portal
 // @Produce		json

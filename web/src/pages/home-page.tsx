@@ -15,6 +15,7 @@ import { CommandPalette } from "@/components/command-palette";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { CountdownStrip } from "@/components/countdown-strip";
 import { Field } from "@/components/field";
+import { HeroPoetry } from "@/components/hero-poetry";
 import { LinkCard } from "@/components/link-card";
 import { AppIcon } from "@/components/site-icon";
 import { SiteHeader } from "@/components/site-header";
@@ -556,21 +557,24 @@ export function HomePage() {
                   {loggedIn && bannerWeather && <BannerWeather />}
                 </div>
               </div>
-              <div className="hero-stats" role="list" aria-label="目录统计">
-                <div className="hero-stat" role="listitem">
-                  <span className="hero-stat-value">{counts.all}</span>
-                  <span className="hero-stat-label">个链接</span>
-                </div>
-                <div className="hero-stat" role="listitem">
-                  <span className="hero-stat-value">{sectionCount}</span>
-                  <span className="hero-stat-label">个分类</span>
-                </div>
-                {loggedIn && (
+              <div className="hero-side min-w-0">
+                <HeroPoetry />
+                <div className="hero-stats" role="list" aria-label="目录统计">
                   <div className="hero-stat" role="listitem">
-                    <span className="hero-stat-value">{counts.saved}</span>
-                    <span className="hero-stat-label">个收藏</span>
+                    <span className="hero-stat-value">{counts.all}</span>
+                    <span className="hero-stat-label">个链接</span>
                   </div>
-                )}
+                  <div className="hero-stat" role="listitem">
+                    <span className="hero-stat-value">{sectionCount}</span>
+                    <span className="hero-stat-label">个分类</span>
+                  </div>
+                  {loggedIn && (
+                    <div className="hero-stat" role="listitem">
+                      <span className="hero-stat-value">{counts.saved}</span>
+                      <span className="hero-stat-label">个收藏</span>
+                    </div>
+                  )}
+                </div>
               </div>
             </section>
           )}
