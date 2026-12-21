@@ -1,5 +1,6 @@
 # 常用命令。在仓库根目录执行，不需要 cd 进子目录。
 #
+#   make          不带参数：方向键选命令，回车执行
 #   make dev      同时启动 Go API（air 热重载）和 Vite
 #   make dev-api  只启动带热重载的 API
 #   make build    构建前端并编译出带页面的二进制 bin/navigation
@@ -22,7 +23,13 @@ PACKAGE_VERSION ?=
 # go:embed 的目录。整个在 .gitignore 里，只由 make build 写入。
 DIST := internal/static/dist
 
-.PHONY: dev dev-api dev-web build build-web build-windows embed-web package package-linux package-windows run test test-web vet lint fmt fmt-check check tidy swagger docker
+.PHONY: menu dev dev-api dev-web build build-web build-windows embed-web package package-linux package-windows run test test-web vet lint fmt fmt-check check tidy swagger docker
+
+# 不带参数运行 make 时进入菜单，方向键选择后执行对应目标。
+.DEFAULT_GOAL := menu
+
+menu:
+	@./scripts/menu.sh
 
 dev:
 	@echo "API  http://127.0.0.1:3333  （air：改 .go 会自动重启，改 web/ 不会）"
