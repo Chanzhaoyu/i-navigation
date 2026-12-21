@@ -416,7 +416,8 @@ func cleanupStaleCompressTempDirs(base string, maxAge time.Duration) {
 	}
 	cutoff := time.Now().Add(-maxAge)
 	for _, entry := range entries {
-		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "isee-compress-") {
+		name := entry.Name()
+		if !entry.IsDir() || (!strings.HasPrefix(name, "isee-compress-") && !strings.HasPrefix(name, "isee-gif-")) {
 			continue
 		}
 		info, err := entry.Info()

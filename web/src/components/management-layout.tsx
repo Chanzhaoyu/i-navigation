@@ -49,13 +49,14 @@ export function ManagementLayout({ label, title, description, navigation, mobile
 
   useEffect(() => {
     const nav = navigationRef.current
-    const active = nav?.querySelector('[aria-current="page"]')
-    if (!nav || !active) return
+    if (!nav) return
+    const active = [...nav.querySelectorAll('[aria-current="page"]')].at(-1)
+    if (!active) return
     const rail = nav.getBoundingClientRect()
     const link = active.getBoundingClientRect()
     if (link.right > rail.right) nav.scrollLeft += link.right - rail.right + 4
     if (link.left < rail.left) nav.scrollLeft -= rail.left - link.left + 4
-  }, [title])
+  }, [title, navigation, sidebarExtra])
 
   return (
     <HeadingActionsContext.Provider value={actionsHost}>

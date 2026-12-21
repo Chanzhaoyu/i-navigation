@@ -12,7 +12,7 @@
 FROM node:22-bookworm-slim AS web
 WORKDIR /src/web
 RUN corepack enable
-COPY web/package.json web/pnpm-lock.yaml ./
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
 # vite 的 outDir 是 dist，产物落在 /src/web/dist（仓库里被 git 忽略）

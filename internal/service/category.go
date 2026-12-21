@@ -189,11 +189,11 @@ func (s *CategoryService) Update(id uint, patch CategoryPatch) (model.CategoryDT
 	if err := s.db.First(&cat, id).Error; err != nil {
 		return model.CategoryDTO{}, err
 	}
-	counts, err := s.linkCounts()
-	if err != nil {
+	var count int64
+	if err := s.db.Model(&model.Link{}).Where("category_id = ? AND owner_id IS NULL", id).Count(&count).Error; err != nil {
 		return model.CategoryDTO{}, err
 	}
-	return toCategoryDTO(cat, counts[cat.ID]), nil
+	return toCategoryDTO(cat, count), nil
 }
 
 // 只删除公开分类和其中的公开链接；个人链接可能挂在公开分类下，不能随管理员删分类被悄悄删掉。

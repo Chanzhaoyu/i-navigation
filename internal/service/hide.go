@@ -1,6 +1,8 @@
 package service
 
 import (
+	"errors"
+
 	"github.com/Chanzhaoyu/i-navigation/internal/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -23,8 +25,7 @@ func (s *HideService) Hide(userID uint, kind string, itemID uint) error {
 		return err
 	}
 	row := model.HiddenItem{UserID: userID, Kind: kind, ItemID: itemID}
-	return s.db.Where("user_id = ? AND kind = ? AND item_id = ?", userID, kind, itemID).
-		FirstOrCreate(&row).Error
+	return s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error
 }
 
 func (s *HideService) Unhide(userID uint, kind string, itemID uint) error {
@@ -104,14 +105,14 @@ func ensurePublic(db *gorm.DB, kind string, itemID uint) error {
 	case model.HideCategory:
 		var row model.Category
 		err := db.Where("owner_id IS NULL").First(&row, itemID).Error
-		if err == gorm.ErrRecordNotFound {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrNotFound
 		}
 		return err
 	case model.HideTag:
 		var row model.Tag
 		err := db.Where("owner_id IS NULL").First(&row, itemID).Error
-		if err == gorm.ErrRecordNotFound {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrNotFound
 		}
 		return err

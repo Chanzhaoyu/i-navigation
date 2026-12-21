@@ -109,8 +109,11 @@ func ParseToken(secret []byte, raw string) (TokenClaims, error) {
 		}
 		return secret, nil
 	})
-	if err != nil || !token.Valid {
+	if err != nil {
 		return TokenClaims{}, err
+	}
+	if token == nil || !token.Valid {
+		return TokenClaims{}, errors.New("token 无效")
 	}
 	return *claims, nil
 }

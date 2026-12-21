@@ -21,11 +21,14 @@ func DefaultBranding() model.BrandingDTO {
 func (s *SettingService) Branding() (model.BrandingDTO, error) {
 	var row model.Setting
 	err := s.db.Where("key = ?", model.SettingBranding).First(&row).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) || row.Value == "" {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return DefaultBranding(), nil
 	}
 	if err != nil {
 		return model.BrandingDTO{}, err
+	}
+	if row.Value == "" {
+		return DefaultBranding(), nil
 	}
 	var brand model.BrandingDTO
 	if err := json.Unmarshal([]byte(row.Value), &brand); err != nil {
@@ -97,7 +100,7 @@ func (s *AuthService) ResetPassword(id uint, next string) error {
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&user).Updates(map[string]any{
-			"password_hash": hash,
+			"password_hash": string(hash),
 			"token_version": gorm.Expr("token_version + 1"),
 		}).Error; err != nil {
 			return err

@@ -95,30 +95,39 @@ export function FeedsManager({ help = false }: { help?: boolean }) {
         </Button>
         {error && <p role="alert" className="text-sm text-destructive sm:col-span-3">{error}</p>}
       </form>
-      <ul className="flex flex-col gap-2 text-sm">
-        {(feeds.data ?? []).map((feed) => (
-          <li key={feed.id} className="flex items-center gap-2 border-b py-2 last:border-0">
-            <span className="min-w-0 flex-1 truncate">
-              {feed.name} · {feed.kind}
-              {feed.builtin ? ' · 内置' : ''}
-              {feed.lastError ? ` · ${feed.lastError}` : ''}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={sync.isPending && sync.variables === feed.id}
-              onClick={() => sync.mutate(feed.id)}
-            >
-              同步
-            </Button>
-            {!feed.builtin && (
-              <Button variant="ghost" size="sm" onClick={() => setPendingFeed(feed)}>
-                删除
+      {feeds.isLoading ? (
+        <p role="status" className="text-sm text-muted-foreground">正在读取订阅…</p>
+      ) : feeds.isError ? (
+        <div className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm" role="alert">
+          <span className="text-muted-foreground">暂时无法读取订阅列表。</span>
+          <Button variant="outline" size="sm" onClick={() => void feeds.refetch()}>重试</Button>
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-2 text-sm">
+          {(feeds.data ?? []).map((feed) => (
+            <li key={feed.id} className="flex items-center gap-2 border-b py-2 last:border-0">
+              <span className="min-w-0 flex-1 truncate">
+                {feed.name} · {feed.kind}
+                {feed.builtin ? ' · 内置' : ''}
+                {feed.lastError ? ` · ${feed.lastError}` : ''}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={sync.isPending && sync.variables === feed.id}
+                onClick={() => sync.mutate(feed.id)}
+              >
+                同步
               </Button>
-            )}
-          </li>
-        ))}
-      </ul>
+              {!feed.builtin && (
+                <Button variant="ghost" size="sm" onClick={() => setPendingFeed(feed)}>
+                  删除
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       <ConfirmDelete
         open={pendingFeed != null}
         title={`删除订阅「${pendingFeed?.name ?? ''}」？`}

@@ -9,6 +9,7 @@ coverage.out
 
 # air 的编译产物（./tmp/server）和构建日志
 tmp/
+build-errors.log
 
 # 本地数据库
 data/
@@ -16,9 +17,14 @@ data/
 *.db-wal
 *.db-shm
 
-# 环境变量
+# 环境变量（保留示例文件）
 .env
-.env.local
+.env.*
+!.env.example
+!web/.env.example
+
+# 本地 pnpm 缓存
+.pnpm-store/
 
 # 前端
 web/node_modules/

@@ -89,9 +89,9 @@ export function CategoriesPage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.categories })
     },
     onSuccess: async () => {
-      setOrder(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
       await invalidateNavigation()
+      setOrder(null)
     },
   })
 
@@ -99,11 +99,12 @@ export function CategoriesPage() {
     mutationFn: (values: FormValues) =>
       editing ? api.updateCategory(editing.id, values) : api.createCategory(values),
     onSuccess: async () => {
-      setOrder(null)
       toast.success(editing ? '分类已保存' : '分类已创建')
       setOpen(false)
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await invalidateNavigation()
+      setOrder(null)
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -116,6 +117,7 @@ export function CategoriesPage() {
       setPendingDelete(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.favorites })
       await invalidateNavigation()
     },
     onError: (error: Error) => toast.error(error.message),
@@ -125,9 +127,9 @@ export function CategoriesPage() {
     mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) =>
       api.updateCategory(id, { enabled }),
     onSuccess: async () => {
-      setOrder(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
       await invalidateNavigation()
+      setOrder(null)
     },
     onError: (error: Error) => toast.error(error.message),
   })

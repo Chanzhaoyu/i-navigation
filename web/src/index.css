@@ -9,7 +9,7 @@
 @theme inline {
     --font-heading: 'Geist Variable', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', sans-serif;
     --font-sans: 'Geist Variable', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', sans-serif;
-    --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -570,12 +570,6 @@ html[data-card] .nav-card:focus-within { transform: none; }
 }
 .workspace-select[data-slot="select-trigger"]:is(:hover, [data-state="open"]) { border-color: var(--hairline-strong); }
 .workspace-select [data-slot="select-value"] { min-inline-size: 0; display: block; text-overflow: ellipsis; }
-.workspace-select[data-filtered="true"][data-slot="select-trigger"] {
-  border-color: color-mix(in oklab, var(--primary) 55%, var(--border));
-  background: var(--surface-tint);
-  color: var(--primary);
-  font-weight: 640;
-}
 .workspace-mobile-nav .workspace-select[data-slot="select-trigger"],
 .management-mobile-nav .workspace-select[data-slot="select-trigger"] { max-inline-size: 100%; }
 .workspace-select-content[data-slot="select-content"] {
@@ -1362,14 +1356,12 @@ html[data-card] .nav-card:focus-within { transform: none; }
     white-space: nowrap;
   }
   .nav-card-sub .nav-link-label {
-    flex: 0 0 auto;
-    max-inline-size: 6.5rem;
-  }
-  .nav-card-sub .nav-link-label {
     display: inline-block;
+    flex: 0 0 auto;
     inline-size: .5rem;
     block-size: .5rem;
     min-block-size: 0;
+    max-inline-size: 6.5rem;
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -1513,6 +1505,7 @@ html[data-card] .nav-card:focus-within { transform: none; }
   .interior-icon[data-tone="编码"] { --tile-color: light-dark(#7754b5, #c6a6ff); }
   .interior-icon[data-tone="日常"] { --tile-color: light-dark(#15786a, #8adacd); }
   .interior-icon[data-tone="媒体"] { --tile-color: light-dark(#b45309, #f8bf72); }
+  .interior-icon[data-tone="开发"] { --tile-color: light-dark(#2563eb, #93c5fd); }
   .interior-panel {
     min-inline-size: 0;
     border: 1px solid var(--hairline);

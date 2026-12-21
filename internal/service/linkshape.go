@@ -2,12 +2,14 @@ package service
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 
 	"github.com/Chanzhaoyu/i-navigation/internal/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // EnvInput / ParamInput 是创建和更新时前端提交的形状，不是数据库表。
@@ -244,7 +246,7 @@ func paramDTOs(rows []model.LinkParam) []model.ParamDTO {
 func (s *LinkService) visibleLink(userID, linkID uint) (model.Link, error) {
 	var link model.Link
 	err := s.db.First(&link, linkID).Error
-	if err == gorm.ErrRecordNotFound {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return model.Link{}, ErrNotFound
 	}
 	if err != nil {
@@ -267,15 +269,11 @@ func (s *LinkService) SavePrivateNote(userID, linkID uint, body string) error {
 	if body == "" {
 		return s.db.Where("user_id = ? AND link_id = ?", userID, linkID).Delete(&model.LinkNote{}).Error
 	}
-	var row model.LinkNote
-	err := s.db.Where("user_id = ? AND link_id = ?", userID, linkID).First(&row).Error
-	if err == gorm.ErrRecordNotFound {
-		return s.db.Create(&model.LinkNote{UserID: userID, LinkID: linkID, Body: body}).Error
-	}
-	if err != nil {
-		return err
-	}
-	return s.db.Model(&row).Update("body", body).Error
+	row := model.LinkNote{UserID: userID, LinkID: linkID, Body: body}
+	return s.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "user_id"}, {Name: "link_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"body"}),
+	}).Create(&row).Error
 }
 
 func (s *LinkService) SaveParamMemory(userID, linkID uint, values map[string]string) error {
@@ -305,15 +303,11 @@ func (s *LinkService) SaveParamMemory(userID, linkID uint, values map[string]str
 	if err != nil {
 		return err
 	}
-	var row model.LinkParamMemory
-	err = s.db.Where("user_id = ? AND link_id = ?", userID, linkID).First(&row).Error
-	if err == gorm.ErrRecordNotFound {
-		return s.db.Create(&model.LinkParamMemory{UserID: userID, LinkID: linkID, Values: string(encoded)}).Error
-	}
-	if err != nil {
-		return err
-	}
-	return s.db.Model(&row).Update("values", string(encoded)).Error
+	row := model.LinkParamMemory{UserID: userID, LinkID: linkID, Values: string(encoded)}
+	return s.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "user_id"}, {Name: "link_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"values"}),
+	}).Create(&row).Error
 }
 
 func attachPersonal(db *gorm.DB, userID uint, cats []model.NavCategory) error {

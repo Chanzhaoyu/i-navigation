@@ -18,7 +18,6 @@ import (
 const (
 	ContextUserID    = "userID"
 	ContextSessionID = "sessionID"
-	ContextUsername  = "username"
 	ContextUser      = "currentUser"
 )
 
@@ -98,7 +97,6 @@ func attachUser(c *gin.Context, auth *service.AuthService, required bool) (model
 	auth.TouchSession(claims.SessionID)
 	c.Set(ContextUserID, user.ID)
 	c.Set(ContextSessionID, claims.SessionID)
-	c.Set(ContextUsername, user.Username)
 	c.Set(ContextUser, user)
 	return user, true
 }

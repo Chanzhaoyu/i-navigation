@@ -70,7 +70,7 @@ func (s *LinkService) Create(in LinkInput) (model.LinkDTO, error) {
 }
 
 func (s *LinkService) create(in LinkInput, ownerID *uint) (model.LinkDTO, error) {
-	link, cat, err := s.normalizeNew(in, ownerID)
+	link, _, err := s.normalizeNew(in, ownerID)
 	if err != nil {
 		return model.LinkDTO{}, err
 	}
@@ -94,6 +94,9 @@ func (s *LinkService) create(in LinkInput, ownerID *uint) (model.LinkDTO, error)
 	link.URL = defaultURL
 	link.Sort = sort
 	link.PublicNote = strings.TrimSpace(in.PublicNote)
+	if utf8.RuneCountInString(link.PublicNote) > 4000 {
+		return model.LinkDTO{}, ErrBadRequest
+	}
 	if err := s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Select("CategoryID", "Name", "URL", "Label", "Description", "PublicNote", "Icon", "Sort", "Enabled", "OwnerID").Create(&link).Error; err != nil {
 			return err
@@ -102,7 +105,6 @@ func (s *LinkService) create(in LinkInput, ownerID *uint) (model.LinkDTO, error)
 	}); err != nil {
 		return model.LinkDTO{}, err
 	}
-	link.Category = cat
 	return s.reloadPublic(link.ID)
 }
 

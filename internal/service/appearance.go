@@ -45,11 +45,14 @@ func DefaultAppearance() Appearance {
 func (s *SettingService) Theme() (Appearance, error) {
 	var row model.Setting
 	err := s.db.Where("key = ?", model.SettingTheme).First(&row).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) || row.Value == "" {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return DefaultAppearance(), nil
 	}
 	if err != nil {
 		return Appearance{}, err
+	}
+	if row.Value == "" {
+		return DefaultAppearance(), nil
 	}
 	return decodeAppearance(row.Value)
 }

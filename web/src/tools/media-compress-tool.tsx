@@ -172,6 +172,7 @@ const imageSizePresets = [1920, 1280, 800, 512] as const
 const videoSizePresets = [
   { id: '1080p', label: '1080p', width: 1920, height: 1080 },
   { id: '720p', label: '720p', width: 1280, height: 720 },
+  { id: '1280x1280', label: '1280 × 1280', width: 1280, height: 1280 },
   { id: '480p', label: '480p', width: 854, height: 480 },
 ] as const
 const videoFpsOptions = [60, 30, 24, 15] as const
@@ -1115,7 +1116,7 @@ export function MediaCompressTool() {
     : 0
   const videoSizePresetId = videoSizePresets.find((preset) => (
     preset.width === videoWidth && preset.height === videoHeight
-  ))?.id ?? (videoWidth === 1280 && videoHeight === 1280 ? '720p' : undefined)
+  ))?.id
   const videoSizeValue = videoSizeCustom
     ? 'custom'
     : videoSizePresetId ?? (videoWidth === 0 && videoHeight === 0 ? 'original' : 'custom')
@@ -1243,7 +1244,7 @@ export function MediaCompressTool() {
                   setImageMaxHeight(size)
                 }}
               >
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-full" aria-label="图片尺寸"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="original">不缩放</SelectItem>
                   {imageSizePresets.map((size) => (
@@ -1295,7 +1296,7 @@ export function MediaCompressTool() {
                   value={imageFormat}
                   onValueChange={(value) => setImageFormat(value as ImageFormat)}
                 >
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="w-full" aria-label="图片输出格式"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="auto">自动（推荐）</SelectItem>
                     <SelectItem value="webp">WebP</SelectItem>
@@ -1715,7 +1716,7 @@ export function MediaCompressTool() {
               <div className="grid gap-2">
                 <Label className="text-sm font-medium">尺寸</Label>
                 <Select value={videoSizeValue} onValueChange={handleVideoSizeChange}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="w-full" aria-label="视频尺寸"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="original">原尺寸</SelectItem>
                     {videoSizePresets.map((preset) => (
@@ -1735,7 +1736,7 @@ export function MediaCompressTool() {
                 <div className="grid gap-2">
                   <Label className="text-sm font-medium">输出格式</Label>
                   <Select value={videoFormat} onValueChange={(value) => setVideoFormat(value as VideoFormat)}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="w-full" aria-label="视频输出格式"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="mp4" disabled={status.data?.encoders?.h264 === false}>MP4 · H.264</SelectItem>
                       <SelectItem value="webm" disabled={status.data?.encoders?.vp9 === false}>WebM · VP9</SelectItem>
@@ -1751,7 +1752,7 @@ export function MediaCompressTool() {
                       if (Number.isFinite(fps)) setVideoFps(fps)
                     }}
                   >
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="w-full" aria-label="视频帧率"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="0">原始帧率</SelectItem>
                       {videoFpsOptions.map((fps) => (
@@ -1763,7 +1764,7 @@ export function MediaCompressTool() {
                 <div className="grid gap-2">
                   <Label className="text-sm font-medium">音频</Label>
                   <Select value={videoAudio} onValueChange={(value) => setVideoAudio(value as VideoAudio)}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="w-full" aria-label="视频音频"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="compressed">压缩音轨</SelectItem>
                       <SelectItem value="high">高音质</SelectItem>

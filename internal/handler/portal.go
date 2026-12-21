@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Chanzhaoyu/i-navigation/internal/middleware"
 	"github.com/Chanzhaoyu/i-navigation/internal/model"
@@ -221,9 +222,14 @@ func (h *Portal) Tags(c *gin.Context) {
 }
 
 func (h *Portal) Calendar(c *gin.Context) {
-	year, _ := strconv.Atoi(c.DefaultQuery("year", "0"))
-	if year == 0 {
-		year = 1970
+	year := time.Now().Year()
+	if raw := strings.TrimSpace(c.Query("year")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > 9999 {
+			response.Fail(c, http.StatusBadRequest, "请求参数不合法")
+			return
+		}
+		year = parsed
 	}
 	events, err := h.events.List(viewerID(c))
 	if err != nil {

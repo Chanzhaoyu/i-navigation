@@ -41,19 +41,23 @@ func (s *AuthService) CreateUser(username, password, role string) (model.UserDTO
 	if role != model.RoleAdmin && role != model.RoleUser {
 		return model.UserDTO{}, ErrBadRequest
 	}
-	var existing int64
-	if err := s.db.Model(&model.User{}).Where("username = ?", username).Count(&existing).Error; err != nil {
-		return model.UserDTO{}, err
-	}
-	if existing > 0 {
-		return model.UserDTO{}, ErrConflict
-	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return model.UserDTO{}, err
 	}
-	user := model.User{Username: username, PasswordHash: string(hash), Role: role}
-	if err := s.db.Select("Username", "PasswordHash", "Role").Create(&user).Error; err != nil {
+	var user model.User
+	err = s.db.Transaction(func(tx *gorm.DB) error {
+		var existing int64
+		if err := tx.Model(&model.User{}).Where("username = ?", username).Count(&existing).Error; err != nil {
+			return err
+		}
+		if existing > 0 {
+			return ErrConflict
+		}
+		user = model.User{Username: username, PasswordHash: string(hash), Role: role}
+		return tx.Select("Username", "PasswordHash", "Role").Create(&user).Error
+	})
+	if err != nil {
 		return model.UserDTO{}, err
 	}
 	return toUserDTO(user), nil

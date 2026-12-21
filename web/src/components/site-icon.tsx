@@ -22,7 +22,7 @@ if (typeof window !== 'undefined' && !remoteIconsAllowed) {
   else window.addEventListener('load', allowRemoteIcons, { once: true })
 }
 
-export function useRemoteIconsReady() {
+function useRemoteIconsReady() {
   const [ready, setReady] = useState(remoteIconsAllowed)
   useEffect(() => {
     if (ready) return
@@ -34,7 +34,7 @@ export function useRemoteIconsReady() {
   return ready
 }
 
-export type ParsedIcon =
+type ParsedIcon =
   | { kind: 'lucide'; name: string }
   | { kind: 'emoji'; text: string }
   | { kind: 'favicon' }
@@ -58,7 +58,7 @@ export function parseIcon(raw: string | undefined | null): ParsedIcon {
   return { kind: 'emoji', text: value }
 }
 
-export function faviconSrc(url: string) {
+function faviconSrc(url: string) {
   try {
     return `${new URL(url).origin}/favicon.ico`
   } catch {

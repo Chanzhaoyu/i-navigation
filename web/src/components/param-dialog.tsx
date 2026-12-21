@@ -66,34 +66,40 @@ export function ParamDialog({
             void openNow()
           }}
         >
-          {(link.params ?? []).map((param) => (
-            <label key={param.key} className="grid gap-1 text-sm">
-              <span>
-                {param.label || param.key}
-                {param.required ? ' *' : ''}
-              </span>
-              {param.type === 'select' ? (
-                <Select value={values[param.key] ?? ''} onValueChange={(value) => setValues((current) => ({ ...current, [param.key]: value }))}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="选择" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {param.options.map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <Input
-                  type={param.type === 'number' ? 'number' : 'text'}
-                  value={values[param.key] ?? ''}
-                  onChange={(event) => setValues((current) => ({ ...current, [param.key]: event.target.value }))}
-                />
-              )}
-            </label>
-          ))}
+          {(link.params ?? []).map((param) => {
+            const current = values[param.key] ?? ''
+            const options = current && !param.options.includes(current)
+              ? [current, ...param.options]
+              : param.options
+            return (
+              <label key={param.key} className="grid gap-1 text-sm">
+                <span>
+                  {param.label || param.key}
+                  {param.required ? ' *' : ''}
+                </span>
+                {param.type === 'select' ? (
+                  <Select value={current} onValueChange={(value) => setValues((existing) => ({ ...existing, [param.key]: value }))}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="选择" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {options.map((option) => (
+                        <SelectItem key={option} value={option}>
+                          {option}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    type={param.type === 'number' ? 'number' : 'text'}
+                    value={current}
+                    onChange={(event) => setValues((existing) => ({ ...existing, [param.key]: event.target.value }))}
+                  />
+                )}
+              </label>
+            )
+          })}
           <p className="break-all rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">{preview}</p>
           <DialogFooter>
             <Button type="submit">打开</Button>

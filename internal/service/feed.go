@@ -28,29 +28,34 @@ const (
 
 // 每次读取或同步前确认内置订阅存在且启用，不依赖启动时的 seed。
 func EnsureBuiltinHolidayFeed(db *gorm.DB) error {
-	var row model.CalendarFeed
-	err := db.Where("kind = ?", "holiday-cn").Order("id asc").First(&row).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		row = model.CalendarFeed{
-			Name:    BuiltinHolidayFeedName,
-			URL:     BuiltinHolidayFeedURL,
-			Kind:    "holiday-cn",
-			Builtin: true,
-			Enabled: true,
+	return db.Transaction(func(tx *gorm.DB) error {
+		var row model.CalendarFeed
+		err := tx.Where("kind = ?", "holiday-cn").Order("id asc").First(&row).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			row = model.CalendarFeed{
+				Name:    BuiltinHolidayFeedName,
+				URL:     BuiltinHolidayFeedURL,
+				Kind:    "holiday-cn",
+				Builtin: true,
+				Enabled: true,
+			}
+			if err := tx.Select("Name", "URL", "Kind", "Builtin", "Enabled").Create(&row).Error; err != nil {
+				return err
+			}
+			slog.Info("已恢复默认节假日订阅", "url", row.URL)
+			return nil
 		}
-		if err := db.Select("Name", "URL", "Kind", "Builtin", "Enabled").Create(&row).Error; err != nil {
+		if err != nil {
 			return err
 		}
-		slog.Info("已恢复默认节假日订阅", "url", row.URL)
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return db.Model(&row).Updates(map[string]any{
-		"builtin": true,
-		"enabled": true,
-	}).Error
+		if row.Builtin && row.Enabled {
+			return nil
+		}
+		return tx.Model(&row).Updates(map[string]any{
+			"builtin": true,
+			"enabled": true,
+		}).Error
+	})
 }
 
 func NewFeedService(db *gorm.DB) *FeedService {
@@ -263,14 +268,10 @@ func (s *FeedService) get(ctx context.Context, rawURL string) ([]byte, error) {
 		return nil, err
 	}
 	defer res.Body.Close()
-	body, err := readExternalBody(res.Body)
-	if err != nil {
-		return nil, err
-	}
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("订阅返回 %d", res.StatusCode)
 	}
-	return body, nil
+	return readExternalBody(res.Body)
 }
 
 func parseHolidayJSON(body []byte) ([]model.FeedItem, error) {

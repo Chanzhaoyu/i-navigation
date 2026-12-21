@@ -119,7 +119,13 @@ function LinkCardImpl({
                     recordVisit(link.id)
                   }}
                   onAuxClick={(event) => {
-                    if (event.button === 1) recordVisit(link.id)
+                    if (event.button !== 1) return
+                    if (hasParams(link)) {
+                      event.preventDefault()
+                      openLink(false)
+                      return
+                    }
+                    recordVisit(link.id)
                   }}
                 >
                   <AppIcon name={link.name} icon={link.icon} url={link.url} className="nav-card-icon" linkFallback />

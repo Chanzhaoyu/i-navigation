@@ -108,6 +108,10 @@ else
   ARCHIVE="$CACHE_DIR/$ASSET_NAME"
   URL="${FFMPEG_URL:-https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/${FFMPEG_RELEASE_TAG}/$ASSET_NAME}"
   EXPECTED_SHA="${FFMPEG_SHA256:-}"
+  if [[ -n "${FFMPEG_URL:-}" && -z "$EXPECTED_SHA" ]]; then
+    echo "使用自定义 FFMPEG_URL 时必须同时设置 FFMPEG_SHA256，避免跳过校验。" >&2
+    exit 1
+  fi
   # 已知构建的内置校验值；上游 checksums 地址失效时仍可离线/用缓存打包。
   if [[ -z "$EXPECTED_SHA" && -z "${FFMPEG_URL:-}" ]]; then
     case "${FFMPEG_BUILD}/${FFMPEG_ASSET}/${FFMPEG_FLAVOR}" in
@@ -125,7 +129,9 @@ else
         exit 1
       fi
     elif [[ -f "$ARCHIVE" ]]; then
-      echo "无法获取 FFmpeg 校验列表，改用本地缓存：$ARCHIVE" >&2
+      echo "无法获取 FFmpeg 校验列表，不能验证本地缓存：$ARCHIVE" >&2
+      echo "请设置 FFMPEG_SHA256 后重试，或改用 FFMPEG_BIN。" >&2
+      exit 1
     else
       echo "无法获取 FFmpeg 校验列表，且本地没有缓存。" >&2
       echo "请设置 FFMPEG_SHA256、FFMPEG_URL 或 FFMPEG_BIN 后重试。" >&2

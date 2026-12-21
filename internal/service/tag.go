@@ -1,6 +1,8 @@
 package service
 
 import (
+	"errors"
+
 	"github.com/Chanzhaoyu/i-navigation/internal/model"
 	"gorm.io/gorm"
 )
@@ -188,7 +190,7 @@ func (s *TagService) Reorder(ids []uint, ownerID *uint) error {
 func (s *TagService) load(id uint, ownerID *uint) (model.Tag, error) {
 	var tag model.Tag
 	err := s.db.First(&tag, id).Error
-	if err == gorm.ErrRecordNotFound {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return model.Tag{}, ErrNotFound
 	}
 	if err != nil {

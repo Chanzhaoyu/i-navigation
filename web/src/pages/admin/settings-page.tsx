@@ -69,6 +69,9 @@ export function SettingsPage() {
         <div>
           <h2 className="font-medium">允许自行注册</h2>
           <p className="text-sm text-muted-foreground">关掉之后，只有超级管理员能创建账号。</p>
+          {registration.isError && (
+            <p role="alert" className="mt-1 text-xs text-destructive">暂时无法读取注册开关。</p>
+          )}
         </div>
         <Switch
           checked={registration.data?.enabled ?? false}

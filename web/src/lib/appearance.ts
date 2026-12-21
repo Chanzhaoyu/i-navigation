@@ -105,9 +105,24 @@ export function normalizeAppearance(raw: Partial<Appearance> | null | undefined)
   if (next.density !== 'compact' && next.density !== 'comfortable') next.density = 'comfortable'
   if (!['plain', 'outline', 'glass'].includes(next.card)) next.card = 'outline'
   if (!['solid', 'gradient', 'image'].includes(next.background)) next.background = 'solid'
+  if (!['image', 'tint', 'off'].includes(next.bannerStyle)) next.bannerStyle = 'tint'
+  next.bannerWeather = next.bannerWeather === true
   if (!/^#[0-9a-fA-F]{6}$/.test(next.accent)) next.accent = ''
   const backgroundColor = typeof next.backgroundColor === 'string' ? next.backgroundColor.trim().toLowerCase() : ''
   next.backgroundColor = /^#[0-9a-f]{6}$/.test(backgroundColor) ? backgroundColor : ''
+  const bannerImage = typeof next.bannerImage === 'string' ? next.bannerImage.trim() : ''
+  const validBannerImage = bannerImage === ''
+    || bannerPresets.some(({ image }) => image === bannerImage)
+    || bannerImage.startsWith('https://')
+    || bannerImage.startsWith('http://')
+    || bannerImage.startsWith('data:image/jpeg;base64,')
+  next.bannerImage = validBannerImage && bannerImage.length <= 450_000 ? bannerImage : ''
+  const backgroundImage = typeof next.backgroundImage === 'string' ? next.backgroundImage.trim() : ''
+  const validBackgroundImage = backgroundImage === ''
+    || backgroundImage.startsWith('https://')
+    || backgroundImage.startsWith('http://')
+    || backgroundImage.startsWith('data:image/')
+  next.backgroundImage = validBackgroundImage && backgroundImage.length <= 3_500_000 ? backgroundImage : ''
   next.backgroundBlur = clamp(Number(next.backgroundBlur) || 0, 0, 24)
   next.backgroundOverlay = clamp(Number(next.backgroundOverlay) || 0, 0, 90)
   return next
@@ -198,7 +213,6 @@ export function applyAppearance(appearance: Appearance) {
   root.dataset.density = look.density
   root.dataset.card = look.card
   root.dataset.bg = look.background
-  root.classList.toggle('dark', resolveMode(look.mode) === 'dark')
   if (look.accent) {
     root.dataset.accent = 'custom'
     root.style.setProperty('--accent-custom', look.accent)

@@ -115,6 +115,8 @@ export function CalendarPage() {
       toast.success("已删除");
       setPendingDelete(null);
       await queryClient.invalidateQueries({ queryKey: queryKeys.calendarAll });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.meEvents });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.adminEvents });
       await queryClient.invalidateQueries({ queryKey: queryKeys.countdowns });
       await queryClient.invalidateQueries({ queryKey: queryKeys.widgetData });
     },
@@ -519,6 +521,7 @@ function DayCell({
           <p
             key={item.id}
             className="truncate rounded bg-primary/10 px-1 text-[12.5px] text-primary"
+            onClick={(click) => click.stopPropagation()}
           >
             {item.title}
           </p>
@@ -526,38 +529,41 @@ function DayCell({
         {mine.slice(0, 2).map((event) => {
           const editable = canEdit(event);
           const label = `${event.kind === "birthday" ? "生日 · " : event.kind === "todo" ? "待办 · " : ""}${event.title}`;
+          if (!editable) {
+            return (
+              <span
+                key={event.id}
+                className="block max-w-full truncate rounded bg-muted px-1 text-[12.5px]"
+                onClick={(click) => click.stopPropagation()}
+              >
+                {label}
+              </span>
+            );
+          }
           return (
             <ContextMenu key={event.id}>
               <ContextMenuTrigger asChild>
-                {editable ? (
-                  <button
-                    type="button"
-                    className="block max-w-full truncate rounded bg-muted px-1 text-left text-[12.5px]"
-                    onClick={(click) => {
-                      click.stopPropagation();
-                      onEdit(event);
-                    }}
-                  >
-                    {label}
-                  </button>
-                ) : (
-                  <span className="block max-w-full truncate rounded bg-muted px-1 text-[12.5px]">
-                    {label}
-                  </span>
-                )}
-              </ContextMenuTrigger>
-              {editable && (
-                <ContextMenuContent
-                  onClick={(click) => click.stopPropagation()}
+                <button
+                  type="button"
+                  className="block max-w-full truncate rounded bg-muted px-1 text-left text-[12.5px]"
+                  onClick={(click) => {
+                    click.stopPropagation();
+                    onEdit(event);
+                  }}
                 >
-                  <ContextMenuItem onSelect={() => onEdit(event)}>
-                    编辑
-                  </ContextMenuItem>
-                  <ContextMenuItem onSelect={() => onDelete(event)}>
-                    删除
-                  </ContextMenuItem>
-                </ContextMenuContent>
-              )}
+                  {label}
+                </button>
+              </ContextMenuTrigger>
+              <ContextMenuContent
+                onClick={(click) => click.stopPropagation()}
+              >
+                <ContextMenuItem onSelect={() => onEdit(event)}>
+                  编辑
+                </ContextMenuItem>
+                <ContextMenuItem onSelect={() => onDelete(event)}>
+                  删除
+                </ContextMenuItem>
+              </ContextMenuContent>
             </ContextMenu>
           );
         })}

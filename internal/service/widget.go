@@ -163,7 +163,11 @@ func (s *WidgetService) Preferences(userID uint) (WidgetPreferences, error) {
 	if err := json.Unmarshal([]byte(raw), &prefs); err != nil {
 		return defaultWidgetPreferences(), nil
 	}
-	return normalizeWidgetPreferences(prefs)
+	normalized, err := normalizeWidgetPreferences(prefs)
+	if err != nil {
+		return defaultWidgetPreferences(), nil
+	}
+	return normalized, nil
 }
 
 func (s *WidgetService) SavePreferences(userID uint, prefs WidgetPreferences) (WidgetPreferences, error) {
@@ -452,6 +456,16 @@ func (s *WidgetService) weather(ctx context.Context, item WidgetPreference) (*We
 		row.Low, _ = strconv.ParseFloat(payload.Weather[0].Low, 64)
 	}
 	s.cacheMu.Lock()
+	if len(s.weatherCache) >= 64 {
+		for cacheKey, cached := range s.weatherCache {
+			if time.Since(cached.at) >= 15*time.Minute {
+				delete(s.weatherCache, cacheKey)
+			}
+		}
+		if len(s.weatherCache) >= 64 {
+			s.weatherCache = map[string]cachedWeather{}
+		}
+	}
 	s.weatherCache[key] = cachedWeather{at: time.Now(), data: row}
 	s.cacheMu.Unlock()
 	return &row, nil
@@ -475,6 +489,16 @@ func (s *WidgetService) rss(ctx context.Context, rawURL string) (*RSSWidget, err
 		return nil, err
 	}
 	s.cacheMu.Lock()
+	if len(s.rssCache) >= 64 {
+		for cacheKey, cached := range s.rssCache {
+			if time.Since(cached.at) >= 10*time.Minute {
+				delete(s.rssCache, cacheKey)
+			}
+		}
+		if len(s.rssCache) >= 64 {
+			s.rssCache = map[string]cachedRSS{}
+		}
+	}
 	s.rssCache[rawURL] = cachedRSS{at: time.Now(), data: *feed}
 	s.cacheMu.Unlock()
 	return feed, nil
@@ -583,13 +607,13 @@ func addRSSItem(feed *RSSWidget, title, rawURL, published string) {
 
 func normalizeRSSDate(raw string) string {
 	raw = strings.TrimSpace(raw)
-	for _, layout := range []string{time.RFC3339, time.RFC1123Z, time.RFC1123, "2006-01-02T15:04:05Z07:00"} {
+	for _, layout := range []string{time.RFC3339, time.RFC1123Z, time.RFC1123} {
 		if parsed, err := time.Parse(layout, raw); err == nil {
 			return parsed.Format("2006-01-02 15:04")
 		}
 	}
-	if len(raw) > 32 {
-		return raw[:32]
+	if runes := []rune(raw); len(runes) > 32 {
+		return string(runes[:32])
 	}
 	return raw
 }

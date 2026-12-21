@@ -15,6 +15,7 @@ type Format = 'json' | 'html'
 
 export function TransferPage() {
   const fileInput = useRef<HTMLInputElement>(null)
+  const selection = useRef(0)
   const [file, setFile] = useState<File | null>(null)
   const [content, setContent] = useState('')
   const [format, setFormat] = useState<Format>('json')
@@ -27,8 +28,11 @@ export function TransferPage() {
       const link = document.createElement('a')
       link.href = url
       link.download = `navigation-${new Date().toISOString().slice(0, 10)}.${next}`
+      link.style.display = 'none'
+      document.body.appendChild(link)
       link.click()
-      URL.revokeObjectURL(url)
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
       return next
     },
     onSuccess: (next) => toast.success(`已下载 ${next.toUpperCase()} 备份`),
@@ -52,6 +56,7 @@ export function TransferPage() {
   })
 
   async function chooseFile(next: File | null) {
+    const id = ++selection.current
     setFile(next)
     setResult(null)
     if (!next) {
@@ -64,9 +69,11 @@ export function TransferPage() {
       setContent('')
       return
     }
-    const detected = next.name.toLowerCase().endsWith('.html') ? 'html' : 'json'
+    const detected = /\.html?$/i.test(next.name) ? 'html' : 'json'
     setFormat(detected)
-    setContent(await next.text())
+    const text = await next.text()
+    if (selection.current !== id) return
+    setContent(text)
   }
 
   const busy = exportData.isPending || importData.isPending
@@ -128,7 +135,11 @@ export function TransferPage() {
           type="file"
           accept=".json,.html,.htm,application/json,text/html"
           className="hidden"
-          onChange={(event) => void chooseFile(event.target.files?.[0] ?? null)}
+          onChange={(event) => {
+            const next = event.target.files?.[0] ?? null
+            event.target.value = ''
+            void chooseFile(next)
+          }}
         />
 
         {file ? (
@@ -178,6 +189,11 @@ export function TransferPage() {
           <button
             type="button"
             onClick={() => fileInput.current?.click()}
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={(event) => {
+              event.preventDefault()
+              void chooseFile(event.dataTransfer.files?.[0] ?? null)
+            }}
             disabled={busy}
             className="management-dropzone mt-4"
           >

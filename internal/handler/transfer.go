@@ -92,7 +92,7 @@ func (h *TransferHandler) Import(c *gin.Context) {
 		result service.ImportResult
 		err    error
 	)
-	switch strings.ToLower(req.Format) {
+	switch strings.ToLower(strings.TrimSpace(req.Format)) {
 	case "json":
 		result, err = h.transfer.ImportJSON(data)
 	case "html":

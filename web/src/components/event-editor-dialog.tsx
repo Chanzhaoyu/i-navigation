@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -105,11 +106,27 @@ export function EventEditorDialog({
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{event ? '编辑日程' : publicOnly ? '新建公开日程' : '新建日程'}</DialogTitle>
+          <DialogDescription>填写标题和日期；待办可以开启首页倒计时提醒。</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-3"
           onSubmit={(submit) => {
             submit.preventDefault()
+            if (!draft.title.trim()) {
+              toast.error('请填写标题')
+              return
+            }
+            if (yearly) {
+              const dayLimit = repeatDayLimit(draft.month, draft.calendar)
+              if (!Number.isInteger(draft.month) || draft.month < 1 || draft.month > 12
+                || !Number.isInteger(draft.day) || draft.day < 1 || draft.day > dayLimit) {
+                toast.error('请填写正确的月日')
+                return
+              }
+            } else if (!draft.date) {
+              toast.error('请选择日期')
+              return
+            }
             save.mutate()
           }}
         >

@@ -855,7 +855,10 @@ function OwnedLinkDialog({
     onSuccess: async () => {
       toast.success("链接已保存");
       onOpenChange(false);
-      await invalidateNavigation();
+      await Promise.all([
+        invalidateNavigation(),
+        queryClient.invalidateQueries({ queryKey: queryKeys.me }),
+      ]);
     },
     onError: (error: Error) => toast.error(error.message),
   });

@@ -96,6 +96,7 @@ async function refreshMine() {
   await queryClient.invalidateQueries({ queryKey: queryKeys.tagsAll });
   await queryClient.invalidateQueries({ queryKey: queryKeys.calendarAll });
   await queryClient.invalidateQueries({ queryKey: queryKeys.countdowns });
+  await queryClient.invalidateQueries({ queryKey: queryKeys.favorites });
 }
 
 export function MePage() {
@@ -202,6 +203,13 @@ function Overview({
     ["标签", tags.data?.length, "tags", Tags],
     ["日程", events.data?.length, "events", CalendarDays],
   ] as const;
+  const recentLinks = useMemo(
+    () =>
+      [...(links.data ?? [])]
+        .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+        .slice(0, 5),
+    [links.data],
+  );
   return (
     <div className="flex flex-col gap-5">
       <h2 className="text-xl font-semibold">
@@ -243,7 +251,7 @@ function Overview({
           </p>
         ) : (
           <ul className="mt-3 divide-y text-sm">
-            {(links.data ?? []).slice(0, 5).map((link) => (
+            {recentLinks.map((link) => (
               <li key={link.id} className="flex items-center gap-2 py-2">
                 <AppIcon
                   name={link.name}
@@ -318,8 +326,8 @@ function LibrarySection() {
   const saveOrder = useMutation({
     mutationFn: api.reorderMyCategories,
     onSuccess: async () => {
-      setOrder(null);
       await refreshMine();
+      setOrder(null);
     },
     onError: (error: Error) => {
       setOrder(null);
@@ -367,6 +375,22 @@ function LibrarySection() {
         </div>
         {categories.isLoading ? (
           <Skeleton className="h-24 rounded-2xl" />
+        ) : categories.isError ? (
+          <div
+            className="interior-panel flex items-center justify-between gap-3 p-4"
+            role="alert"
+          >
+            <span className="text-sm text-muted-foreground">
+              暂时无法读取分类。
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void categories.refetch()}
+            >
+              重试
+            </Button>
+          </div>
         ) : rows.length === 0 ? (
           <Empty text="还没有自己的分类。建一个，再把链接放进去。" />
         ) : (
@@ -479,7 +503,25 @@ function LibrarySection() {
             </Button>
           </div>
         )}
-        {(links.data ?? []).length === 0 ? (
+        {links.isLoading ? (
+          <Skeleton className="h-24 rounded-2xl" />
+        ) : links.isError ? (
+          <div
+            className="interior-panel flex items-center justify-between gap-3 p-4"
+            role="alert"
+          >
+            <span className="text-sm text-muted-foreground">
+              暂时无法读取链接。
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void links.refetch()}
+            >
+              重试
+            </Button>
+          </div>
+        ) : (links.data ?? []).length === 0 ? (
           <Empty text="链接可以放进自己的分类，也可以挂在一个公开分类下面。只有你能看见。" />
         ) : (
           <ul className="divide-y rounded-2xl border bg-card">
@@ -509,6 +551,7 @@ function LibrarySection() {
                   <div className="flex min-w-0 items-center gap-1.5">
                     <p className="truncate text-sm font-medium">{link.name}</p>
                     <LinkLabel label={link.label} color={link.labelColor} />
+                    {!link.enabled && <Badge variant="outline">已停用</Badge>}
                   </div>
                   <p className="truncate text-xs text-muted-foreground">
                     {link.categoryName}
@@ -664,7 +707,7 @@ function CategoryDialog({
   const save = useMutation({
     mutationFn: () =>
       category
-        ? api.updateMyCategory(category.id, { name, icon, enabled: true })
+        ? api.updateMyCategory(category.id, { name, icon, enabled: category.enabled })
         : api.createMyCategory({ name, icon, enabled: true }),
     onSuccess: async () => {
       toast.success(category ? "已保存分类" : "已新建分类");
@@ -878,8 +921,8 @@ function TagsSection() {
   const saveOrder = useMutation({
     mutationFn: api.reorderMyTags,
     onSuccess: async () => {
-      setOrder(null);
       await refreshMine();
+      setOrder(null);
     },
     onError: (error: Error) => {
       setOrder(null);
@@ -900,7 +943,25 @@ function TagsSection() {
           新建标签
         </Button>
       </div>
-      {rows.length === 0 ? (
+      {tags.isLoading ? (
+        <Skeleton className="h-24 rounded-2xl" />
+      ) : tags.isError ? (
+        <div
+          className="interior-panel flex items-center justify-between gap-3 p-4"
+          role="alert"
+        >
+          <span className="text-sm text-muted-foreground">
+            暂时无法读取标签。
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void tags.refetch()}
+          >
+            重试
+          </Button>
+        </div>
+      ) : rows.length === 0 ? (
         <Empty text="标签会出现在首页顶栏。默认用网站图标。" />
       ) : (
         <DndContext
@@ -982,7 +1043,25 @@ function EventsSection() {
           新建日程
         </Button>
       </div>
-      {(events.data ?? []).length === 0 ? (
+      {events.isLoading ? (
+        <Skeleton className="h-24 rounded-2xl" />
+      ) : events.isError ? (
+        <div
+          className="interior-panel flex items-center justify-between gap-3 p-4"
+          role="alert"
+        >
+          <span className="text-sm text-muted-foreground">
+            暂时无法读取日程。
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void events.refetch()}
+          >
+            重试
+          </Button>
+        </div>
+      ) : (events.data ?? []).length === 0 ? (
         <Empty text="生日、待办和当天的事都会出现在日历和首页问候里。" />
       ) : (
         <ul className="divide-y rounded-2xl border bg-card text-sm">

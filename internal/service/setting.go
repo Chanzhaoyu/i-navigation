@@ -1,6 +1,8 @@
 package service
 
 import (
+	"errors"
+
 	"github.com/Chanzhaoyu/i-navigation/internal/model"
 	"gorm.io/gorm"
 )
@@ -8,7 +10,7 @@ import (
 func registrationEnabled(db *gorm.DB) (bool, error) {
 	var row model.Setting
 	err := db.Where("key = ?", model.SettingRegistration).First(&row).Error
-	if err == gorm.ErrRecordNotFound {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return true, nil
 	}
 	if err != nil {

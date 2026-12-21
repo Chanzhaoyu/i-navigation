@@ -148,6 +148,7 @@ export function AppearanceFields({
         <div className="flex min-w-0 flex-col gap-5">
           <Block label="明暗">
             <Segment
+              label="明暗"
               value={look.mode}
               options={[
                 ["light", "浅色"],
@@ -232,6 +233,7 @@ export function AppearanceFields({
         <div className="flex min-w-0 flex-col gap-5">
           <Block label="圆角">
             <Segment
+              label="圆角"
               value={look.radius}
               options={[
                 ["none", "无"],
@@ -244,6 +246,7 @@ export function AppearanceFields({
           </Block>
           <Block label="密度">
             <Segment
+              label="密度"
               value={look.density}
               options={[
                 ["compact", "紧凑"],
@@ -254,6 +257,7 @@ export function AppearanceFields({
           </Block>
           <Block label="卡片">
             <Segment
+              label="卡片"
               value={look.card}
               options={[
                 ["plain", "无边框"],
@@ -265,6 +269,7 @@ export function AppearanceFields({
           </Block>
           <Block label="背景">
             <Segment
+              label="背景"
               value={look.background}
               options={[
                 ["solid", "纯色"],
@@ -301,13 +306,10 @@ export function AppearanceFields({
             )}
             {look.background === "image" && (
               <div className="mt-2 flex flex-col gap-2">
-                <Input
+                <BackgroundImageFields
+                  key={look.backgroundImage.startsWith("data:") ? "data" : look.backgroundImage}
                   value={look.backgroundImage}
-                  placeholder="https:// 或粘贴图片地址"
-                  aria-label="背景图片地址"
-                  onChange={(event) =>
-                    update({ backgroundImage: event.target.value })
-                  }
+                  onChange={(backgroundImage) => update({ backgroundImage })}
                 />
                 <div className="flex items-center gap-2">
                   <label className="inline-flex h-8 cursor-pointer items-center rounded-lg border px-3 text-xs hover:bg-muted">
@@ -360,6 +362,71 @@ export function AppearanceFields({
             )}
           </Block>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function BackgroundImageFields({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const committed = value.startsWith("data:") ? "" : value;
+  const [draft, setDraft] = useState<string | null>(null);
+  const url = draft ?? committed;
+  const urlId = useId();
+  const canApply = url.trim() !== committed;
+
+  function applyUrl() {
+    const address = url.trim();
+    if (!address) {
+      setDraft(null);
+      onChange("");
+      return;
+    }
+    if (!isHttpUrl(address)) {
+      toast.error("请输入完整的 http:// 或 https:// 图片地址");
+      return;
+    }
+    setDraft(null);
+    onChange(new URL(address).href);
+  }
+
+  return (
+    <div className="grid gap-2">
+      <label htmlFor={urlId} className="sr-only">
+        背景图片地址
+      </label>
+      <div className="flex gap-2">
+        <Input
+          id={urlId}
+          type="url"
+          maxLength={2048}
+          value={url}
+          placeholder="https:// 或粘贴图片地址"
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => {
+            const address = url.trim();
+            if (address !== committed && (!address || isHttpUrl(address))) applyUrl();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              applyUrl();
+            }
+          }}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!canApply}
+          onClick={applyUrl}
+        >
+          应用
+        </Button>
       </div>
     </div>
   );

@@ -153,9 +153,9 @@ export function LinksPage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.links })
     },
     onSuccess: async () => {
-      setOrderedLinks(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await invalidateNavigation()
+      setOrderedLinks(null)
     },
   })
 
@@ -175,12 +175,12 @@ export function LinksPage() {
       return editing ? api.updateLink(editing.id, input) : api.createLink(input)
     },
     onSuccess: async () => {
-      setOrderedLinks(null)
       toast.success(editing ? '链接已保存' : '链接已创建')
       setEditorOpen(false)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
       await invalidateNavigation()
+      setOrderedLinks(null)
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -193,6 +193,7 @@ export function LinksPage() {
       setPendingDelete(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await queryClient.invalidateQueries({ queryKey: queryKeys.categories })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.favorites })
       await invalidateNavigation()
     },
     onError: (error: Error) => toast.error(error.message),
@@ -201,9 +202,9 @@ export function LinksPage() {
   const toggle = useMutation({
     mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => api.updateLink(id, { enabled }),
     onSuccess: async () => {
-      setOrderedLinks(null)
       await queryClient.invalidateQueries({ queryKey: queryKeys.links })
       await invalidateNavigation()
+      setOrderedLinks(null)
     },
     onError: (error: Error) => toast.error(error.message),
   })
@@ -223,6 +224,7 @@ export function LinksPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.links }),
         queryClient.invalidateQueries({ queryKey: queryKeys.categories }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.favorites }),
         invalidateNavigation(),
       ])
     },

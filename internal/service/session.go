@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Chanzhaoyu/i-navigation/internal/model"
 	"gorm.io/gorm"
@@ -20,13 +21,19 @@ func cleanSessionClient(client SessionClient) SessionClient {
 	if client.UserAgent == "" {
 		client.UserAgent = "未知设备"
 	}
-	if len(client.UserAgent) > 512 {
-		client.UserAgent = client.UserAgent[:512]
-	}
-	if len(client.IP) > 64 {
-		client.IP = client.IP[:64]
-	}
+	client.UserAgent = clipUTF8(client.UserAgent, 512)
+	client.IP = clipUTF8(client.IP, 64)
 	return client
+}
+
+func clipUTF8(value string, max int) string {
+	if len(value) <= max {
+		return value
+	}
+	for max > 0 && !utf8.RuneStart(value[max]) {
+		max--
+	}
+	return value[:max]
 }
 
 func (s *AuthService) createSession(db *gorm.DB, userID uint, client SessionClient) (model.UserSession, error) {

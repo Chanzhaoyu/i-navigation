@@ -17,6 +17,14 @@ const defaultSiteName = '拾贰'
 
 export function SiteBrandingSection() {
   const site = useQuery({ queryKey: queryKeys.siteBranding, queryFn: api.branding })
+  if (site.isError) {
+    return (
+      <div className="rounded-2xl border bg-card p-4" role="alert">
+        <p className="text-sm text-muted-foreground">暂时无法读取站点品牌。</p>
+        <Button variant="outline" className="mt-3" onClick={() => void site.refetch()}>重试</Button>
+      </div>
+    )
+  }
   if (!site.data) return <Skeleton className="h-48 rounded-2xl" />
   return <SiteBrandingForm key={`${site.data.name}-${site.data.icon}`} initial={site.data} />
 }
@@ -106,6 +114,14 @@ function SiteBrandingForm({ initial }: { initial: Branding }) {
 export function ProfileBrandingSection() {
   const branding = useBranding()
   const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me })
+  if (me.isError) {
+    return (
+      <div className="rounded-2xl border bg-card p-4" role="alert">
+        <p className="text-sm text-muted-foreground">暂时无法读取个人品牌。</p>
+        <Button variant="outline" className="mt-3" onClick={() => void me.refetch()}>重试</Button>
+      </div>
+    )
+  }
   if (!me.data) return <Skeleton className="h-48 rounded-2xl" />
   return <ProfileBrandingForm key={me.data.id} initial={me.data} site={branding.site} />
 }

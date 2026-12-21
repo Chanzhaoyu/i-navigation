@@ -93,11 +93,13 @@ export function IconPicker({ value, onChange, url = '', allowFavicon = false, id
           className="z-[80] w-[min(22rem,calc(100vw-2rem))] rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg outline-none"
           onOpenAutoFocus={(event) => event.preventDefault()}
         >
-          <div className="mb-2 flex gap-1 rounded-lg bg-muted p-1">
+          <div className="mb-2 flex gap-1 rounded-lg bg-muted p-1" role="tablist" aria-label="图标来源">
             {tabs.map((item) => (
               <button
                 key={item.id}
                 type="button"
+                role="tab"
+                aria-selected={tab === item.id}
                 onClick={() => {
                   setTab(item.id)
                   setQuery('')
@@ -128,6 +130,7 @@ export function IconPicker({ value, onChange, url = '', allowFavicon = false, id
                     key={item.name}
                     type="button"
                     title={item.name}
+                    aria-label={item.name}
                     className="grid size-8 place-items-center rounded-md hover:bg-muted"
                     onClick={() => choose(`lucide:${item.name}`)}
                   >
@@ -153,6 +156,7 @@ export function IconPicker({ value, onChange, url = '', allowFavicon = false, id
                     <button
                       key={group.id}
                       type="button"
+                      aria-pressed={emojiGroup === group.id}
                       onClick={() => setEmojiGroup(group.id)}
                       className={cn(
                         'shrink-0 rounded-full border px-2 py-0.5 text-xs',
@@ -170,6 +174,7 @@ export function IconPicker({ value, onChange, url = '', allowFavicon = false, id
                     key={`${item.e}-${item.k}`}
                     type="button"
                     title={item.k}
+                    aria-label={item.k}
                     className="grid size-8 place-items-center rounded-md text-lg hover:bg-muted"
                     onClick={() => choose(`emoji:${item.e}`)}
                   >
