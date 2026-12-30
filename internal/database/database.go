@@ -73,6 +73,7 @@ func Migrate(db *gorm.DB) error {
 		&model.HiddenItem{},
 		&model.Setting{},
 		&model.CalendarEvent{},
+		&model.EventDismissal{},
 		&model.CalendarFeed{},
 		&model.FeedItem{},
 		&model.Favorite{},

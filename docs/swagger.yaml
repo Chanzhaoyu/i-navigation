@@ -1545,6 +1545,47 @@ paths:
       summary: 更新私人日程
       tags:
       - me
+  /api/me/events/{id}/dismiss:
+    delete:
+      description: 取消当前用户对该日程的隐藏。
+      parameters:
+      - description: 日程 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 恢复首页倒计时
+      tags:
+      - me
+    post:
+      description: 只对当前用户隐藏该日程，不影响其他用户。
+      parameters:
+      - description: 日程 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Envelope'
+      security:
+      - BearerAuth: []
+      summary: 关闭首页倒计时
+      tags:
+      - me
   /api/me/favorites:
     delete:
       consumes:

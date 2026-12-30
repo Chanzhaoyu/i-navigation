@@ -593,6 +593,12 @@ export const api = {
   deleteMyEvent(id: number) {
     return request<{ id: number }>(`/api/me/events/${id}`, { method: 'DELETE' })
   },
+  dismissEvent(id: number) {
+    return request<{ id: number }>(`/api/me/events/${id}/dismiss`, { method: 'POST' })
+  },
+  undismissEvent(id: number) {
+    return request<{ id: number }>(`/api/me/events/${id}/dismiss`, { method: 'DELETE' })
+  },
   adminEvents() {
     return request<CalendarEvent[]>('/api/admin/events')
   },

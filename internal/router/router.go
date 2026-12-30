@@ -116,6 +116,8 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			me.GET("/events", portal.MyEvents)
 			me.POST("/events", portal.CreateMyEvent)
 			me.DELETE("/events/:id", portal.DeleteMyEvent)
+			me.POST("/events/:id/dismiss", portal.DismissEvent)
+			me.DELETE("/events/:id/dismiss", portal.UndismissEvent)
 			me.PUT("/links/:id/note", portal.SavePrivateNote)
 			me.PUT("/links/:id/params", portal.SaveParamMemory)
 			me.GET("/favorites", portal.Favorites)

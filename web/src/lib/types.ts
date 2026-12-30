@@ -119,6 +119,8 @@ export type CalendarEvent = {
   calendar: 'gregorian' | 'lunar'
   month: number
   day: number
+  createdAt?: string
+  updatedAt?: string
 }
 
 export type FeedItem = {

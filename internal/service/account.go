@@ -181,6 +181,7 @@ func (s *AuthService) DeleteUser(actorID, id uint) error {
 			&model.LinkVisit{},
 			&model.UserSession{},
 			&model.HiddenItem{},
+			&model.EventDismissal{},
 			&model.LinkNote{},
 			&model.LinkParamMemory{},
 		} {

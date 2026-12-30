@@ -223,6 +223,26 @@ func swaggerUpdateMyEventDoc() {}
 // @Router			/api/me/events/{id} [delete]
 func swaggerDeleteMyEventDoc() {}
 
+// @Summary		关闭首页倒计时
+// @Description	只对当前用户隐藏该日程，不影响其他用户。
+// @Tags			me
+// @Security		BearerAuth
+// @Produce		json
+// @Param			id	path		int	true	"日程 ID"
+// @Success		200	{object}	response.Envelope
+// @Router			/api/me/events/{id}/dismiss [post]
+func swaggerDismissEventDoc() {}
+
+// @Summary		恢复首页倒计时
+// @Description	取消当前用户对该日程的隐藏。
+// @Tags			me
+// @Security		BearerAuth
+// @Produce		json
+// @Param			id	path		int	true	"日程 ID"
+// @Success		200	{object}	response.Envelope
+// @Router			/api/me/events/{id}/dismiss [delete]
+func swaggerUndismissEventDoc() {}
+
 // @Summary		保存私人备注
 // @Tags			me
 // @Security		BearerAuth

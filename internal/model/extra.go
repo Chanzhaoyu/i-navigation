@@ -32,6 +32,14 @@ type HiddenItem struct {
 	ItemID uint   `gorm:"primaryKey"`
 }
 
+// EventDismissal 记录用户从自己首页手动关闭的倒计时日程，不影响其他用户。
+// 日程被修改或删除时会清掉对应记录，让更新后的内容重新出现。
+type EventDismissal struct {
+	UserID      uint      `gorm:"primaryKey"`
+	EventID     uint      `gorm:"primaryKey"`
+	DismissedAt time.Time `gorm:"not null"`
+}
+
 // LinkNote 是某个用户写在一条链接上的私人备注。别人看不到，包括管理员。
 type LinkNote struct {
 	UserID uint   `gorm:"primaryKey"`

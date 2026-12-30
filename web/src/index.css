@@ -1476,6 +1476,7 @@ html[data-card] .nav-card:focus-within { transform: none; }
     min-inline-size: 0;
     overflow-x: auto;
     padding-block: .15rem;
+    padding-inline-end: .45rem;
     scrollbar-width: none;
   }
   .countdown-ribbon-track::-webkit-scrollbar { display: none; }
@@ -1517,6 +1518,39 @@ html[data-card] .nav-card:focus-within { transform: none; }
   .countdown-pill:hover { transform: translateY(-1px); }
   .countdown-pill:active { transform: translateY(0); }
   .countdown-pill:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+  .countdown-pill-wrap { position: relative; display: inline-flex; flex: none; }
+  .countdown-pill-close {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: -.35rem;
+    display: grid;
+    place-items: center;
+    inline-size: 1.05rem;
+    block-size: 1.05rem;
+    padding: 0;
+    border: 1px solid var(--hairline-strong);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--muted-foreground);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-50%) scale(.85);
+    transition: opacity 140ms, transform 140ms, color 140ms, background-color 140ms;
+    z-index: 1;
+  }
+  .countdown-pill-wrap:hover .countdown-pill-close,
+  .countdown-pill-wrap:focus-within .countdown-pill-close {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(-50%) scale(1);
+  }
+  .countdown-pill-close:hover { background: var(--muted); color: var(--foreground); }
+  .countdown-pill-close:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .countdown-pill-close svg { inline-size: .68rem; block-size: .68rem; }
+  @media (hover: none) {
+    .countdown-pill-close { opacity: 1; pointer-events: auto; transform: translateY(-50%); }
+  }
 
   .countdown-pill-icon {
     display: grid;
@@ -1680,6 +1714,7 @@ html[data-card] .nav-card:focus-within { transform: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     .countdown-pill,
+    .countdown-pill-close,
     .countdown-pill-check { transition: none; }
     .countdown-pill:hover { transform: none; }
     .countdown-pill[data-kind="festival"][data-today="true"],

@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, Bell, CalendarDays, Sparkles, Square } from 'lucide-react'
+import { ArrowUpRight, Bell, CalendarDays, Sparkles, Square, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { toast } from 'sonner'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { api } from '@/lib/api'
+import { api, getToken } from '@/lib/api'
 import { COUNTDOWN_TYPE_LABEL, resolveCountdownTone, resolveCountdownType } from '@/lib/countdown'
-import { queryKeys } from '@/lib/query'
+import { queryClient, queryKeys } from '@/lib/query'
 import type { CalendarEvent, CountdownTone, CountdownType } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -34,11 +35,16 @@ const KIND_ORDER: Record<RibbonKind, number> = {
 }
 
 const FESTIVAL_REVEAL_MINUTES = 7 * 24 * 60
+const GUEST_DISMISS_KEY = 'isee.countdown.dismissed'
 
 const weekdayFormatter = new Intl.DateTimeFormat('zh-CN', { weekday: 'short' })
 
 export function CountdownStrip() {
   const [now, setNow] = useState(() => Date.now())
+  const loggedIn = !!getToken()
+  const [dismissed, setDismissed] = useState<Set<string>>(
+    () => new Set(loggedIn ? [] : readGuestDismissed()),
+  )
   const countdowns = useQuery({
     queryKey: queryKeys.countdowns,
     queryFn: api.countdowns,
@@ -50,9 +56,56 @@ export function CountdownStrip() {
     return () => window.clearInterval(timer)
   }, [])
 
+  function updateDismissed(key: string, add: boolean) {
+    setDismissed((prev) => {
+      const next = new Set(prev)
+      if (add) next.add(key)
+      else next.delete(key)
+      if (!loggedIn) writeGuestDismissed(next)
+      return next
+    })
+  }
+
+  function dismiss(item: RibbonItem) {
+    const key = dismissKey(item.event)
+    updateDismissed(key, true)
+    if (loggedIn) {
+      void api.dismissEvent(item.event.id).catch((error) => {
+        updateDismissed(key, false)
+        toast.error(error instanceof Error ? error.message : '关闭失败，请重试')
+      })
+    }
+    toast('已从你的首页关闭', {
+      description:
+        item.event.ownerId == null
+          ? '仅对你隐藏，不影响其他人和管理员。'
+          : '日程仍保留在日历里。',
+      duration: 6000,
+      action: {
+        label: '撤销',
+        onClick: () => {
+          void undismiss(item, key)
+        },
+      },
+    })
+  }
+
+  async function undismiss(item: RibbonItem, key: string) {
+    updateDismissed(key, false)
+    if (!loggedIn) return
+    try {
+      await api.undismissEvent(item.event.id)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.countdowns })
+    } catch (error) {
+      updateDismissed(key, true)
+      toast.error(error instanceof Error ? error.message : '撤销失败，请重试')
+    }
+  }
+
   const active = useMemo(() => {
     const at = new Date(now)
     return (countdowns.data ?? [])
+      .filter((event) => !dismissed.has(dismissKey(event)))
       .map((event) => buildItem(event, at))
       .filter((item): item is RibbonItem => item !== null)
       .sort((a, b) => {
@@ -61,7 +114,7 @@ export function CountdownStrip() {
         const own = Number(a.event.ownerId == null) - Number(b.event.ownerId == null)
         return time || rank || own
       })
-  }, [countdowns.data, now])
+  }, [countdowns.data, dismissed, now])
 
   if (active.length === 0) return null
 
@@ -72,9 +125,9 @@ export function CountdownStrip() {
     <section className="countdown-ribbon" aria-label="接下来">
       <div className="countdown-ribbon-track">
         {visible.map((item) => (
-          <RibbonPill key={item.event.id} item={item} />
+          <RibbonPill key={item.event.id} item={item} onDismiss={dismiss} />
         ))}
-        {rest.length > 0 && <OverflowPill items={rest} />}
+        {rest.length > 0 && <OverflowPill items={rest} onDismiss={dismiss} />}
       </div>
       <Link to="/calendar" className="countdown-ribbon-link" aria-label="打开日历">
         <CalendarDays className="size-3.5" />
@@ -84,45 +137,56 @@ export function CountdownStrip() {
   )
 }
 
-function RibbonPill({ item }: { item: RibbonItem }) {
+function RibbonPill({ item, onDismiss }: { item: RibbonItem; onDismiss: (item: RibbonItem) => void }) {
   const isFestival = item.kind === 'festival'
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="countdown-pill"
-          data-kind={item.kind}
-          data-tone={item.tone}
-          data-urgency={item.urgency}
-          data-today={isFestival && item.isToday ? 'true' : undefined}
-        >
-          {item.kind === 'todo' ? (
-            <span className="countdown-pill-icon" aria-hidden>
-              <span className="countdown-pill-check" />
-            </span>
-          ) : (
-            <span className="countdown-pill-icon" aria-hidden>
-              {isFestival ? <Sparkles /> : <Bell />}
-            </span>
-          )}
-          <span className="countdown-pill-label">{item.headline}</span>
-          {item.trailing && (
-            <>
-              {item.urgency === 'critical' && <span className="countdown-pill-dot" aria-hidden />}
-              <span className="countdown-pill-meta">{item.trailing}</span>
-            </>
-          )}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={6} className="w-80 gap-0 p-3">
-        <ItemDetail item={item} />
-      </PopoverContent>
-    </Popover>
+    <div className="countdown-pill-wrap">
+      <Popover>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="countdown-pill"
+            data-kind={item.kind}
+            data-tone={item.tone}
+            data-urgency={item.urgency}
+            data-today={isFestival && item.isToday ? 'true' : undefined}
+          >
+            {item.kind === 'todo' ? (
+              <span className="countdown-pill-icon" aria-hidden>
+                <span className="countdown-pill-check" />
+              </span>
+            ) : (
+              <span className="countdown-pill-icon" aria-hidden>
+                {isFestival ? <Sparkles /> : <Bell />}
+              </span>
+            )}
+            <span className="countdown-pill-label">{item.headline}</span>
+            {item.trailing && (
+              <>
+                {item.urgency === 'critical' && <span className="countdown-pill-dot" aria-hidden />}
+                <span className="countdown-pill-meta">{item.trailing}</span>
+              </>
+            )}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" sideOffset={6} className="w-80 gap-0 p-3">
+          <ItemDetail item={item} onDismiss={onDismiss} />
+        </PopoverContent>
+      </Popover>
+      <button
+        type="button"
+        className="countdown-pill-close"
+        aria-label={`从我的首页关闭「${item.event.title}」`}
+        title={item.event.ownerId == null ? '从我的首页关闭（不影响其他人）' : '从我的首页关闭'}
+        onClick={() => onDismiss(item)}
+      >
+        <X aria-hidden />
+      </button>
+    </div>
   )
 }
 
-function OverflowPill({ items }: { items: RibbonItem[] }) {
+function OverflowPill({ items, onDismiss }: { items: RibbonItem[]; onDismiss: (item: RibbonItem) => void }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -137,7 +201,7 @@ function OverflowPill({ items }: { items: RibbonItem[] }) {
         <div className="max-h-80 divide-y overflow-y-auto">
           {items.map((item) => (
             <div key={item.event.id} className="p-3">
-              <ItemDetail item={item} compact />
+              <ItemDetail item={item} compact onDismiss={onDismiss} />
             </div>
           ))}
         </div>
@@ -151,7 +215,15 @@ function OverflowPill({ items }: { items: RibbonItem[] }) {
   )
 }
 
-function ItemDetail({ item, compact = false }: { item: RibbonItem; compact?: boolean }) {
+function ItemDetail({
+  item,
+  compact = false,
+  onDismiss,
+}: {
+  item: RibbonItem
+  compact?: boolean
+  onDismiss: (item: RibbonItem) => void
+}) {
   const isFestival = item.kind === 'festival'
   return (
     <div className="grid gap-2">
@@ -176,7 +248,9 @@ function ItemDetail({ item, compact = false }: { item: RibbonItem; compact?: boo
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-medium text-muted-foreground">{COUNTDOWN_TYPE_LABEL[item.kind]}</p>
+          <p className="text-[11px] font-medium text-muted-foreground">
+            {COUNTDOWN_TYPE_LABEL[item.kind]} · {item.event.ownerId == null ? '公开 · 管理员发布' : '我的'}
+          </p>
           <p className="mt-0.5 text-sm font-semibold leading-snug">{item.event.title}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">{item.detailDate}</p>
         </div>
@@ -201,14 +275,23 @@ function ItemDetail({ item, compact = false }: { item: RibbonItem; compact?: boo
       {!isFestival && item.reminderNote && (
         <p className="text-[11px] text-muted-foreground">{item.reminderNote}</p>
       )}
-      {!compact && (
-        <Link
-          to="/calendar"
-          className="inline-flex w-fit items-center gap-1 rounded-md text-xs font-medium text-primary hover:underline"
+      <div className={cn('flex items-center gap-3', compact ? 'justify-end' : 'justify-between')}>
+        {!compact && (
+          <Link
+            to="/calendar"
+            className="inline-flex w-fit items-center gap-1 rounded-md text-xs font-medium text-primary hover:underline"
+          >
+            打开日历 <ArrowUpRight className="size-3.5" />
+          </Link>
+        )}
+        <button
+          type="button"
+          className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+          onClick={() => onDismiss(item)}
         >
-          打开日历 <ArrowUpRight className="size-3.5" />
-        </Link>
-      )}
+          从首页关闭
+        </button>
+      </div>
     </div>
   )
 }
@@ -331,6 +414,30 @@ function remainingLabel(now: Date, start: Date, event: CalendarEvent) {
   if (minutes < 60) return `${Math.max(1, Math.ceil(minutes))} 分钟后`
   if (minutes < 1440) return `${Math.ceil(minutes / 60)} 小时后`
   return `${Math.ceil(minutes / 1440)} 天后`
+}
+
+function dismissKey(event: CalendarEvent) {
+  return `${event.id}:${event.updatedAt ?? ''}`
+}
+
+function readGuestDismissed(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(GUEST_DISMISS_KEY)
+    if (!raw) return new Set()
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return new Set()
+    return new Set(parsed.filter((value): value is string => typeof value === 'string'))
+  } catch {
+    return new Set()
+  }
+}
+
+function writeGuestDismissed(keys: Set<string>) {
+  try {
+    window.localStorage.setItem(GUEST_DISMISS_KEY, JSON.stringify([...keys]))
+  } catch {
+    // 隐私模式或存储不可用时只保留当前页面的隐藏状态。
+  }
 }
 
 function sortAt(item: RibbonItem) {

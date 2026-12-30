@@ -10,6 +10,7 @@ import (
 
 	"github.com/Chanzhaoyu/i-navigation/internal/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // CalendarService 管用户和公开日程。节假日缓存不在这张表里，见 FeedService。
@@ -122,6 +123,9 @@ func (s *CalendarService) Update(id uint, ownerID *uint, in EventInput) (model.C
 	if err := s.db.Save(&row).Error; err != nil {
 		return model.CalendarEvent{}, err
 	}
+	if err := s.db.Where("event_id = ?", row.ID).Delete(&model.EventDismissal{}).Error; err != nil {
+		return model.CalendarEvent{}, err
+	}
 	return row, nil
 }
 
@@ -130,7 +134,47 @@ func (s *CalendarService) Delete(id uint, ownerID *uint) error {
 	if err != nil {
 		return err
 	}
+	if err := s.db.Where("event_id = ?", row.ID).Delete(&model.EventDismissal{}).Error; err != nil {
+		return err
+	}
 	return s.db.Delete(&row).Error
+}
+
+// Dismiss 只把这个事件从该用户的首页关掉。公开事件和本人事件都可以关闭。
+func (s *CalendarService) Dismiss(userID, eventID uint) error {
+	var event model.CalendarEvent
+	err := s.db.First(&event, eventID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if event.OwnerID != nil && *event.OwnerID != userID {
+		return ErrNotFound
+	}
+	if !event.Countdown {
+		return ErrBadRequest
+	}
+	row := model.EventDismissal{UserID: userID, EventID: eventID, DismissedAt: time.Now()}
+	return s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error
+}
+
+func (s *CalendarService) Undismiss(userID, eventID uint) error {
+	return s.db.Where("user_id = ? AND event_id = ?", userID, eventID).
+		Delete(&model.EventDismissal{}).Error
+}
+
+func (s *CalendarService) DismissedIDs(userID uint) (map[uint]bool, error) {
+	var ids []uint
+	if err := s.db.Model(&model.EventDismissal{}).Where("user_id = ?", userID).Pluck("event_id", &ids).Error; err != nil {
+		return nil, err
+	}
+	out := make(map[uint]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
 }
 
 func (s *CalendarService) load(id uint, ownerID *uint) (model.CalendarEvent, error) {

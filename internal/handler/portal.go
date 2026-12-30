@@ -245,14 +245,23 @@ func (h *Portal) Calendar(c *gin.Context) {
 }
 
 func (h *Portal) Countdowns(c *gin.Context) {
-	events, err := h.events.List(viewerID(c))
+	viewer := viewerID(c)
+	events, err := h.events.List(viewer)
 	if err != nil {
 		writeServiceError(c, err)
 		return
 	}
+	dismissed := map[uint]bool{}
+	if viewer != nil {
+		dismissed, err = h.events.DismissedIDs(*viewer)
+		if err != nil {
+			writeServiceError(c, err)
+			return
+		}
+	}
 	out := make([]model.CalendarEvent, 0)
 	for _, event := range events {
-		if event.Countdown {
+		if event.Countdown && !dismissed[event.ID] {
 			out = append(out, event)
 		}
 	}
@@ -745,6 +754,32 @@ func (h *Portal) DeleteMyEvent(c *gin.Context) {
 		return
 	}
 	if err := h.events.Delete(id, &user.ID); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"id": id})
+}
+
+func (h *Portal) DismissEvent(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	if err := h.events.Dismiss(user.ID, id); err != nil {
+		writeServiceError(c, err)
+		return
+	}
+	response.OK(c, gin.H{"id": id})
+}
+
+func (h *Portal) UndismissEvent(c *gin.Context) {
+	user, _ := middleware.CurrentUser(c)
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	if err := h.events.Undismiss(user.ID, id); err != nil {
 		writeServiceError(c, err)
 		return
 	}
