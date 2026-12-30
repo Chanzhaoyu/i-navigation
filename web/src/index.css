@@ -1461,14 +1461,225 @@ html[data-card] .nav-card:focus-within { transform: none; }
     .nav-card-menu { margin-inline-end: .1rem; }
   }
 
-  .countdown-strip {
-    margin-block-end: 1rem;
-    padding: .8rem .9rem .9rem;
-    border: 1px solid color-mix(in oklab, var(--primary) 18%, var(--border));
-    border-radius: calc(var(--radius) * 1.2);
-    background:
-      linear-gradient(100deg, color-mix(in oklab, var(--primary) 7%, var(--card)), var(--card) 62%);
-    box-shadow: var(--shadow-1);
+  .countdown-ribbon {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    min-block-size: 2.15rem;
+    margin-block-end: .9rem;
+  }
+  .countdown-ribbon-track {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: .4rem;
+    min-inline-size: 0;
+    overflow-x: auto;
+    padding-block: .15rem;
+    scrollbar-width: none;
+  }
+  .countdown-ribbon-track::-webkit-scrollbar { display: none; }
+  .countdown-ribbon-link {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: .3rem;
+    padding: .35rem .55rem;
+    border-radius: 999px;
+    color: var(--muted-foreground);
+    font-size: .75rem;
+    transition: background-color 140ms, color 140ms;
+  }
+  .countdown-ribbon-link:hover { background: var(--muted); color: var(--foreground); }
+  .countdown-ribbon-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+  .countdown-pill {
+    --pill-accent: var(--primary);
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: .45rem;
+    max-inline-size: 19rem;
+    min-block-size: 2.05rem;
+    padding: .2rem .65rem .2rem .5rem;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--card) 86%, transparent);
+    color: var(--foreground);
+    font-size: .8125rem;
+    line-height: 1.2;
+    cursor: pointer;
+    transition:
+      border-color 160ms,
+      background-color 160ms,
+      transform 160ms var(--ease-out-expo);
+  }
+  .countdown-pill:hover { transform: translateY(-1px); }
+  .countdown-pill:active { transform: translateY(0); }
+  .countdown-pill:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+  .countdown-pill-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 1.35rem;
+    block-size: 1.35rem;
+    border-radius: 999px;
+    color: var(--pill-accent);
+    background: color-mix(in oklab, var(--pill-accent) 11%, transparent);
+  }
+  .countdown-pill-icon svg { inline-size: .82rem; block-size: .82rem; }
+  .countdown-pill-label {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 520;
+  }
+  .countdown-pill-meta {
+    flex: none;
+    color: var(--muted-foreground);
+    font-size: .75rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .countdown-pill-dot {
+    flex: none;
+    inline-size: .38rem;
+    block-size: .38rem;
+    border-radius: 999px;
+    background: var(--destructive);
+    animation: countdown-pulse 1.8s ease-out infinite;
+  }
+  @keyframes countdown-pulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--destructive) 45%, transparent); }
+    70% { box-shadow: 0 0 0 .3rem transparent; }
+    100% { box-shadow: 0 0 0 0 transparent; }
+  }
+
+  .countdown-pill[data-kind="todo"]:hover,
+  .countdown-pill[data-kind="reminder"]:hover {
+    border-color: color-mix(in oklab, var(--pill-accent) 34%, var(--border));
+    background: color-mix(in oklab, var(--pill-accent) 7%, var(--card));
+  }
+  .countdown-pill[data-kind="todo"] .countdown-pill-icon {
+    background: color-mix(in oklab, var(--primary) 9%, transparent);
+  }
+  .countdown-pill-check {
+    inline-size: .78rem;
+    block-size: .78rem;
+    border: 1.5px solid color-mix(in oklab, var(--foreground) 34%, transparent);
+    border-radius: .24rem;
+    background: color-mix(in srgb, var(--card) 42%, transparent);
+    transition: border-color 140ms;
+  }
+  .countdown-pill[data-kind="todo"]:hover .countdown-pill-check {
+    border-color: var(--primary);
+  }
+  .countdown-pill[data-kind="todo"][data-urgency="soon"] .countdown-pill-meta {
+    color: var(--primary);
+    font-weight: 560;
+  }
+
+  .countdown-pill[data-kind="reminder"][data-urgency="soon"] {
+    border-color: color-mix(in oklab, var(--primary) 26%, var(--border));
+    background: color-mix(in oklab, var(--primary) 6%, var(--card));
+  }
+  .countdown-pill[data-kind="reminder"][data-urgency="critical"] {
+    --pill-accent: var(--destructive);
+    border-color: color-mix(in oklab, var(--destructive) 32%, var(--border));
+    background: color-mix(in oklab, var(--destructive) 7%, var(--card));
+  }
+  .countdown-pill[data-kind="reminder"][data-urgency="critical"] .countdown-pill-meta {
+    color: var(--destructive);
+    font-weight: 620;
+  }
+
+  .countdown-pill[data-kind="festival"] {
+    --pill-accent: var(--fes-accent);
+    --fes-bg-1: light-dark(oklch(0.975 0.035 86), oklch(0.31 0.055 72));
+    --fes-bg-2: light-dark(oklch(0.945 0.062 68), oklch(0.27 0.045 50));
+    --fes-border: light-dark(oklch(0.86 0.08 72), oklch(0.52 0.085 68));
+    --fes-fg: light-dark(oklch(0.43 0.095 58), oklch(0.94 0.045 84));
+    --fes-accent: light-dark(oklch(0.64 0.155 58), oklch(0.84 0.12 78));
+    padding-inline: .45rem .8rem;
+    border-color: var(--fes-border);
+    background: linear-gradient(105deg, var(--fes-bg-1), var(--fes-bg-2));
+    color: var(--fes-fg);
+  }
+  .countdown-pill[data-kind="festival"][data-tone="red"] {
+    --fes-bg-1: light-dark(oklch(0.972 0.028 25), oklch(0.32 0.07 22));
+    --fes-bg-2: light-dark(oklch(0.94 0.05 20), oklch(0.27 0.06 18));
+    --fes-border: light-dark(oklch(0.86 0.07 22), oklch(0.53 0.11 22));
+    --fes-fg: light-dark(oklch(0.44 0.14 24), oklch(0.95 0.04 28));
+    --fes-accent: light-dark(oklch(0.6 0.2 27), oklch(0.82 0.13 28));
+  }
+  .countdown-pill[data-kind="festival"][data-tone="green"] {
+    --fes-bg-1: light-dark(oklch(0.975 0.025 155), oklch(0.29 0.045 158));
+    --fes-bg-2: light-dark(oklch(0.945 0.045 152), oklch(0.25 0.04 155));
+    --fes-border: light-dark(oklch(0.86 0.06 154), oklch(0.5 0.07 155));
+    --fes-fg: light-dark(oklch(0.4 0.075 156), oklch(0.93 0.035 155));
+    --fes-accent: light-dark(oklch(0.55 0.115 156), oklch(0.82 0.1 157));
+  }
+  .countdown-pill[data-kind="festival"][data-tone="blue"] {
+    --fes-bg-1: light-dark(oklch(0.975 0.02 255), oklch(0.3 0.06 260));
+    --fes-bg-2: light-dark(oklch(0.945 0.04 250), oklch(0.25 0.055 258));
+    --fes-border: light-dark(oklch(0.86 0.055 252), oklch(0.52 0.09 258));
+    --fes-fg: light-dark(oklch(0.42 0.09 258), oklch(0.94 0.035 250));
+    --fes-accent: light-dark(oklch(0.56 0.14 258), oklch(0.82 0.1 252));
+  }
+  .countdown-pill[data-kind="festival"][data-tone="rose"] {
+    --fes-bg-1: light-dark(oklch(0.975 0.025 350), oklch(0.31 0.055 350));
+    --fes-bg-2: light-dark(oklch(0.945 0.045 345), oklch(0.27 0.05 348));
+    --fes-border: light-dark(oklch(0.87 0.06 350), oklch(0.53 0.085 350));
+    --fes-fg: light-dark(oklch(0.44 0.11 350), oklch(0.94 0.035 350));
+    --fes-accent: light-dark(oklch(0.61 0.18 350), oklch(0.83 0.11 350));
+  }
+  .countdown-pill[data-kind="festival"][data-tone="amber"] {
+    --fes-bg-1: light-dark(oklch(0.98 0.025 85), oklch(0.3 0.045 75));
+    --fes-bg-2: light-dark(oklch(0.955 0.045 75), oklch(0.26 0.04 65));
+    --fes-border: light-dark(oklch(0.88 0.07 78), oklch(0.5 0.07 70));
+    --fes-fg: light-dark(oklch(0.43 0.08 65), oklch(0.94 0.04 85));
+    --fes-accent: light-dark(oklch(0.61 0.13 65), oklch(0.84 0.11 80));
+  }
+  .countdown-pill[data-kind="festival"] .countdown-pill-icon {
+    background: color-mix(in oklab, var(--fes-accent) 18%, transparent);
+    color: var(--fes-accent);
+  }
+  .countdown-pill[data-kind="festival"] .countdown-pill-label { font-weight: 560; }
+  .countdown-pill[data-kind="festival"]:hover {
+    border-color: color-mix(in oklab, var(--fes-accent) 55%, var(--fes-border));
+    filter: saturate(1.05);
+  }
+  .countdown-pill[data-kind="festival"][data-today="true"] {
+    background: linear-gradient(105deg, var(--fes-bg-1), var(--fes-bg-2), var(--fes-bg-1));
+    background-size: 220% 100%;
+    animation: countdown-shimmer 7s ease-in-out infinite;
+  }
+  @keyframes countdown-shimmer {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+
+  .countdown-pill-more {
+    padding-inline: .7rem;
+    border-style: dashed;
+    background: transparent;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  .countdown-pill-more:hover { color: var(--foreground); }
+
+  @media (max-width: 640px) {
+    .countdown-ribbon { margin-block-end: .75rem; }
+    .countdown-ribbon-link span { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .countdown-pill,
+    .countdown-pill-check { transition: none; }
+    .countdown-pill:hover { transform: none; }
+    .countdown-pill[data-kind="festival"][data-today="true"],
+    .countdown-pill-dot { animation: none; }
   }
 
   .interior-main { padding-block: clamp(1rem, 2vw, 1.6rem) 3.5rem; }
