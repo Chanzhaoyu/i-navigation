@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
+import { Bell, Sparkles, Square } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
@@ -15,8 +16,14 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/api'
+import {
+  COUNTDOWN_TONE_OPTIONS,
+  COUNTDOWN_TYPE_OPTIONS,
+  resolveCountdownTone,
+  resolveCountdownType,
+} from '@/lib/countdown'
 import { queryClient, queryKeys } from '@/lib/query'
-import type { CalendarEvent } from '@/lib/types'
+import type { CalendarEvent, CountdownTone, CountdownType } from '@/lib/types'
 
 type Kind = 'birthday' | 'todo' | 'event'
 type CalendarKind = 'gregorian' | 'lunar'
@@ -29,6 +36,12 @@ const reminderOptions: [number, string][] = [
   [60, '提前 1 小时'],
   [10, '提前 10 分钟'],
 ]
+
+const countdownIcons = {
+  festival: Sparkles,
+  todo: Square,
+  reminder: Bell,
+} as const
 
 type Draft = {
   title: string
@@ -44,6 +57,8 @@ type Draft = {
   day: number
   isPublic: boolean
   countdown: boolean
+  countdownType: CountdownType
+  countdownTone: CountdownTone
   reminderMinutes: number[]
 }
 
@@ -67,17 +82,23 @@ export function EventEditorDialog({
   const save = useMutation({
     mutationFn: async () => {
       const yearly = draft.kind === 'birthday' || draft.calendar === 'lunar' || draft.repeatYearly
+      const countdown = !yearly && draft.countdown
+      const countdownType: CountdownType | '' = countdown ? draft.countdownType : ''
+      const countdownTone: CountdownTone | '' =
+        countdown && draft.countdownType === 'festival' ? draft.countdownTone : ''
       const input = {
         title: draft.title,
         notes: draft.notes,
         kind: draft.kind,
         allDay: draft.allDay,
-        startTime: draft.startTime,
-        endTime: draft.endTime,
+        startTime: draft.allDay ? '' : draft.startTime,
+        endTime: draft.allDay ? '' : draft.endTime,
         calendar: yearly ? draft.calendar : 'gregorian',
         repeatYearly: yearly,
-        countdown: draft.kind === 'todo' && !yearly && draft.countdown,
-        reminderMinutes: draft.reminderMinutes,
+        countdown,
+        countdownType,
+        countdownTone,
+        reminderMinutes: countdown && draft.countdownType !== 'festival' ? draft.reminderMinutes : [],
         eventDate: yearly ? '' : draft.date,
         month: yearly ? draft.month : Number(draft.date.slice(5, 7)),
         day: yearly ? draft.day : Number(draft.date.slice(8, 10)),
@@ -101,12 +122,15 @@ export function EventEditorDialog({
 
   const yearly = draft.kind === 'birthday' || draft.calendar === 'lunar' || draft.repeatYearly
   const maxDay = repeatDayLimit(draft.month, draft.calendar)
+  const typeHint = COUNTDOWN_TYPE_OPTIONS.find((option) => option.value === draft.countdownType)?.hint ?? ''
+  const toneLabel = COUNTDOWN_TONE_OPTIONS.find((option) => option.value === draft.countdownTone)?.label ?? ''
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{event ? '编辑日程' : publicOnly ? '新建公开日程' : '新建日程'}</DialogTitle>
-          <DialogDescription>填写标题和日期；待办可以开启首页倒计时提醒。</DialogDescription>
+          <DialogDescription>填写标题和日期；可为日程或待办设置首页展示类型。</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-3"
@@ -127,6 +151,14 @@ export function EventEditorDialog({
               toast.error('请选择日期')
               return
             }
+            if (!yearly && !draft.allDay && !draft.startTime) {
+              toast.error('请填写开始时间')
+              return
+            }
+            if (!yearly && !draft.allDay && draft.endTime && draft.endTime <= draft.startTime) {
+              toast.error('结束时间需晚于开始时间')
+              return
+            }
             save.mutate()
           }}
         >
@@ -139,9 +171,18 @@ export function EventEditorDialog({
           <div className="grid grid-cols-2 gap-2">
             <Select
               value={draft.kind}
-              onValueChange={(kind) =>
-                setDraft({ ...draft, kind: kind as Kind, repeatYearly: kind === 'event' && draft.repeatYearly, countdown: kind === 'todo' ? draft.countdown : false })
-              }
+              onValueChange={(value) => {
+                const kind = value as Kind
+                setDraft({
+                  ...draft,
+                  kind,
+                  repeatYearly: kind === 'event' && draft.repeatYearly,
+                  countdown: kind === 'birthday' ? false : draft.countdown,
+                  countdownType: !draft.countdown && kind !== 'birthday'
+                    ? (kind === 'todo' ? 'todo' : 'reminder')
+                    : draft.countdownType,
+                })
+              }}
             >
               <SelectTrigger aria-label="类型">
                 <SelectValue />
@@ -201,57 +242,149 @@ export function EventEditorDialog({
               />
             </div>
           ) : (
-            <Input
-              type="date"
-              value={draft.date}
-              aria-label="日期"
-              onChange={(change) => setDraft({ ...draft, date: change.target.value })}
-            />
+            <>
+              <Input
+                type="date"
+                value={draft.date}
+                aria-label="日期"
+                onChange={(change) => setDraft({ ...draft, date: change.target.value })}
+              />
+              <div className="grid gap-2">
+                <label className="flex items-center justify-between text-sm">
+                  全天
+                  <Switch
+                    checked={draft.allDay}
+                    onCheckedChange={(allDay) =>
+                      setDraft({
+                        ...draft,
+                        allDay,
+                        startTime: allDay ? '' : (draft.startTime || '09:00'),
+                        endTime: allDay ? '' : draft.endTime,
+                      })
+                    }
+                    aria-label="全天"
+                  />
+                </label>
+                {!draft.allDay && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input
+                      type="time"
+                      value={draft.startTime}
+                      aria-label="开始时间"
+                      onChange={(change) => setDraft({ ...draft, startTime: change.target.value })}
+                    />
+                    <Input
+                      type="time"
+                      value={draft.endTime}
+                      aria-label="结束时间"
+                      onChange={(change) => setDraft({ ...draft, endTime: change.target.value })}
+                    />
+                  </div>
+                )}
+              </div>
+            </>
           )}
-          {draft.kind === 'todo' && !yearly && (
-            <div className="flex flex-col gap-2 rounded-xl border bg-muted/25 p-3">
+          {!yearly && (
+            <div className="flex flex-col gap-2.5 rounded-xl border bg-muted/25 p-3">
               <label className="flex items-center justify-between gap-3 text-sm">
                 <span>
-                  <span className="block font-medium">在首页倒计时</span>
-                  <span className="block text-xs text-muted-foreground">进入提醒时间后显示，过期自动消失</span>
+                  <span className="block font-medium">在首页展示</span>
+                  <span className="block text-xs text-muted-foreground">选择节日、待办或提醒样式</span>
                 </span>
                 <Switch
                   checked={draft.countdown}
                   onCheckedChange={(countdown) => setDraft({ ...draft, countdown })}
-                  aria-label="在首页倒计时"
+                  aria-label="在首页展示"
                 />
               </label>
               {draft.countdown && (
-                <div className="grid gap-1.5 text-xs text-muted-foreground">
-                  <span>提醒档位（可多选）</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {reminderOptions.map(([minutes, label]) => {
-                      const active = draft.reminderMinutes.includes(minutes)
-                      return (
-                        <button
-                          key={minutes}
-                          type="button"
-                          aria-pressed={active}
-                          className={
-                            active
-                              ? 'rounded-full border border-primary bg-primary px-2.5 py-1 text-primary-foreground'
-                              : 'rounded-full border bg-background px-2.5 py-1 hover:border-primary/40'
-                          }
-                          onClick={() =>
-                            setDraft({
-                              ...draft,
-                              reminderMinutes: active
-                                ? draft.reminderMinutes.filter((value) => value !== minutes)
-                                : [...draft.reminderMinutes, minutes].sort((a, b) => b - a),
-                            })
-                          }
-                        >
-                          {label}
-                        </button>
-                      )
-                    })}
+                <div className="grid gap-2.5">
+                  <div className="grid gap-1.5">
+                    <span className="text-xs text-muted-foreground">展示类型</span>
+                    <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="首页展示类型">
+                      {COUNTDOWN_TYPE_OPTIONS.map((option) => {
+                        const active = draft.countdownType === option.value
+                        const Icon = countdownIcons[option.value]
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            aria-pressed={active}
+                            className={
+                              active
+                                ? 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-primary bg-primary px-2 py-1.5 text-xs font-medium text-primary-foreground'
+                                : 'inline-flex items-center justify-center gap-1.5 rounded-lg border bg-background px-2 py-1.5 text-xs hover:border-primary/40'
+                            }
+                            onClick={() => setDraft({ ...draft, countdownType: option.value })}
+                          >
+                            <Icon className="size-3.5" />
+                            {option.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <span className="text-[12px] text-muted-foreground">{typeHint}</span>
                   </div>
-                  <span className="text-[12.5px]">从最早一档开始显示，进入更近的档位时会强化提醒。</span>
+                  {draft.countdownType === 'festival' ? (
+                    <div className="grid gap-1.5">
+                      <span className="text-xs text-muted-foreground">主题色</span>
+                      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="节日主题色">
+                        {COUNTDOWN_TONE_OPTIONS.map((tone) => {
+                          const active = draft.countdownTone === tone.value
+                          return (
+                            <button
+                              key={tone.value}
+                              type="button"
+                              aria-label={tone.label}
+                              title={tone.label}
+                              aria-pressed={active}
+                              className={
+                                active
+                                  ? 'size-6 rounded-full ring-2 ring-foreground ring-offset-2 ring-offset-background'
+                                  : 'size-6 rounded-full border border-black/10 transition-transform hover:scale-110 dark:border-white/15'
+                              }
+                              style={{ backgroundColor: tone.swatch }}
+                              onClick={() => setDraft({ ...draft, countdownTone: tone.value })}
+                            />
+                          )
+                        })}
+                        <span className="text-[12px] text-muted-foreground">{toneLabel}</span>
+                      </div>
+                      <span className="text-[12px] text-muted-foreground">标题会作为首页文案，提前 7 天出现，当天结束后收起。</span>
+                    </div>
+                  ) : (
+                    <div className="grid gap-1.5">
+                      <span className="text-xs text-muted-foreground">提醒档位（可多选）</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {reminderOptions.map(([minutes, label]) => {
+                          const active = draft.reminderMinutes.includes(minutes)
+                          return (
+                            <button
+                              key={minutes}
+                              type="button"
+                              aria-pressed={active}
+                              className={
+                                active
+                                  ? 'rounded-full border border-primary bg-primary px-2.5 py-1 text-xs text-primary-foreground'
+                                  : 'rounded-full border bg-background px-2.5 py-1 text-xs hover:border-primary/40'
+                              }
+                              onClick={() =>
+                                setDraft({
+                                  ...draft,
+                                  reminderMinutes: active
+                                    ? draft.reminderMinutes.filter((value) => value !== minutes)
+                                    : [...draft.reminderMinutes, minutes].sort((a, b) => b - a),
+                                })
+                              }
+                            >
+                              {label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <span className="text-[12px] text-muted-foreground">从最早一档开始显示，进入更近的档位时会强化提醒。</span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -296,6 +429,8 @@ function emptyDraft(initialDate?: string): Draft {
     day: Number(date.slice(8, 10)) || 1,
     isPublic: false,
     countdown: false,
+    countdownType: 'reminder',
+    countdownTone: 'gold',
     reminderMinutes: [1440],
   }
 }
@@ -316,6 +451,8 @@ function draftFromEvent(event: CalendarEvent): Draft {
     day: event.day || 1,
     isPublic: event.ownerId == null,
     countdown: event.countdown ?? false,
+    countdownType: event.countdown ? resolveCountdownType(event) : (event.kind === 'todo' ? 'todo' : 'reminder'),
+    countdownTone: resolveCountdownTone(event.countdownTone),
     reminderMinutes:
       event.reminderMinutes?.length > 0
         ? [...event.reminderMinutes].sort((a, b) => b - a)

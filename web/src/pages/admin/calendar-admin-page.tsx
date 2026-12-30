@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
+import { COUNTDOWN_TYPE_LABEL, resolveCountdownType } from '@/lib/countdown'
 import { queryClient, queryKeys } from '@/lib/query'
 import type { CalendarEvent } from '@/lib/types'
 
@@ -83,7 +84,7 @@ export function CalendarAdminPage() {
                   <p className="truncate text-xs text-muted-foreground">
                     {event.eventDate || `${event.calendar === 'lunar' ? '农历' : '公历'} ${event.month} 月 ${event.day} 日`}
                     {event.repeatYearly && ' · 每年重复'}
-                    {event.countdown && ' · 首页倒计时'}
+                    {event.countdown && ` · 首页${COUNTDOWN_TYPE_LABEL[resolveCountdownType(event)]}`}
                   </p>
                 </div>
                 <ManagementRowActions

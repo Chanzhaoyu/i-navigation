@@ -1647,6 +1647,10 @@ html[data-card] .nav-card:focus-within { transform: none; }
     color: var(--fes-accent);
   }
   .countdown-pill[data-kind="festival"] .countdown-pill-label { font-weight: 560; }
+  .countdown-pill[data-kind="festival"] .countdown-pill-meta {
+    color: color-mix(in oklab, var(--fes-fg) 72%, transparent);
+    font-weight: 560;
+  }
   .countdown-pill[data-kind="festival"]:hover {
     border-color: color-mix(in oklab, var(--fes-accent) 55%, var(--fes-border));
     filter: saturate(1.05);

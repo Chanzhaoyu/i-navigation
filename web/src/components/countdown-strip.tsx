@@ -5,24 +5,18 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { api } from '@/lib/api'
+import { COUNTDOWN_TYPE_LABEL, resolveCountdownTone, resolveCountdownType } from '@/lib/countdown'
 import { queryKeys } from '@/lib/query'
-import type { CalendarEvent } from '@/lib/types'
+import type { CalendarEvent, CountdownTone, CountdownType } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-type RibbonKind = 'festival' | 'todo' | 'reminder'
+type RibbonKind = CountdownType
 type Urgency = 'normal' | 'soon' | 'critical'
-type FestivalTone = 'gold' | 'red' | 'green' | 'blue' | 'rose' | 'amber'
-
-type FestivalInfo = {
-  name: string
-  salutation: string
-  tone: FestivalTone
-}
 
 type RibbonItem = {
   event: CalendarEvent
   kind: RibbonKind
-  festival?: FestivalInfo
+  tone?: CountdownTone
   start: Date
   headline: string
   trailing: string
@@ -33,34 +27,13 @@ type RibbonItem = {
   isToday: boolean
 }
 
-const FESTIVALS: { pattern: RegExp; info: FestivalInfo }[] = [
-  { pattern: /元旦|新年/, info: { name: '元旦', salutation: '元旦快乐', tone: 'gold' } },
-  { pattern: /春节|新春|除夕|过年/, info: { name: '春节', salutation: '新春快乐', tone: 'red' } },
-  { pattern: /元宵/, info: { name: '元宵节', salutation: '元宵快乐', tone: 'red' } },
-  { pattern: /情人节/, info: { name: '情人节', salutation: '情人节快乐', tone: 'rose' } },
-  { pattern: /清明/, info: { name: '清明节', salutation: '清明安康', tone: 'green' } },
-  { pattern: /劳动节/, info: { name: '劳动节', salutation: '劳动节快乐', tone: 'red' } },
-  { pattern: /端午/, info: { name: '端午节', salutation: '端午安康', tone: 'green' } },
-  { pattern: /七夕/, info: { name: '七夕', salutation: '七夕快乐', tone: 'rose' } },
-  { pattern: /中秋/, info: { name: '中秋节', salutation: '中秋快乐', tone: 'blue' } },
-  { pattern: /国庆/, info: { name: '国庆节', salutation: '国庆快乐', tone: 'red' } },
-  { pattern: /重阳/, info: { name: '重阳节', salutation: '重阳安康', tone: 'amber' } },
-  { pattern: /圣诞/, info: { name: '圣诞节', salutation: '圣诞快乐', tone: 'green' } },
-  { pattern: /冬至/, info: { name: '冬至', salutation: '冬至安康', tone: 'amber' } },
-  { pattern: /腊八/, info: { name: '腊八节', salutation: '腊八安康', tone: 'amber' } },
-]
-
-const KIND_LABEL: Record<RibbonKind, string> = {
-  festival: '节日',
-  todo: '待办',
-  reminder: '提醒',
-}
-
 const KIND_ORDER: Record<RibbonKind, number> = {
   festival: 0,
   reminder: 1,
   todo: 2,
 }
+
+const FESTIVAL_REVEAL_MINUTES = 7 * 24 * 60
 
 const weekdayFormatter = new Intl.DateTimeFormat('zh-CN', { weekday: 'short' })
 
@@ -83,10 +56,10 @@ export function CountdownStrip() {
       .map((event) => buildItem(event, at))
       .filter((item): item is RibbonItem => item !== null)
       .sort((a, b) => {
+        const time = sortAt(a) - sortAt(b)
         const rank = KIND_ORDER[a.kind] - KIND_ORDER[b.kind]
-        const time = a.start.getTime() - b.start.getTime()
         const own = Number(a.event.ownerId == null) - Number(b.event.ownerId == null)
-        return rank || time || own
+        return time || rank || own
       })
   }, [countdowns.data, now])
 
@@ -120,7 +93,7 @@ function RibbonPill({ item }: { item: RibbonItem }) {
           type="button"
           className="countdown-pill"
           data-kind={item.kind}
-          data-tone={item.festival?.tone}
+          data-tone={item.tone}
           data-urgency={item.urgency}
           data-today={isFestival && item.isToday ? 'true' : undefined}
         >
@@ -203,7 +176,7 @@ function ItemDetail({ item, compact = false }: { item: RibbonItem; compact?: boo
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-medium text-muted-foreground">{KIND_LABEL[item.kind]}</p>
+          <p className="text-[11px] font-medium text-muted-foreground">{COUNTDOWN_TYPE_LABEL[item.kind]}</p>
           <p className="mt-0.5 text-sm font-semibold leading-snug">{item.event.title}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">{item.detailDate}</p>
         </div>
@@ -254,20 +227,15 @@ function buildItem(event: CalendarEvent, now: Date): RibbonItem | null {
     : new Date(year, month - 1, day, ...clockParts(event.endTime || event.startTime || '23:59'))
   if (expires <= start) expires.setTime(start.getTime() + 60 * 60_000)
 
-  const festival = festivalFor(event)
-  const kind: RibbonKind = festival
-    ? 'festival'
-    : event.kind === 'todo' && event.allDay
-      ? 'todo'
-      : 'reminder'
+  const kind = resolveCountdownType(event)
+  const tone = kind === 'festival' ? resolveCountdownTone(event.countdownTone) : undefined
   const reminders = (
     event.reminderMinutes?.length
       ? [...event.reminderMinutes]
-      : [Math.max(0, event.remindBeforeMinutes)]
+      : [event.remindBeforeMinutes > 0 ? event.remindBeforeMinutes : 1440]
   ).sort((a, b) => b - a)
-  // 节日不依赖管理员的提醒档位：提前一周进入首页，当天结束后自动收起。
-  const revealMinutes = festival
-    ? Math.max(7 * 24 * 60, ...reminders)
+  const revealMinutes = kind === 'festival'
+    ? FESTIVAL_REVEAL_MINUTES
     : Math.max(0, reminders[0] ?? 0)
   const revealAt = start.getTime() - revealMinutes * 60_000
   if (now.getTime() < revealAt || now.getTime() >= expires.getTime()) return null
@@ -284,22 +252,18 @@ function buildItem(event: CalendarEvent, now: Date): RibbonItem | null {
     .map(reminderLevelLabel)
     .join(' · ')
 
-  if (festival) {
-    const headline = isToday
-      ? festival.salutation
-      : daysLeft === 1
-        ? `明天就是${festival.name}`
-        : `距${festival.name}还有 ${daysLeft} 天`
+  if (kind === 'festival') {
+    const status = daysLeft <= 0 ? '就是今天' : daysLeft === 1 ? '明天' : `还有 ${daysLeft} 天`
     return {
       event,
       kind,
-      festival,
+      tone,
       start,
-      headline,
-      trailing: '',
-      status: isToday ? '就是今天' : daysLeft === 1 ? '明天' : `还有 ${daysLeft} 天`,
+      headline: event.title,
+      trailing: status,
+      status,
       detailDate,
-      reminderNote,
+      reminderNote: '',
       urgency: 'normal',
       isToday,
     }
@@ -307,8 +271,13 @@ function buildItem(event: CalendarEvent, now: Date): RibbonItem | null {
 
   let urgency: Urgency = 'normal'
   if (kind === 'reminder') {
-    if (minutesLeft <= 15) urgency = 'critical'
-    else if (minutesLeft <= 60) urgency = 'soon'
+    if (event.allDay) {
+      urgency = daysLeft <= 0 ? 'soon' : 'normal'
+    } else if (minutesLeft <= 15) {
+      urgency = 'critical'
+    } else if (minutesLeft <= 60) {
+      urgency = 'soon'
+    }
   } else if (event.allDay ? daysLeft <= 0 : minutesLeft <= 1440) {
     urgency = 'soon'
     if (!event.allDay && minutesLeft <= 0) urgency = 'critical'
@@ -318,6 +287,7 @@ function buildItem(event: CalendarEvent, now: Date): RibbonItem | null {
   return {
     event,
     kind,
+    tone,
     start,
     headline: event.title,
     trailing,
@@ -327,13 +297,6 @@ function buildItem(event: CalendarEvent, now: Date): RibbonItem | null {
     urgency,
     isToday,
   }
-}
-
-function festivalFor(event: CalendarEvent): FestivalInfo | null {
-  // 目前后端只允许待办开启倒计时，先用「公开 + 全天 + 节日关键词」识别节日，
-  // 后续接入显式的倒计时类型后这里可以删掉。
-  if (event.ownerId != null || !event.allDay) return null
-  return FESTIVALS.find(({ pattern }) => pattern.test(event.title))?.info ?? null
 }
 
 function reminderLevelLabel(minutes: number) {
@@ -368,6 +331,11 @@ function remainingLabel(now: Date, start: Date, event: CalendarEvent) {
   if (minutes < 60) return `${Math.max(1, Math.ceil(minutes))} 分钟后`
   if (minutes < 1440) return `${Math.ceil(minutes / 60)} 小时后`
   return `${Math.ceil(minutes / 1440)} 天后`
+}
+
+function sortAt(item: RibbonItem) {
+  // 全天事项在当天结束前都算待处理；按结束时刻排，临近的限时提醒不会被挤到后面。
+  return item.event.allDay ? item.start.getTime() + 24 * 60 * 60_000 - 1 : item.start.getTime()
 }
 
 function dayDiff(from: Date, to: Date) {

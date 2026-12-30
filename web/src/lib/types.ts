@@ -97,6 +97,9 @@ export type Tag = {
   enabled: boolean
 }
 
+export type CountdownType = 'festival' | 'todo' | 'reminder'
+export type CountdownTone = 'gold' | 'red' | 'green' | 'blue' | 'rose' | 'amber'
+
 export type CalendarEvent = {
   id: number
   ownerId: number | null
@@ -109,6 +112,8 @@ export type CalendarEvent = {
   endTime: string
   repeatYearly: boolean
   countdown: boolean
+  countdownType: CountdownType | ''
+  countdownTone: CountdownTone | ''
   remindBeforeMinutes: number
   reminderMinutes: number[]
   calendar: 'gregorian' | 'lunar'

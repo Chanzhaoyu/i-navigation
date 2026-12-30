@@ -61,6 +61,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
+import { COUNTDOWN_TYPE_LABEL, resolveCountdownType } from "@/lib/countdown";
 import { linkAddressError } from "@/lib/format";
 import { invalidateNavigation, queryClient, queryKeys } from "@/lib/query";
 import type { CalendarEvent, Category, LinkRecord, Tag } from "@/lib/types";
@@ -1077,7 +1078,9 @@ function EventsSection() {
                 {" · "}
                 {event.eventDate ||
                   `${event.calendar === "lunar" ? "农历" : ""}${event.month}/${event.day}`}
-                {event.countdown ? " · 首页倒计时" : ""}
+                {event.countdown
+                  ? ` · 首页${COUNTDOWN_TYPE_LABEL[resolveCountdownType(event)]}`
+                  : ""}
               </span>
               <div className="ml-auto">
                 <Button

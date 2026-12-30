@@ -21,6 +21,25 @@ func NewCalendarService(db *gorm.DB) *CalendarService {
 	return &CalendarService{db: db}
 }
 
+const (
+	CountdownTypeFestival = "festival"
+	CountdownTypeTodo     = "todo"
+	CountdownTypeReminder = "reminder"
+)
+
+func validCountdownType(value string) bool {
+	return value == CountdownTypeFestival || value == CountdownTypeTodo || value == CountdownTypeReminder
+}
+
+func validCountdownTone(value string) bool {
+	switch value {
+	case "gold", "red", "green", "blue", "rose", "amber":
+		return true
+	default:
+		return false
+	}
+}
+
 type EventInput struct {
 	Title               string
 	Notes               string
@@ -31,6 +50,8 @@ type EventInput struct {
 	EndTime             string
 	RepeatYearly        *bool
 	Countdown           bool
+	CountdownType       string
+	CountdownTone       string
 	RemindBeforeMinutes int
 	ReminderMinutes     []int
 	Calendar            string
@@ -170,12 +191,40 @@ func normalizeEvent(in EventInput) (model.CalendarEvent, error) {
 	if !repeat && in.EventDate == "" {
 		return model.CalendarEvent{}, ErrBadRequest
 	}
-	if in.Countdown && (kind != "todo" || repeat || in.EventDate == "") {
+	if in.Countdown && (repeat || in.EventDate == "") {
 		return model.CalendarEvent{}, ErrBadRequest
 	}
-	reminders, err := normalizeReminderMinutes(in.ReminderMinutes, in.RemindBeforeMinutes, in.Countdown)
-	if err != nil {
-		return model.CalendarEvent{}, err
+	countdownType := ""
+	countdownTone := ""
+	if in.Countdown {
+		countdownType = strings.TrimSpace(in.CountdownType)
+		if countdownType == "" {
+			// 兼容未带类型的旧客户端：待办默认 todo，其余默认 reminder。
+			if kind == "todo" {
+				countdownType = CountdownTypeTodo
+			} else {
+				countdownType = CountdownTypeReminder
+			}
+		}
+		if !validCountdownType(countdownType) {
+			return model.CalendarEvent{}, ErrBadRequest
+		}
+		if countdownType == CountdownTypeFestival {
+			countdownTone = strings.TrimSpace(in.CountdownTone)
+			if countdownTone == "" {
+				countdownTone = "gold"
+			}
+			if !validCountdownTone(countdownTone) {
+				return model.CalendarEvent{}, ErrBadRequest
+			}
+		}
+	}
+	reminders := []int{}
+	if in.Countdown && countdownType != CountdownTypeFestival {
+		reminders, err = normalizeReminderMinutes(in.ReminderMinutes, in.RemindBeforeMinutes, true)
+		if err != nil {
+			return model.CalendarEvent{}, err
+		}
 	}
 	remindBefore := 0
 	if len(reminders) > 0 {
@@ -214,6 +263,8 @@ func normalizeEvent(in EventInput) (model.CalendarEvent, error) {
 		EndTime:             in.EndTime,
 		RepeatYearly:        repeat,
 		Countdown:           in.Countdown,
+		CountdownType:       countdownType,
+		CountdownTone:       countdownTone,
 		RemindBeforeMinutes: remindBefore,
 		ReminderMinutes:     reminders,
 		Calendar:            calendar,
@@ -254,7 +305,7 @@ func normalizeReminderMinutes(values []int, legacy int, countdown bool) ([]int, 
 
 func fillEventReminderMinutes(rows []model.CalendarEvent) {
 	for i := range rows {
-		if !rows[i].Countdown || len(rows[i].ReminderMinutes) > 0 {
+		if !rows[i].Countdown || rows[i].CountdownType == CountdownTypeFestival || len(rows[i].ReminderMinutes) > 0 {
 			continue
 		}
 		minutes := rows[i].RemindBeforeMinutes

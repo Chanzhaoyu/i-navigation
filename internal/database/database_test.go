@@ -90,6 +90,20 @@ func TestBackfillEventReminders(t *testing.T) {
 	).Error; err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Exec(`INSERT INTO calendar_events
+		(title, kind, all_day, repeat_yearly, countdown, remind_before_minutes, calendar)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		"旧提醒", "event", false, false, true, 60, "gregorian",
+	).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO calendar_events
+		(title, kind, all_day, repeat_yearly, countdown, countdown_type, countdown_tone, calendar)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		"节日", "event", true, false, true, "festival", "red", "gregorian",
+	).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := Migrate(db); err != nil {
 		t.Fatal(err)
 	}
@@ -99,5 +113,22 @@ func TestBackfillEventReminders(t *testing.T) {
 	}
 	if len(event.ReminderMinutes) != 1 || event.ReminderMinutes[0] != 1440 {
 		t.Fatalf("legacy reminder was not backfilled: %#v", event.ReminderMinutes)
+	}
+	if event.CountdownType != "todo" {
+		t.Fatalf("legacy todo countdown type = %q", event.CountdownType)
+	}
+	var reminder model.CalendarEvent
+	if err := db.Where("title = ?", "旧提醒").First(&reminder).Error; err != nil {
+		t.Fatal(err)
+	}
+	if reminder.CountdownType != "reminder" || len(reminder.ReminderMinutes) != 1 || reminder.ReminderMinutes[0] != 60 {
+		t.Fatalf("legacy event backfill = %#v", reminder)
+	}
+	var festival model.CalendarEvent
+	if err := db.Where("title = ?", "节日").First(&festival).Error; err != nil {
+		t.Fatal(err)
+	}
+	if festival.CountdownType != "festival" || festival.CountdownTone != "red" || len(festival.ReminderMinutes) != 0 {
+		t.Fatalf("festival should keep its marker without reminders: %#v", festival)
 	}
 }

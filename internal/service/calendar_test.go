@@ -84,4 +84,94 @@ func TestNormalizeEventValidation(t *testing.T) {
 			t.Fatalf("non-countdown should not keep reminders: %#v", row.ReminderMinutes)
 		}
 	})
+
+	t.Run("old clients get a default countdown type from kind", func(t *testing.T) {
+		todo, err := normalizeEvent(EventInput{
+			Title: "交周报", Kind: "todo", EventDate: "2026-11-20", Countdown: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if todo.CountdownType != CountdownTypeTodo {
+			t.Fatalf("todo countdown type = %q", todo.CountdownType)
+		}
+		event, err := normalizeEvent(EventInput{
+			Title: "评审会", Kind: "event", EventDate: "2026-11-20", Countdown: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if event.CountdownType != CountdownTypeReminder {
+			t.Fatalf("event countdown type = %q", event.CountdownType)
+		}
+	})
+
+	t.Run("festival keeps tone and drops reminders", func(t *testing.T) {
+		row, err := normalizeEvent(EventInput{
+			Title: "感恩节", Kind: "event", EventDate: "2026-11-26",
+			Countdown: true, CountdownType: CountdownTypeFestival, CountdownTone: "amber",
+			ReminderMinutes: []int{60, 1440},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row.CountdownType != CountdownTypeFestival || row.CountdownTone != "amber" {
+			t.Fatalf("unexpected festival marker: %#v", row)
+		}
+		if len(row.ReminderMinutes) != 0 || row.RemindBeforeMinutes != 0 {
+			t.Fatalf("festival should not keep reminders: %#v", row.ReminderMinutes)
+		}
+	})
+
+	t.Run("festival tone defaults to gold and is validated", func(t *testing.T) {
+		row, err := normalizeEvent(EventInput{
+			Title: "节日", Kind: "event", EventDate: "2026-11-26",
+			Countdown: true, CountdownType: CountdownTypeFestival,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row.CountdownTone != "gold" {
+			t.Fatalf("default tone = %q", row.CountdownTone)
+		}
+		if _, err := normalizeEvent(EventInput{
+			Title: "节日", Kind: "event", EventDate: "2026-11-26",
+			Countdown: true, CountdownType: CountdownTypeFestival, CountdownTone: "neon",
+		}); err == nil {
+			t.Fatal("expected invalid tone error")
+		}
+	})
+
+	t.Run("non festival countdown ignores tone", func(t *testing.T) {
+		row, err := normalizeEvent(EventInput{
+			Title: "交周报", Kind: "todo", EventDate: "2026-11-20",
+			Countdown: true, CountdownType: CountdownTypeTodo, CountdownTone: "red",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row.CountdownTone != "" {
+			t.Fatalf("non-festival tone = %q", row.CountdownTone)
+		}
+	})
+
+	t.Run("unknown countdown type is rejected", func(t *testing.T) {
+		if _, err := normalizeEvent(EventInput{
+			Title: "交周报", Kind: "todo", EventDate: "2026-11-20",
+			Countdown: true, CountdownType: "urgent",
+		}); err == nil {
+			t.Fatal("expected invalid countdown type error")
+		}
+	})
+
+	t.Run("repeating event cannot show countdown", func(t *testing.T) {
+		repeat := true
+		if _, err := normalizeEvent(EventInput{
+			Title: "每年提醒", Kind: "event", Calendar: "gregorian",
+			Month: 11, Day: 20, RepeatYearly: &repeat, Countdown: true,
+			CountdownType: CountdownTypeReminder,
+		}); err == nil {
+			t.Fatal("expected error for repeating countdown")
+		}
+	})
 }

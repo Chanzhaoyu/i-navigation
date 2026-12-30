@@ -85,12 +85,23 @@ func Migrate(db *gorm.DB) error {
 	); err != nil {
 		return fmt.Errorf("自动迁移: %w", err)
 	}
+	if err := backfillEventCountdown(db); err != nil {
+		return err
+	}
 	return backfillEventReminders(db)
+}
+
+// backfillEventCountdown 给旧版本开启过倒计时的记录补上明确类型。
+// 旧版本只允许待办倒计时，因此待办记为 todo，其余历史数据记为 reminder。
+func backfillEventCountdown(db *gorm.DB) error {
+	return db.Model(&model.CalendarEvent{}).
+		Where("countdown = ? AND (countdown_type IS NULL OR countdown_type = '')", true).
+		Update("countdown_type", gorm.Expr("CASE WHEN kind = ? THEN ? ELSE ? END", "todo", "todo", "reminder")).Error
 }
 
 func backfillEventReminders(db *gorm.DB) error {
 	var events []model.CalendarEvent
-	if err := db.Where("countdown = ? AND (reminder_minutes IS NULL OR reminder_minutes = '')", true).
+	if err := db.Where("countdown = ? AND countdown_type <> ? AND (reminder_minutes IS NULL OR reminder_minutes = '')", true, "festival").
 		Find(&events).Error; err != nil {
 		return err
 	}

@@ -80,8 +80,10 @@ type CalendarEvent struct {
 	StartTime    string `gorm:"size:5" json:"startTime"`        // HH:MM，可空
 	EndTime      string `gorm:"size:5" json:"endTime"`
 	RepeatYearly bool   `gorm:"not null" json:"repeatYearly"`
-	// Countdown 把待办显示在首页。
-	Countdown bool `gorm:"not null;default:false" json:"countdown"`
+	// Countdown 把条目显示在首页。CountdownType 标记展示类型：festival、todo、reminder。
+	Countdown     bool   `gorm:"not null;default:false" json:"countdown"`
+	CountdownType string `gorm:"size:16;not null;default:''" json:"countdownType"`
+	CountdownTone string `gorm:"size:16;not null;default:''" json:"countdownTone"`
 	// RemindBeforeMinutes 是旧版单档提醒，保留列兼容旧客户端；保存时同步为 ReminderMinutes 的第一档。
 	RemindBeforeMinutes int `gorm:"not null;default:0" json:"remindBeforeMinutes"`
 	// ReminderMinutes 按分钟保存多档提醒，从大到小排列。serializer:json 让 SQLite 里仍是一列 TEXT。

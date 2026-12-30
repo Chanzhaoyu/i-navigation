@@ -254,11 +254,32 @@ func TestPublicAndPersonalAccess(t *testing.T) {
 	if len(publicCountdowns) != 0 {
 		t.Fatalf("anonymous saw private countdown %#v", publicCountdowns)
 	}
-	badCountdown := request(t, engine, http.MethodPost, "/api/me/events", user.Token, `{
-		"title": "不是待办",
+	eventCountdown := request(t, engine, http.MethodPost, "/api/me/events", user.Token, `{
+		"title": "评审会",
 		"kind": "event",
 		"eventDate": "2026-11-20",
-		"countdown": true
+		"countdown": true,
+		"countdownType": "reminder"
+	}`)
+	if eventCountdown.Code != http.StatusOK {
+		t.Fatalf("event countdown %d %s", eventCountdown.Code, eventCountdown.Body.String())
+	}
+	var eventCountdownRow struct {
+		Data model.CalendarEvent `json:"data"`
+	}
+	mustJSON(t, eventCountdown.Body.Bytes(), &eventCountdownRow)
+	if eventCountdownRow.Data.CountdownType != "reminder" {
+		t.Fatalf("event countdown type %q", eventCountdownRow.Data.CountdownType)
+	}
+	badCountdown := request(t, engine, http.MethodPost, "/api/me/events", user.Token, `{
+		"title": "每年重复",
+		"kind": "event",
+		"calendar": "gregorian",
+		"month": 11,
+		"day": 20,
+		"repeatYearly": true,
+		"countdown": true,
+		"countdownType": "festival"
 	}`)
 	if badCountdown.Code != http.StatusBadRequest {
 		t.Fatalf("bad countdown %d %s", badCountdown.Code, badCountdown.Body.String())
